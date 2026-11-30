@@ -101,6 +101,7 @@ def test_percentile_uses_nearest_rank_definition():
     assert percentile(values, 95) == 4.0
     assert percentile(values, 99) == 4.0
 
+
 class PassingEngine:
     def check(self, _prompt):
         return {"detected": False, "risk_level": "LOW", "reason": ""}
