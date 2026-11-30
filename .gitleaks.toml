@@ -19,6 +19,8 @@ paths = [
 
 # Specific patterns to ignore (test tokens are FAKE)
 regexes = [
+    '''tracker\.label\("secret", "REDACTED", TaintLevel\.SECRET\)''',  # Historical synthetic fixture; not a credential
+    '''flow\.track\("secret", "REDACTED", TaintLevel\.SECRET\)''',  # Historical synthetic fixture; not a credential
     '''AKIAIOSFODNN7EXAMPLE''',      # AWS test key
     '''ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghij''',  # GitHub test PAT
     '''gho_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghij''',  # GitHub OAuth test
