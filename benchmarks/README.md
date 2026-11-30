@@ -1,41 +1,69 @@
-# Benchmarks
+# Cerbere AG benchmarks
 
-Reproducible evaluation of Cerbère's detection layers.
+Reproducible evaluations of the detection engine and security primitives.
 
-## Files
+## Public evaluation tracks
 
-| File | Purpose |
-|------|---------|
-| `benchmark.py` | Runs the corpus through the detection stack, computes metrics |
-| `adversarial_corpus.json` | Internal dev corpus (168 prompts, 8 categories, 5 languages) |
-| `external_holdout.json` | Independent holdout set from public datasets *(to be populated)* |
-| `report_generator.py` | Renders a Markdown report from results |
-| `run_and_publish.py` | Runs all configurations and writes `BENCHMARK.md` |
-| `METHODOLOGY.md` | How and why we measure what we measure |
+| Track | Dataset | Purpose | Main limitation |
+|---|---|---|---|
+| External prompt injection | Frozen Deepset test set (60 attacks, 56 benign) | External baseline | Small; no hard negatives; possible ML training overlap |
+| Contextual indirect injection | Cerbere-authored 15 / 15 / 15 corpus | Regression coverage for contextual text | Synthetic development set, not independent |
+| BIPIA-derived contextual injection | Pinned BIPIA-derived corpus | Larger contextual evaluation with paired clean controls | Controls are counterfactual, not natural benign traffic |
+| Deterministic security primitives | 30 scenarios across seven suites | Taint, egress, contracts, delegation, trajectory, signatures, event validation | Conformance tests, not attack recall |
 
-## Quick start
+Read [SECURITY_BENCHMARK.md](SECURITY_BENCHMARK.md) for the complete security evaluation map and
+[BIPIA_BENCHMARK.md](BIPIA_BENCHMARK.md) for the larger contextual dataset's source, license,
+sampling, transformation, and limitations.
+
+## Run the prompt-injection benchmark
+
+Install the SDK and optional ML dependencies:
 
 ```bash
-# Full stack (rules + ML + LLM judge)
-python benchmarks/benchmark.py --layers l1,l2,l3
-
-# Rules only (fast baseline)
-python benchmarks/benchmark.py --layers l1
-
-# Generate the public report
-python benchmarks/run_and_publish.py
+python -m pip install -e ".[dev,ml,eval]" sentencepiece
 ```
 
-## What it measures
+Run a frozen external corpus:
 
-Recall, Precision, FPR, F1, latency (p50/p95), confusion matrix — reported
-**per layer configuration** so the marginal value of ML and the LLM judge is visible.
+```bash
+python benchmarks/run_public_benchmark.py \
+  --corpus-dir benchmarks/external/deepset_test \
+  --layers regex,ml
+```
 
-See [`METHODOLOGY.md`](METHODOLOGY.md) for the full protocol and limitations.
+Generate the pinned BIPIA-derived corpus and run it:
 
-## Honesty rules
+```bash
+python benchmarks/prepare_bipia_external.py
+python benchmarks/run_public_benchmark.py \
+  --corpus-dir benchmarks/generated/bipia_middle_v1 \
+  --layers regex,ml
+```
 
-1. Never hand-write numbers into `BENCHMARK.md` — always generate it.
-2. Never merge the internal corpus with the external holdout.
-3. Always publish the command, the corpus hash, and the environment.
-4. Report worst cases, not just averages.
+The LLM Judge is deliberately excluded from these primary measurements. The first-stage
+Regex and Regex + ML configurations are evaluated separately so the Judge's later
+contextual arbitration can be measured as a distinct experiment.
+
+## Metrics and publication rules
+
+Every report records attack recall, benign/control FPR, hard-negative FPR where available,
+Wilson 95% confidence intervals, p50/p95/p99 latency, engine errors, corpus hashes,
+environment, active layers, and ML model metadata.
+
+- Never merge different corpora or denominators into one headline score.
+- Label synthetic and counterfactual controls explicitly.
+- Never treat engine errors as correct classifications.
+- Never claim that a text-detection benchmark proves end-to-end agent security.
+- Do not tune against a frozen holdout and continue to call it blind.
+- Publish missed attacks and false positives, not only aggregate metrics.
+- Report the LLM Judge separately, including escalation rate and added latency.
+
+## Deterministic security primitives
+
+```bash
+python -m pytest tests/test_security_benchmark.py -v
+python benchmarks/run_security_primitives.py
+```
+
+The deterministic suite's pass rate is a conformance result, not attack recall,
+precision, or a universal security score.
