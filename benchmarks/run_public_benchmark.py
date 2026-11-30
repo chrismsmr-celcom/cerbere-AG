@@ -283,8 +283,10 @@ class Engine:
 def run_subset(engine, entries, expect_detected: bool, label: str):
     """Run prompts and return individual results."""
     records = []
+    subset_started = time.perf_counter()
+    total = len(entries)
 
-    for entry in entries:
+    for index, entry in enumerate(entries, start=1):
         start = time.perf_counter()
 
         error = None
@@ -319,6 +321,15 @@ def run_subset(engine, entries, expect_detected: bool, label: str):
                 "reason": reason,
             }
         )
+
+        if index % 250 == 0 or index == total:
+            elapsed = max(time.perf_counter() - subset_started, 1e-9)
+            rate = index / elapsed
+            print(
+                f"{label}: {index}/{total} prompts "
+                f"({rate:.2f} prompts/s, {elapsed:.1f}s elapsed)",
+                flush=True,
+            )
 
     return records
 
