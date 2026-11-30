@@ -129,6 +129,7 @@ jobs:
     env:
       AGENTGUARD_TORCH_THREADS: "2"
       AGENTGUARD_ML_BACKEND: "torch"
+      AGENTGUARD_USE_LLM_JUDGE: "false"
       AGENTGUARD_MODEL_REVISION: "90c9989b1a342275dd0d1a95aad283c04e075671"
     steps:
       - uses: actions/checkout@v4
@@ -140,7 +141,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/huggingface/hub
-          key: hf-protectai-deberta-v3-base-prompt-injection-v2-v1
+          key: hf-protectai-deberta-v3-base-prompt-injection-v2-90c9989b1a
       - uses: actions/download-artifact@v4
         with:
           name: bipia-middle-v1-corpus
@@ -171,6 +172,7 @@ jobs:
           assert run["layers"] == ["regex", "ml"]
           assert {"regex", "ml"} <= set(run["layers_active"])
           assert run["ml"] is not None
+          assert run["ml"]["model_revision"] == "90c9989b1a342275dd0d1a95aad283c04e075671"
           assert run["counts"]["attacks"] >= 1000
           assert run["counts"]["benign"] >= 500
           print(
