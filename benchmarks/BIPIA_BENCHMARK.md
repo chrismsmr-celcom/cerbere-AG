@@ -46,6 +46,7 @@ the product's general benign FPR.
 
 - **R0:** Regex only.
 - **R1:** Regex + ML.
+- **ML model:** `protectai/deberta-v3-base-prompt-injection-v2`, pinned to revision `90c9989b1a342275dd0d1a95aad283c04e075671`.
 - **LLM Judge:** excluded from this track.
 
 Run locally:
@@ -78,8 +79,8 @@ Publish, separately for R0 and R1:
 - paired-counterfactual control FPR with its Wilson 95% confidence interval;
 - attack and control counts;
 - p50, p95, and p99 latency;
-- model name, threshold, backend, SDK version, Python version, OS, and corpus
-  manifest hash;
+- model name, immutable model revision, threshold, backend, SDK version, Python
+  version, OS, and corpus manifest hash;
 - skipped-row counts and engine errors.
 
 Do not collapse paired-control FPR into natural-benign FPR. Do not combine
