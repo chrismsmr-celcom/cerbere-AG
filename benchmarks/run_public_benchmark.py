@@ -25,6 +25,7 @@ Examples:
 import argparse
 import hashlib
 import json
+import math
 import os
 import platform
 import sys
@@ -78,7 +79,7 @@ def percentile(sorted_values, p):
         0,
         min(
             len(sorted_values) - 1,
-            round(p / 100 * len(sorted_values)) - 1,
+            math.ceil(p / 100 * len(sorted_values)) - 1,
         ),
     )
     return sorted_values[index]
@@ -257,6 +258,7 @@ class Engine:
 
         return {
             "model_name": getattr(ml, "model_name", None),
+            "model_revision": getattr(ml, "model_revision", None),
             "model_path": getattr(ml, "model_path", None),
             "threshold": getattr(ml, "threshold", None),
             "dual_pass": getattr(ml, "dual_pass", None),

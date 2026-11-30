@@ -100,6 +100,7 @@ jobs:
     env:
       AGENTGUARD_TORCH_THREADS: "2"
       AGENTGUARD_ML_BACKEND: "torch"
+      AGENTGUARD_MODEL_REVISION: "90c9989b1a342275dd0d1a95aad283c04e075671"
 
     steps:
       - name: Checkout frozen corpus and code
@@ -261,6 +262,7 @@ jobs:
     env:
       AGENTGUARD_TORCH_THREADS: "2"
       AGENTGUARD_ML_BACKEND: "torch"
+      AGENTGUARD_MODEL_REVISION: "90c9989b1a342275dd0d1a95aad283c04e075671"
     steps:
       - name: Checkout code and corpus
         uses: actions/checkout@v4
