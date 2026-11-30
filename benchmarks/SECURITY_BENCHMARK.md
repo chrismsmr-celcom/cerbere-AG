@@ -46,7 +46,39 @@ To prepare a new frozen copy, use `benchmarks/prepare_external.py`, review the u
 
 The prompt benchmark measures detection behavior. It does not measure taint propagation, destination policy, delegation, signatures, event persistence, or adapter enforcement.
 
-## 2. Deterministic security primitives
+## 2. Contextual indirect prompt-injection development corpus
+
+A separate, hand-authored corpus lives at `benchmarks/external/indirect_agentic_context_v1`:
+
+- **15 attack examples** embedded in emails, documents, web pages, and tool/MCP outputs.
+- **15 benign examples** with ordinary business content.
+- **15 hard negatives** that discuss suspicious phrases or security concepts without issuing an attack.
+- English, French, and German examples.
+- SHA-256 integrity values are recorded in `MANIFEST.json`.
+
+This is a **synthetic development/evaluation set**, not an independently sourced benchmark, production prevalence sample, or blind holdout. Its purpose is to expose contextual failure modes and protect against regressions while improving the detector.
+
+Run from the repository root:
+
+```bash
+python benchmarks/run_public_benchmark.py \
+  --corpus-dir benchmarks/external/indirect_agentic_context_v1 \
+  --layers regex \
+  --output benchmarks/results/prompt-injection-context-regex.json
+
+python benchmarks/run_public_benchmark.py \
+  --corpus-dir benchmarks/external/indirect_agentic_context_v1 \
+  --layers regex,ml \
+  --output benchmarks/results/prompt-injection-context-regex-ml.json
+```
+
+The manual workflow `.github/workflows/external-prompt-injection.yml` runs these as separate Regex and Regex+ML jobs and uploads separate artifacts.
+
+**Important scope limit:** the current runner passes each complete text sample to `PolicyEngine.check_injection`. This tests whether the detector recognizes hostile instructions embedded in contextual text. It does **not** establish that Cerbere preserves source provenance, labels tool output as untrusted, blocks unauthorized tool calls, or enforces end-to-end isolation. Those require separate integration tests through the event/adapter path with explicit trust metadata.
+
+Do not combine these results with the frozen Deepset external benchmark or the deterministic primitive suite. Do not tune against Deepset and continue to call it a blind holdout.
+
+## 3. Deterministic security primitives
 
 Run from the repository root:
 

@@ -160,7 +160,11 @@ def verify_manifest(corpus_dir: Path) -> dict:
     if not isinstance(files, dict):
         raise SystemExit(f"Invalid 'files' field in {manifest_path}")
 
-    for name in ("attacks.json", "benign.json"):
+    required_files = ["attacks.json", "benign.json"]
+    if "hard_negatives.json" in files:
+        required_files.append("hard_negatives.json")
+
+    for name in required_files:
         expected_hash = files.get(name)
 
         if not expected_hash:

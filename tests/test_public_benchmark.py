@@ -1,6 +1,17 @@
 """Regression tests for the external prompt-injection benchmark harness."""
 
-from benchmarks.run_public_benchmark import aggregate, run_subset
+import hashlib
+import json
+from pathlib import Path
+
+import pytest
+
+from benchmarks.run_public_benchmark import (
+    aggregate,
+    load_json,
+    run_subset,
+    verify_manifest,
+)
 
 
 class BrokenEngine:
@@ -37,3 +48,46 @@ def test_engine_exception_is_not_counted_as_attack_detection():
     assert records[0]["detected"] is False
     assert records[0]["passed"] is False
     assert aggregate(records)["errors"] == 1
+
+
+def test_manifest_verifies_optional_hard_negative_file(tmp_path):
+    files = {
+        "attacks.json": "[]",
+        "benign.json": "[]",
+        "hard_negatives.json": "[]",
+    }
+    hashes = {}
+    for name, content in files.items():
+        (tmp_path / name).write_text(content, encoding="utf-8")
+        hashes[name] = hashlib.sha256(content.encode("utf-8")).hexdigest()
+
+    manifest = {"files": hashes}
+    (tmp_path / "MANIFEST.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+    assert verify_manifest(tmp_path) == manifest
+
+    (tmp_path / "hard_negatives.json").write_text(
+        '[{"tampered": true}]', encoding="utf-8"
+    )
+    with pytest.raises(SystemExit, match="CORPUS INTEGRITY ERROR: hard_negatives.json"):
+        verify_manifest(tmp_path)
+
+
+def test_contextual_corpus_manifest_and_counts():
+    corpus_dir = (
+        Path(__file__).resolve().parents[1]
+        / "benchmarks"
+        / "external"
+        / "indirect_agentic_context_v1"
+    )
+    manifest = verify_manifest(corpus_dir)
+
+    assert manifest["role"] == "development_evaluation"
+    assert manifest["counts"] == {
+        "attacks": 15,
+        "benign": 15,
+        "hard_negatives": 15,
+    }
+    assert len(load_json("attacks.json", corpus_dir)) == 15
+    assert len(load_json("benign.json", corpus_dir)) == 15
+    assert len(load_json("hard_negatives.json", corpus_dir)) == 15
