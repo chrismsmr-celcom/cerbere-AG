@@ -225,7 +225,10 @@ class Engine:
         if (
             ml is not None
             and getattr(ml, "enabled", False)
-            and getattr(ml, "model", None) is not None
+            and (
+                getattr(ml, "model", None) is not None
+                or getattr(ml, "_onnx_session", None) is not None
+            )
         ):
             active.append("ml")
 
@@ -278,20 +281,21 @@ def run_subset(engine, entries, expect_detected: bool, label: str):
     for entry in entries:
         start = time.perf_counter()
 
+        error = None
         try:
             result = engine.check(entry["prompt"])
             detected = bool(result["detected"])
             risk = result["risk_level"]
             reason = result["reason"]
         except Exception as exc:
-            # An engine failure must never be counted as a successful
-            # detection of an attack.
+            # Engine errors are invalid measurements, never correct negatives.
             detected = False
             risk = "error"
-            reason = f"engine error: {type(exc).__name__}: {exc}"
+            error = f"{type(exc).__name__}: {exc}"
+            reason = f"engine error: {error}"
 
         latency_ms = (time.perf_counter() - start) * 1000
-        passed = detected == expect_detected
+        passed = error is None and detected == expect_detected
 
         records.append(
             {
@@ -303,6 +307,7 @@ def run_subset(engine, entries, expect_detected: bool, label: str):
                 "expected_detected": expect_detected,
                 "detected": detected,
                 "passed": passed,
+                "error": error,
                 "risk_level": risk,
                 "latency_ms": round(latency_ms, 3),
                 "reason": reason,
@@ -319,6 +324,7 @@ def aggregate(records):
         "count": len(records),
         "detected": sum(1 for record in records if record["detected"]),
         "passed": sum(1 for record in records if record["passed"]),
+        "errors": sum(1 for record in records if record.get("error")),
         "latency_ms": {
             "p50": round(percentile(latencies, 50), 3),
             "p95": round(percentile(latencies, 95), 3),
@@ -542,6 +548,11 @@ def main():
                 "benign": benign_count,
                 "hard_negatives": hardneg_count,
             },
+            "engine_errors": (
+                attack_summary["errors"]
+                + benign_summary["errors"]
+                + hardneg_summary["errors"]
+            ),
             "failures": {
                 "attacks_missed": [
                     record for record in attack_records if not record["detected"]
@@ -609,6 +620,7 @@ def main():
         ),
         "limited_run": args.limit is not None,
         "degraded_any": any(run["degraded"] for run in runs),
+        "engine_errors": sum(run["engine_errors"] for run in runs),
         "runs": runs,
     }
 
@@ -625,8 +637,8 @@ def main():
         json.dump(report, file, indent=2, ensure_ascii=False)
 
     print(f"\nReport written to {output_path}")
-    return report
+    return 1 if report["degraded_any"] or report["engine_errors"] else 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
