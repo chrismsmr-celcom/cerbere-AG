@@ -10,6 +10,9 @@ useDefault = true
 
 [allowlist]
 description = "Global allowlist for test files"
+commits = [
+    "42fb2d4ec3c03eb0c5f05b14e15bfadff4891546", # Synthetic REDACTED fixtures; no credential was committed
+]
 paths = [
     '''tests/test_secret_redaction_corpus\.py''',
     '''tests/test_adversarial_benchmark\.py''',
