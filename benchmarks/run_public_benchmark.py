@@ -620,9 +620,7 @@ def main():
         ),
         "limited_run": args.limit is not None,
         "degraded_any": any(run["degraded"] for run in runs),
-        "engine_errors": sum(
-            run["engine_errors"] for run in runs
-        ),
+        "engine_errors": sum(run["engine_errors"] for run in runs),
         "runs": runs,
     }
 
