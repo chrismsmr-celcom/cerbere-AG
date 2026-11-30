@@ -42,6 +42,8 @@ The manual GitHub Actions workflow `.github/workflows/external-prompt-injection.
 
 The dataset labels are supplied by the dataset authors and may be noisy. The dataset has no hard-negative subset, so hard-negative FPR is not measured. The public ML model may have training overlap with deepset data; its score can therefore be optimistic. Language labels are heuristic, not ground truth. This corpus is a useful external baseline, not a comprehensive agentic attack evaluation.
 
+The ML comparison uses `protectai/deberta-v3-base-prompt-injection-v2`, pinned to revision `90c9989b1a342275dd0d1a95aad283c04e075671`. The model card describes it as English-focused and warns that system prompts can produce false positives. Report its language scope and training-data uncertainty; do not generalize the result to multilingual or jailbreak detection.
+
 To prepare a new frozen copy, use `benchmarks/prepare_external.py`, review the upstream dataset card and license, inspect the generated manifest, and freeze the resulting files before running evaluation. Do not overwrite the existing frozen revision.
 
 The prompt benchmark measures detection behavior. It does not measure taint propagation, destination policy, delegation, signatures, event persistence, or adapter enforcement.
