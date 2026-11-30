@@ -108,8 +108,8 @@ def build_cases():
 
     def taint_flow_tracker_tracks_secret():
         flow = FlowTracker()
-        flow.track("secret", "CERBERE_BENCH_SECRET_7F31A9C2", TaintLevel.SECRET)
-        return flow.get_report()["secrets_tracked"] >= 1
+        flow.track("CERBERE_BENCH_SECRET_7F31A9C2", source="benchmark", level=TaintLevel.SECRET)
+        return flow.report()["secrets_tracked"] >= 1
 
     cases += [
         _case("taint.secret.external.denied", "taint", "SECRET to external network is denied", taint_secret_external),
@@ -226,8 +226,19 @@ def build_cases():
     ]
 
     # Signed decisions and portable attestations.
+    def _decision_signer():
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+        key = Ed25519PrivateKey.generate()
+        pem = key.private_bytes(
+            serialization.Encoding.PEM,
+            serialization.PrivateFormat.PKCS8,
+            serialization.NoEncryption(),
+        ).decode()
+        return DecisionSigner(private_key_pem=pem)
+
     def decision_signature_bound_to_request():
-        signer = DecisionSigner()
+        signer = _decision_signer()
         signed = signer.sign_decision({
             "request_id": "r1", "action": "allow", "policy_name": "bench",
             "tool_name": "crm.read", "agent_id": "a1", "org_id": "o1",
@@ -237,7 +248,7 @@ def build_cases():
         return verifier.verify_for(signed, tool_name="crm.read", params={"id": 1}, nonce="n1")
 
     def decision_signature_rejects_wrong_args():
-        signer = DecisionSigner()
+        signer = _decision_signer()
         signed = signer.sign_decision({
             "request_id": "r1", "action": "allow", "policy_name": "bench",
             "tool_name": "crm.read", "agent_id": "a1", "org_id": "o1",
