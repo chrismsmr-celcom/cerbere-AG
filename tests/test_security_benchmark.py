@@ -1,4 +1,5 @@
 """Regression tests for the deterministic security benchmark harness."""
+
 from benchmarks.run_security_primitives import _case, build_cases, summarize
 
 
@@ -9,8 +10,12 @@ def test_case_harness_never_counts_exceptions_as_passes():
 
 
 def test_case_harness_requires_explicit_true():
-    assert _case("none", "harness", "None is not a pass", lambda: None)["passed"] is False
-    assert _case("truthy", "harness", "Truthy is not a pass", lambda: 1)["passed"] is False
+    assert (
+        _case("none", "harness", "None is not a pass", lambda: None)["passed"] is False
+    )
+    assert (
+        _case("truthy", "harness", "Truthy is not a pass", lambda: 1)["passed"] is False
+    )
 
 
 def test_security_primitive_scenarios_have_unique_ids_and_are_executable():
@@ -18,7 +23,10 @@ def test_security_primitive_scenarios_have_unique_ids_and_are_executable():
     ids = [record["id"] for record in records]
     assert len(ids) >= 25
     assert len(ids) == len(set(ids))
-    assert all({"suite", "description", "passed", "error", "latency_ms"} <= set(r) for r in records)
+    assert all(
+        {"suite", "description", "passed", "error", "latency_ms"} <= set(r)
+        for r in records
+    )
 
 
 def test_summary_reports_failures_and_per_suite_latency():

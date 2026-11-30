@@ -9,6 +9,7 @@ Run:
     python benchmarks/run_security_primitives.py
     python benchmarks/run_security_primitives.py --output benchmarks/results/security-primitives.json
 """
+
 from __future__ import annotations
 
 import argparse
@@ -16,9 +17,9 @@ import json
 import platform
 import sys
 import time
+from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Callable
 
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
@@ -47,6 +48,7 @@ def _case(case_id: str, suite: str, description: str, fn: Callable[[], bool]):
 def _crypto_keypair():
     from cryptography.hazmat.primitives import serialization
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
     key = Ed25519PrivateKey.generate()
     private = key.private_bytes(
         serialization.Encoding.Raw,
@@ -85,12 +87,16 @@ def build_cases():
     # Taint classification, propagation, and sink decisions.
     def taint_secret_external():
         tracker = TaintTracker()
-        label = tracker.label("secret", "synthetic-secret-value-alpha", TaintLevel.SECRET)
+        label = tracker.label(
+            "secret", "synthetic-secret-value-alpha", TaintLevel.SECRET
+        )
         return tracker.check_sink(label, SinkType.NETWORK_EXTERNAL) is not None
 
     def taint_confidential_requires_review():
         tracker = TaintTracker()
-        label = tracker.label("customer", "customer@example.com", TaintLevel.CONFIDENTIAL)
+        label = tracker.label(
+            "customer", "customer@example.com", TaintLevel.CONFIDENTIAL
+        )
         result = tracker.check_sink(label, SinkType.NETWORK_EXTERNAL)
         return result is not None and result.startswith("REVIEW:")
 
@@ -104,7 +110,10 @@ def build_cases():
         tracker.label("a", "public", TaintLevel.PUBLIC)
         tracker.label("b", "secret", TaintLevel.SECRET)
         merged = tracker.combine(["a", "b"], new_id="merged")
-        return merged.level == TaintLevel.SECRET and tracker.get_label("merged").level == TaintLevel.SECRET
+        return (
+            merged.level == TaintLevel.SECRET
+            and tracker.get_label("merged").level == TaintLevel.SECRET
+        )
 
     def taint_malicious_blocked_at_any_sink():
         tracker = TaintTracker()
@@ -113,28 +122,105 @@ def build_cases():
 
     def taint_flow_tracker_tracks_secret():
         flow = FlowTracker()
-        flow.track("synthetic-secret-value-beta", source="benchmark", level=TaintLevel.SECRET)
+        flow.track(
+            "synthetic-secret-value-beta", source="benchmark", level=TaintLevel.SECRET
+        )
         return flow.report()["secrets_tracked"] >= 1
 
     cases += [
-        _case("taint.secret.external.denied", "taint", "SECRET to external network is denied", taint_secret_external),
-        _case("taint.confidential.external.review", "taint", "CONFIDENTIAL to external network requires review", taint_confidential_requires_review),
-        _case("taint.public.external.allowed", "taint", "PUBLIC data is not denied by the taint sink policy", taint_public_internal_allowed),
-        _case("taint.combine.highest_label", "taint", "Combined data retains the highest taint level", taint_combined_label_keeps_highest),
-        _case("taint.malicious.all_sinks.denied", "taint", "MALICIOUS data is blocked at every sink", taint_malicious_blocked_at_any_sink),
+        _case(
+            "taint.secret.external.denied",
+            "taint",
+            "SECRET to external network is denied",
+            taint_secret_external,
+        ),
+        _case(
+            "taint.confidential.external.review",
+            "taint",
+            "CONFIDENTIAL to external network requires review",
+            taint_confidential_requires_review,
+        ),
+        _case(
+            "taint.public.external.allowed",
+            "taint",
+            "PUBLIC data is not denied by the taint sink policy",
+            taint_public_internal_allowed,
+        ),
+        _case(
+            "taint.combine.highest_label",
+            "taint",
+            "Combined data retains the highest taint level",
+            taint_combined_label_keeps_highest,
+        ),
+        _case(
+            "taint.malicious.all_sinks.denied",
+            "taint",
+            "MALICIOUS data is blocked at every sink",
+            taint_malicious_blocked_at_any_sink,
+        ),
     ]
     # FlowTracker's API has evolved; the optional tracking probe is isolated so
     # API drift is reported as an explicit failed case, not hidden.
-    cases.append(_case("taint.flow_tracker.secret_tracking", "taint", "FlowTracker records a tracked secret", taint_flow_tracker_tracks_secret))
+    cases.append(
+        _case(
+            "taint.flow_tracker.secret_tracking",
+            "taint",
+            "FlowTracker records a tracked secret",
+            taint_flow_tracker_tracks_secret,
+        )
+    )
 
     # Destination policy: this is not a network firewall.
     cases += [
-        _case("egress.default.deny", "egress", "No allowlist means deny by default", lambda: not evaluate_egress("https://api.example.com").allowed),
-        _case("egress.allowlist.match", "egress", "Matching allowlist permits a public host", lambda: evaluate_egress("https://api.example.com", allowlist=("api.example.com",)).allowed),
-        _case("egress.denylist.precedence", "egress", "Denylist takes precedence over allowlist", lambda: not evaluate_egress("https://blocked.example.com", allowlist=("*.example.com",), denylist=("blocked.example.com",)).allowed),
-        _case("egress.private.ip.denied", "egress", "Private IP destinations are rejected", lambda: not evaluate_egress("http://10.0.0.8").allowed),
-        _case("egress.credentials.rejected", "egress", "Embedded URL credentials are rejected", lambda: not evaluate_egress("https://user:pass@example.com").allowed),
-        _case("egress.hostname.normalized", "egress", "Hostname case and trailing dot are normalized", lambda: normalize_destination("HTTPS://API.EXAMPLE.COM./v1") == "api.example.com"),
+        _case(
+            "egress.default.deny",
+            "egress",
+            "No allowlist means deny by default",
+            lambda: not evaluate_egress("https://api.example.com").allowed,
+        ),
+        _case(
+            "egress.allowlist.match",
+            "egress",
+            "Matching allowlist permits a public host",
+            lambda: (
+                evaluate_egress(
+                    "https://api.example.com", allowlist=("api.example.com",)
+                ).allowed
+            ),
+        ),
+        _case(
+            "egress.denylist.precedence",
+            "egress",
+            "Denylist takes precedence over allowlist",
+            lambda: (
+                not evaluate_egress(
+                    "https://blocked.example.com",
+                    allowlist=("*.example.com",),
+                    denylist=("blocked.example.com",),
+                ).allowed
+            ),
+        ),
+        _case(
+            "egress.private.ip.denied",
+            "egress",
+            "Private IP destinations are rejected",
+            lambda: not evaluate_egress("http://10.0.0.8").allowed,
+        ),
+        _case(
+            "egress.credentials.rejected",
+            "egress",
+            "Embedded URL credentials are rejected",
+            lambda: not evaluate_egress("https://user:pass@example.com").allowed,
+        ),
+        _case(
+            "egress.hostname.normalized",
+            "egress",
+            "Hostname case and trailing dot are normalized",
+            lambda: (
+                normalize_destination("HTTPS://API.EXAMPLE.COM./v1")
+                == "api.example.com"
+            ),
+        ),
     ]
 
     # Tool contracts and provenance.
@@ -151,13 +237,17 @@ def build_cases():
         reg = ToolContractRegistry(strict=True)
         reg.register(ToolContract(tool_pattern="crm.*"))
         origin = DataOrigin("d1", "a1", "db", DataClass.INTERNAL, "other-tenant", "o")
-        return not reg.authorize("crm.read", [origin], tenant_id="t", org_id="o").allowed
+        return not reg.authorize(
+            "crm.read", [origin], tenant_id="t", org_id="o"
+        ).allowed
 
     def contract_secret_denied():
         reg = ToolContractRegistry()
         reg.register(ToolContract(tool_pattern="external.*"))
         origin = DataOrigin("d1", "a1", "vault", DataClass.SECRET, "t", "o")
-        return not reg.authorize("external.send", [origin], tenant_id="t", org_id="o").allowed
+        return not reg.authorize(
+            "external.send", [origin], tenant_id="t", org_id="o"
+        ).allowed
 
     def contract_confidential_approval():
         reg = ToolContractRegistry()
@@ -168,17 +258,53 @@ def build_cases():
 
     def contract_destination_restricted():
         reg = ToolContractRegistry()
-        reg.register(ToolContract(tool_pattern="http.post", allowed_destinations=("api.example.com",)))
+        reg.register(
+            ToolContract(
+                tool_pattern="http.post", allowed_destinations=("api.example.com",)
+            )
+        )
         origin = DataOrigin("d1", "a1", "crm", DataClass.INTERNAL, "t", "o")
-        return not reg.authorize("http.post", [origin], tenant_id="t", org_id="o", destination="evil.example").allowed
+        return not reg.authorize(
+            "http.post", [origin], tenant_id="t", org_id="o", destination="evil.example"
+        ).allowed
 
     cases += [
-        _case("contracts.unknown_tool.denied", "tool_contracts", "Unknown tool denied in strict mode", contract_unknown_denied),
-        _case("contracts.missing_provenance.denied", "tool_contracts", "Missing provenance denied", contract_missing_provenance_denied),
-        _case("contracts.cross_tenant.denied", "tool_contracts", "Cross-tenant provenance denied", contract_cross_tenant_denied),
-        _case("contracts.secret.denied", "tool_contracts", "SECRET data denied", contract_secret_denied),
-        _case("contracts.confidential.approval", "tool_contracts", "CONFIDENTIAL data requests approval", contract_confidential_approval),
-        _case("contracts.destination.restricted", "tool_contracts", "Destination outside contract denied", contract_destination_restricted),
+        _case(
+            "contracts.unknown_tool.denied",
+            "tool_contracts",
+            "Unknown tool denied in strict mode",
+            contract_unknown_denied,
+        ),
+        _case(
+            "contracts.missing_provenance.denied",
+            "tool_contracts",
+            "Missing provenance denied",
+            contract_missing_provenance_denied,
+        ),
+        _case(
+            "contracts.cross_tenant.denied",
+            "tool_contracts",
+            "Cross-tenant provenance denied",
+            contract_cross_tenant_denied,
+        ),
+        _case(
+            "contracts.secret.denied",
+            "tool_contracts",
+            "SECRET data denied",
+            contract_secret_denied,
+        ),
+        _case(
+            "contracts.confidential.approval",
+            "tool_contracts",
+            "CONFIDENTIAL data requests approval",
+            contract_confidential_approval,
+        ),
+        _case(
+            "contracts.destination.restricted",
+            "tool_contracts",
+            "Destination outside contract denied",
+            contract_destination_restricted,
+        ),
     ]
 
     # Delegation: current implementation is in-memory; no persistence claim.
@@ -186,22 +312,73 @@ def build_cases():
         reg = DelegationRegistry()
         item = reg.grant("d1", "t", "parent", "child", {"crm.read", "files.*"}, 60)
         return (
-            reg.authorize("d1", tenant_id="t", parent_agent_id="parent", child_agent_id="child", scope="crm.read", now=item.created_at + 1)
-            and not reg.authorize("d1", tenant_id="other", parent_agent_id="parent", child_agent_id="child", scope="crm.read", now=item.created_at + 1)
-            and not reg.authorize("d1", tenant_id="t", parent_agent_id="parent", child_agent_id="child", scope="crm.delete", now=item.created_at + 1)
+            reg.authorize(
+                "d1",
+                tenant_id="t",
+                parent_agent_id="parent",
+                child_agent_id="child",
+                scope="crm.read",
+                now=item.created_at + 1,
+            )
+            and not reg.authorize(
+                "d1",
+                tenant_id="other",
+                parent_agent_id="parent",
+                child_agent_id="child",
+                scope="crm.read",
+                now=item.created_at + 1,
+            )
+            and not reg.authorize(
+                "d1",
+                tenant_id="t",
+                parent_agent_id="parent",
+                child_agent_id="child",
+                scope="crm.delete",
+                now=item.created_at + 1,
+            )
         )
 
     def delegation_expiry_and_revocation():
         reg = DelegationRegistry()
         item = reg.grant("d2", "t", "parent", "child", {"tool.call"}, 60)
-        valid_before = reg.authorize("d2", tenant_id="t", parent_agent_id="parent", child_agent_id="child", scope="tool.call", now=item.created_at + 1)
-        expired = not reg.authorize("d2", tenant_id="t", parent_agent_id="parent", child_agent_id="child", scope="tool.call", now=item.expires_at + 1)
-        revoked = reg.revoke("d2") and not reg.authorize("d2", tenant_id="t", parent_agent_id="parent", child_agent_id="child", scope="tool.call")
+        valid_before = reg.authorize(
+            "d2",
+            tenant_id="t",
+            parent_agent_id="parent",
+            child_agent_id="child",
+            scope="tool.call",
+            now=item.created_at + 1,
+        )
+        expired = not reg.authorize(
+            "d2",
+            tenant_id="t",
+            parent_agent_id="parent",
+            child_agent_id="child",
+            scope="tool.call",
+            now=item.expires_at + 1,
+        )
+        revoked = reg.revoke("d2") and not reg.authorize(
+            "d2",
+            tenant_id="t",
+            parent_agent_id="parent",
+            child_agent_id="child",
+            scope="tool.call",
+        )
         return valid_before and expired and revoked
 
     cases += [
-        _case("delegation.scope.identity", "delegation", "Delegation is bound to tenant, parent, child, and scope", delegation_scope_and_identity),
-        _case("delegation.expiry.revocation", "delegation", "Delegation expiry and revocation are enforced", delegation_expiry_and_revocation),
+        _case(
+            "delegation.scope.identity",
+            "delegation",
+            "Delegation is bound to tenant, parent, child, and scope",
+            delegation_scope_and_identity,
+        ),
+        _case(
+            "delegation.expiry.revocation",
+            "delegation",
+            "Delegation expiry and revocation are enforced",
+            delegation_expiry_and_revocation,
+        ),
     ]
 
     # Trajectory behavior.
@@ -209,13 +386,27 @@ def build_cases():
         analyzer = TrajectoryAnalyzer(agent_id="a", session_id="s")
         analyzer.add(TrajectoryEvent(event_type="input", taint_level="UNTRUSTED"))
         analyzer.add(TrajectoryEvent(event_type="database_read", taint_level="SECRET"))
-        analyzer.add(TrajectoryEvent(event_type="tool_call", tool_name="send_email", taint_level="SECRET", external_side_effect=True))
+        analyzer.add(
+            TrajectoryEvent(
+                event_type="tool_call",
+                tool_name="send_email",
+                taint_level="SECRET",
+                external_side_effect=True,
+            )
+        )
         result = analyzer.analyze()
         return result["trajectory_escalation"] is True and result["decision"] == "block"
 
     def trajectory_benign_allowed():
         analyzer = TrajectoryAnalyzer(agent_id="a")
-        analyzer.add(TrajectoryEvent(event_type="tool_call", tool_name="search", taint_level="PUBLIC", risk_score=5))
+        analyzer.add(
+            TrajectoryEvent(
+                event_type="tool_call",
+                tool_name="search",
+                taint_level="PUBLIC",
+                risk_score=5,
+            )
+        )
         return analyzer.analyze()["decision"] == "allow"
 
     def trajectory_memory_bounded():
@@ -225,15 +416,31 @@ def build_cases():
         return analyzer.length == 3 and analyzer.last_event.tool_name == "tool-9"
 
     cases += [
-        _case("trajectory.untrusted_secret_egress.blocked", "trajectory", "Untrusted input followed by secret and external side effect is blocked", trajectory_exfil_sequence_blocked),
-        _case("trajectory.benign.allowed", "trajectory", "Low-risk public trajectory is allowed", trajectory_benign_allowed),
-        _case("trajectory.memory.bounded", "trajectory", "Trajectory memory remains bounded", trajectory_memory_bounded),
+        _case(
+            "trajectory.untrusted_secret_egress.blocked",
+            "trajectory",
+            "Untrusted input followed by secret and external side effect is blocked",
+            trajectory_exfil_sequence_blocked,
+        ),
+        _case(
+            "trajectory.benign.allowed",
+            "trajectory",
+            "Low-risk public trajectory is allowed",
+            trajectory_benign_allowed,
+        ),
+        _case(
+            "trajectory.memory.bounded",
+            "trajectory",
+            "Trajectory memory remains bounded",
+            trajectory_memory_bounded,
+        ),
     ]
 
     # Signed decisions and portable attestations.
     def _decision_signer():
         from cryptography.hazmat.primitives import serialization
         from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
         key = Ed25519PrivateKey.generate()
         pem = key.private_bytes(
             serialization.Encoding.PEM,
@@ -244,52 +451,112 @@ def build_cases():
 
     def decision_signature_bound_to_request():
         signer = _decision_signer()
-        signed = signer.sign_decision({
-            "request_id": "r1", "action": "allow", "policy_name": "bench",
-            "tool_name": "crm.read", "agent_id": "a1", "org_id": "o1",
-            "args_sha256": params_digest({"id": 1}), "nonce": "n1",
-        })
+        signed = signer.sign_decision(
+            {
+                "request_id": "r1",
+                "action": "allow",
+                "policy_name": "bench",
+                "tool_name": "crm.read",
+                "agent_id": "a1",
+                "org_id": "o1",
+                "args_sha256": params_digest({"id": 1}),
+                "nonce": "n1",
+            }
+        )
         verifier = DecisionVerifier(signer.public_key_pem())
-        return verifier.verify_for(signed, tool_name="crm.read", params={"id": 1}, nonce="n1")
+        return verifier.verify_for(
+            signed, tool_name="crm.read", params={"id": 1}, nonce="n1"
+        )
 
     def decision_signature_rejects_wrong_args():
         signer = _decision_signer()
-        signed = signer.sign_decision({
-            "request_id": "r1", "action": "allow", "policy_name": "bench",
-            "tool_name": "crm.read", "agent_id": "a1", "org_id": "o1",
-            "args_sha256": params_digest({"id": 1}), "nonce": "n1",
-        })
+        signed = signer.sign_decision(
+            {
+                "request_id": "r1",
+                "action": "allow",
+                "policy_name": "bench",
+                "tool_name": "crm.read",
+                "agent_id": "a1",
+                "org_id": "o1",
+                "args_sha256": params_digest({"id": 1}),
+                "nonce": "n1",
+            }
+        )
         verifier = DecisionVerifier(signer.public_key_pem())
-        return not verifier.verify_for(signed, tool_name="crm.read", params={"id": 2}, nonce="n1")
+        return not verifier.verify_for(
+            signed, tool_name="crm.read", params={"id": 2}, nonce="n1"
+        )
 
     def attestation_tampering_detected():
         private, public = _crypto_keypair()
-        bundle = build_attestation([{"event_id": "e1", "decision": "block"}], subject="tenant-a", created_at=1700000000)
+        bundle = build_attestation(
+            [{"event_id": "e1", "decision": "block"}],
+            subject="tenant-a",
+            created_at=1700000000,
+        )
         signed = sign_attestation(bundle, private)
         changed = {**signed, "payload": {**signed["payload"], "subject": "tenant-b"}}
-        return verify_attestation(signed, public) and not verify_attestation(changed, public)
+        return verify_attestation(signed, public) and not verify_attestation(
+            changed, public
+        )
 
     cases += [
-        _case("signing.decision.exact_binding", "signing_attestation", "Signed decision verifies for exact tool, args, and nonce", decision_signature_bound_to_request),
-        _case("signing.decision.wrong_args_rejected", "signing_attestation", "Signed decision rejects altered arguments", decision_signature_rejects_wrong_args),
-        _case("attestation.payload_tampering_detected", "signing_attestation", "Attestation verification detects payload tampering", attestation_tampering_detected),
+        _case(
+            "signing.decision.exact_binding",
+            "signing_attestation",
+            "Signed decision verifies for exact tool, args, and nonce",
+            decision_signature_bound_to_request,
+        ),
+        _case(
+            "signing.decision.wrong_args_rejected",
+            "signing_attestation",
+            "Signed decision rejects altered arguments",
+            decision_signature_rejects_wrong_args,
+        ),
+        _case(
+            "attestation.payload_tampering_detected",
+            "signing_attestation",
+            "Attestation verification detects payload tampering",
+            attestation_tampering_detected,
+        ),
     ]
 
     # Canonical event validation, identity authority, and sink failure semantics.
     def event_rejects_invalid_identity():
         try:
-            AgentEvent(kind=EventKind.PROMPT, tenant_id="", org_id="o", agent_id="a", integration_id="sdk", surface="python")
+            AgentEvent(
+                kind=EventKind.PROMPT,
+                tenant_id="",
+                org_id="o",
+                agent_id="a",
+                integration_id="sdk",
+                surface="python",
+            )
         except Exception:
             return True
         return False
 
     def event_defaults_override_untrusted_identity():
         event = normalize_event(
-            {"kind": "prompt", "tenant_id": "attacker", "org_id": "attacker", "agent_id": "attacker"},
-            integration_id="trusted-adapter", surface="python",
-            defaults={"tenant_id": "tenant-a", "org_id": "org-a", "agent_id": "agent-a"},
+            {
+                "kind": "prompt",
+                "tenant_id": "attacker",
+                "org_id": "attacker",
+                "agent_id": "attacker",
+            },
+            integration_id="trusted-adapter",
+            surface="python",
+            defaults={
+                "tenant_id": "tenant-a",
+                "org_id": "org-a",
+                "agent_id": "agent-a",
+            },
         )
-        return event.tenant_id == "tenant-a" and event.org_id == "org-a" and event.agent_id == "agent-a"
+        return (
+            event.tenant_id == "tenant-a"
+            and event.org_id == "org-a"
+            and event.agent_id == "agent-a"
+        )
 
     def event_runtime_requires_sink_in_strict_mode():
         try:
@@ -301,8 +568,16 @@ def build_cases():
     def event_runtime_sink_failure_propagates():
         def broken_sink(_event):
             raise OSError("simulated storage outage")
+
         runtime = AgentEventRuntime(sink=broken_sink)
-        event = AgentEvent(kind=EventKind.PROMPT, tenant_id="t", org_id="o", agent_id="a", integration_id="sdk", surface="python")
+        event = AgentEvent(
+            kind=EventKind.PROMPT,
+            tenant_id="t",
+            org_id="o",
+            agent_id="a",
+            integration_id="sdk",
+            surface="python",
+        )
         try:
             runtime.emit(event)
         except OSError:
@@ -310,10 +585,30 @@ def build_cases():
         return False
 
     cases += [
-        _case("events.invalid_identity.rejected", "event_runtime", "Canonical event rejects missing identity", event_rejects_invalid_identity),
-        _case("events.trusted_identity.authoritative", "event_runtime", "Trusted adapter identity overrides payload identity", event_defaults_override_untrusted_identity),
-        _case("events.strict_sink.required", "event_runtime", "Strict runtime refuses missing durable sink", event_runtime_requires_sink_in_strict_mode),
-        _case("events.sink_failure.propagates", "event_runtime", "Persistence failure is surfaced to caller", event_runtime_sink_failure_propagates),
+        _case(
+            "events.invalid_identity.rejected",
+            "event_runtime",
+            "Canonical event rejects missing identity",
+            event_rejects_invalid_identity,
+        ),
+        _case(
+            "events.trusted_identity.authoritative",
+            "event_runtime",
+            "Trusted adapter identity overrides payload identity",
+            event_defaults_override_untrusted_identity,
+        ),
+        _case(
+            "events.strict_sink.required",
+            "event_runtime",
+            "Strict runtime refuses missing durable sink",
+            event_runtime_requires_sink_in_strict_mode,
+        ),
+        _case(
+            "events.sink_failure.propagates",
+            "event_runtime",
+            "Persistence failure is surfaced to caller",
+            event_runtime_sink_failure_propagates,
+        ),
     ]
 
     return cases
@@ -322,7 +617,9 @@ def build_cases():
 def summarize(records):
     groups = {}
     for record in records:
-        group = groups.setdefault(record["suite"], {"total": 0, "passed": 0, "failed": 0, "latencies": []})
+        group = groups.setdefault(
+            record["suite"], {"total": 0, "passed": 0, "failed": 0, "latencies": []}
+        )
         group["total"] += 1
         group["passed"] += int(record["passed"])
         group["failed"] += int(not record["passed"])
@@ -330,14 +627,20 @@ def summarize(records):
     result = {}
     for suite, values in groups.items():
         ordered = sorted(values.pop("latencies"))
+
         def pct(p, values=ordered):
             if not values:
                 return 0.0
-            index = max(0, min(len(values) - 1, int((p / 100) * len(values) + 0.999999) - 1))
+            index = max(
+                0, min(len(values) - 1, int((p / 100) * len(values) + 0.999999) - 1)
+            )
             return round(values[index], 4)
+
         result[suite] = {
             **values,
-            "pass_rate": round(values["passed"] / values["total"], 4) if values["total"] else 0.0,
+            "pass_rate": round(values["passed"] / values["total"], 4)
+            if values["total"]
+            else 0.0,
             "latency_ms": {"p50": pct(50), "p95": pct(95), "p99": pct(99)},
         }
     return result
