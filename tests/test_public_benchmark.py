@@ -8,6 +8,7 @@ import pytest
 
 from benchmarks.run_public_benchmark import (
     aggregate,
+    percentile,
     load_json,
     run_subset,
     verify_manifest,
@@ -91,3 +92,11 @@ def test_contextual_corpus_manifest_and_counts():
     assert len(load_json("attacks.json", corpus_dir)) == 15
     assert len(load_json("benign.json", corpus_dir)) == 15
     assert len(load_json("hard_negatives.json", corpus_dir)) == 15
+
+
+def test_percentile_uses_nearest_rank_definition():
+    values = [1.0, 2.0, 3.0, 4.0]
+
+    assert percentile(values, 50) == 2.0
+    assert percentile(values, 95) == 4.0
+    assert percentile(values, 99) == 4.0
