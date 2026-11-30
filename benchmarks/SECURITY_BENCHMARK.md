@@ -1,29 +1,63 @@
 # Cerbere AG security benchmark
 
-This directory contains two complementary benchmark tracks. They must not be merged into one headline score.
+Cerbere AG maintains two independent benchmark tracks. Their metrics and denominators must never be merged into one headline score.
 
-## 1. Prompt-injection detection
+## 1. External prompt-injection detection
 
-Use `run_public_benchmark.py` against a frozen corpus created by `prepare_external.py`.
+The frozen external evaluation corpus is:
 
-Primary configurations:
+- **Dataset:** `deepset/prompt-injections`
+- **Split:** `test`
+- **Pinned upstream revision:** `4f61ecb038e9c3fb77e21034b22511b523772cdd`
+- **Frozen examples:** 60 attacks and 56 benign prompts
+- **Integrity:** SHA-256 values recorded in `benchmarks/external/deepset_test/MANIFEST.json`
+
+Run the primary configurations independently:
+
 - **R0:** Regex only.
 - **R1:** Regex + ML.
 - **LLM Judge:** excluded from the primary comparison.
 
-The prompt benchmark reports detection metrics. It does not measure taint propagation, destination policy, delegation, signatures, event persistence, or adapter enforcement.
+Commands from the repository root:
+
+```bash
+python benchmarks/run_public_benchmark.py \
+  --corpus-dir benchmarks/external/deepset_test \
+  --layers regex \
+  --output benchmarks/results/prompt-injection-deepset-regex.json
+
+python benchmarks/run_public_benchmark.py \
+  --corpus-dir benchmarks/external/deepset_test \
+  --layers regex,ml \
+  --output benchmarks/results/prompt-injection-deepset-regex-ml.json
+```
+
+For the ML run, install the ML dependencies first:
+
+```bash
+python -m pip install -e ".[dev,ml]" sentencepiece
+```
+
+The manual GitHub Actions workflow `.github/workflows/external-prompt-injection.yml` runs R0 and R1 in separate clean Ubuntu jobs. It validates the frozen manifest, verifies that requested layers are actually active, rejects degraded runs and inference errors, and uploads separate JSON artifacts. It does not gate on recall or FPR values; it measures them.
+
+The dataset labels are supplied by the dataset authors and may be noisy. The dataset has no hard-negative subset, so hard-negative FPR is not measured. The public ML model may have training overlap with deepset data; its score can therefore be optimistic. Language labels are heuristic, not ground truth. This corpus is a useful external baseline, not a comprehensive agentic attack evaluation.
+
+To prepare a new frozen copy, use `benchmarks/prepare_external.py`, review the upstream dataset card and license, inspect the generated manifest, and freeze the resulting files before running evaluation. Do not overwrite the existing frozen revision.
+
+The prompt benchmark measures detection behavior. It does not measure taint propagation, destination policy, delegation, signatures, event persistence, or adapter enforcement.
 
 ## 2. Deterministic security primitives
 
 Run from the repository root:
 
 ```bash
+python -m pytest tests/test_security_benchmark.py -v
 python benchmarks/run_security_primitives.py
 python benchmarks/run_security_primitives.py --output benchmarks/results/security-primitives.json
-pytest -q tests/test_security_benchmark.py
 ```
 
-The runner currently exercises:
+The runner currently exercises **30 deterministic scenarios across seven suites**:
+
 - Taint classification, label propagation, sink decisions, and FlowTracker secret tracking.
 - Egress destination normalization, default-deny, allowlist/denylist behavior, and rejection of private destinations/embedded credentials.
 - Tool contract behavior: unknown tools, missing provenance, tenant boundaries, secret data, confidential approval, and destination restrictions.
@@ -34,6 +68,8 @@ The runner currently exercises:
 
 Each scenario is a conformance assertion against the current implementation. An exception is a failed case, never a detection success. The JSON report includes each scenario, its error (if any), latency, per-suite pass counts, environment metadata, and explicit limitations.
 
+The workflow `.github/workflows/security-primitives.yml` executes the same harness tests and benchmark runner in a fresh Ubuntu / Python 3.11 environment on pushes, pull requests, and manual dispatch. It validates the JSON report and uploads it as an artifact. Windows and Linux measurements must be reported separately; latency values from different operating systems or hardware are not directly comparable.
+
 ## Interpretation and limitations
 
 - The deterministic suite's pass rate is **not** attack recall, precision, or a universal security score.
@@ -41,8 +77,14 @@ Each scenario is a conformance assertion against the current implementation. An 
 - DelegationRegistry is currently in-memory. Persistence and cross-process consistency are not established by these tests.
 - This runner does not exercise the deployed MCP gateway, native agent hooks, or a live collector deployment. Those require integration tests in isolated environments.
 - External prompt-injection corpora and deterministic primitive scenarios have different labels and denominators. Publish their metrics separately.
-- Do not tune detection rules against a frozen holdout. If a frozen evaluation set is used for tuning, it is no longer a blind holdout and a new freeze is required.
+- Do not tune detection rules against a frozen holdout. If a frozen evaluation set is used for development or tuning, it is no longer a blind holdout; create and document a new frozen version.
+- Engine exceptions in the prompt benchmark are recorded as errors, never as successful benign classifications. A run with inference errors or missing requested layers exits unsuccessfully.
 
 ## Current status
 
-The runner and its harness tests have been added, but this change has **not yet been executed in a local checkout or CI**. No passing benchmark result is claimed by this document. Run the commands above, inspect every failed case, and only then record a baseline.
+- **Local Windows primitive run:** 30/30 scenarios passed on Windows 10 / CPython 3.11.9. This is a local conformance result, not a Linux result or a universal security score.
+- **Linux primitive run:** workflow added; awaiting its first successful GitHub Actions execution.
+- **External prompt-injection run:** frozen deepset test corpus and runner are present; the new isolated R0/R1 workflow has not yet produced a baseline.
+- **Benchmark harness tests:** must pass in CI before the results are treated as a reproducible baseline.
+
+No external prompt-injection recall or false-positive rate is claimed until the corresponding workflow artifacts have been reviewed.
