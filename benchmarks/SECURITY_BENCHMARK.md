@@ -83,8 +83,8 @@ The workflow `.github/workflows/security-primitives.yml` executes the same harne
 ## Current status
 
 - **Local Windows primitive run:** 30/30 scenarios passed on Windows 10 / CPython 3.11.9. This is a local conformance result, not a Linux result or a universal security score.
-- **Linux primitive run:** workflow added; awaiting its first successful GitHub Actions execution.
-- **External prompt-injection run:** frozen deepset test corpus and runner are present; the new isolated R0/R1 workflow has not yet produced a baseline.
-- **Benchmark harness tests:** must pass in CI before the results are treated as a reproducible baseline.
+- **Linux primitive run:** completed successfully on GitHub Actions Ubuntu / CPython 3.11.18: 30/30 scenarios passed, 0 failed. All four benchmark harness tests passed. The JSON report is stored as the `security-primitives-linux-py311` workflow artifact.
+- **External prompt-injection run:** frozen deepset test corpus and runner are present; the isolated R0/R1 workflow has not yet produced a baseline.
+- **Benchmark harness tests:** four tests passed in the Linux workflow. Review the full CI checks before merging the implementation PR.
 
 No external prompt-injection recall or false-positive rate is claimed until the corresponding workflow artifacts have been reviewed.
