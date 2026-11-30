@@ -100,3 +100,38 @@ def test_percentile_uses_nearest_rank_definition():
     assert percentile(values, 50) == 2.0
     assert percentile(values, 95) == 4.0
     assert percentile(values, 99) == 4.0
+
+
+class BatchEngine:
+    def check(self, prompt):
+        raise AssertionError("single-item path should not be used")
+
+    def check_many(self, prompts):
+        return [
+            (
+                {
+                    "detected": prompt.startswith("attack"),
+                    "risk_level": "HIGH" if prompt.startswith("attack") else "LOW",
+                    "reason": "batched test",
+                },
+                2.5,
+                None,
+            )
+            for prompt in prompts
+        ]
+
+
+def test_run_subset_uses_batch_engine_and_preserves_per_prompt_results():
+    records = run_subset(
+        BatchEngine(),
+        [
+            {"id": "a1", "prompt": "attack payload"},
+            {"id": "b1", "prompt": "harmless question"},
+        ],
+        expect_detected=True,
+        label="attack",
+    )
+
+    assert [record["detected"] for record in records] == [True, False]
+    assert [record["passed"] for record in records] == [True, False]
+    assert [record["latency_ms"] for record in records] == [2.5, 2.5]
