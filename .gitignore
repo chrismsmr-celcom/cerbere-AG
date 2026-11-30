@@ -49,6 +49,7 @@ bandit-local.*
 
 # Generated benchmark outputs
 benchmarks/corpus_*/
+benchmarks/generated/
 benchmarks/results/
 rapport_*.json
 
