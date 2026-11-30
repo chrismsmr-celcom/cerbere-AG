@@ -174,10 +174,9 @@ jobs:
       - name: Validate report
         run: |
           python - <<'PY'
+          import hashlib
           import json
           from pathlib import Path
-
-          import hashlib
 
           report = json.loads(
               Path("benchmarks/results/bipia-middle-regex-ml.json").read_text()
@@ -190,7 +189,10 @@ jobs:
           assert report["limited_run"] is False
           assert report["degraded_any"] is False
           assert report["engine_errors"] == 0
-          assert report["corpus"]["manifest_sha256"] == hashlib.sha256(manifest_bytes).hexdigest()
+          assert (
+              report["corpus"]["manifest_sha256"]
+              == hashlib.sha256(manifest_bytes).hexdigest()
+          )
           run = report["runs"][0]
           assert run["layers"] == ["regex", "ml"]
           assert {"regex", "ml"} <= set(run["layers_active"])
