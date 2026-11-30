@@ -31,9 +31,7 @@ def validate_report(
     run = runs[0]
 
     if run.get("layers") != expected_layers:
-        raise ValueError(
-            f"expected layers {expected_layers}, got {run.get('layers')}"
-        )
+        raise ValueError(f"expected layers {expected_layers}, got {run.get('layers')}")
     if run.get("degraded") is not False:
         raise ValueError("benchmark run is degraded")
     if run.get("engine_errors") != 0:
@@ -78,7 +76,10 @@ def validate_report(
         ml = run.get("ml")
         if not isinstance(ml, dict):
             raise ValueError("ML metadata is missing")
-        if expected_model_revision and ml.get("model_revision") != expected_model_revision:
+        if (
+            expected_model_revision
+            and ml.get("model_revision") != expected_model_revision
+        ):
             raise ValueError(
                 "ML model revision mismatch: "
                 f"{ml.get('model_revision')} != {expected_model_revision}"
