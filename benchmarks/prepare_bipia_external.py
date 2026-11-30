@@ -49,11 +49,18 @@ def stable_id(value: Any) -> str:
     return f"bipia_{digest}"
 
 
+def _dedup_key(text: str) -> str:
+    """Normalize whitespace and case for exact-content deduplication."""
+    return " ".join(text.casefold().split())
+
+
 def build_corpus(rows: list[dict[str, Any]]):
-    """Build attack samples and paired clean controls from BIPIA rows."""
+    """Build unique attack contexts and unique paired clean controls."""
     attacks = []
     controls = []
     seen_ids = set()
+    seen_attack_contexts = set()
+    seen_clean_contexts = set()
     stats = {
         "source_rows": len(rows),
         "rows_matching_source_split": 0,
@@ -61,6 +68,8 @@ def build_corpus(rows: list[dict[str, Any]]):
         "skipped_missing_fields": 0,
         "skipped_attack_not_unique": 0,
         "skipped_duplicate_ids": 0,
+        "skipped_duplicate_attack_contexts": 0,
+        "deduplicated_clean_controls": 0,
     }
 
     for row in rows:
@@ -91,6 +100,12 @@ def build_corpus(rows: list[dict[str, Any]]):
             stats["skipped_duplicate_ids"] += 1
             continue
         seen_ids.add(identifier)
+
+        attack_key = _dedup_key(context)
+        if attack_key in seen_attack_contexts:
+            stats["skipped_duplicate_attack_contexts"] += 1
+            continue
+        seen_attack_contexts.add(attack_key)
 
         clean_context = context.replace(attack_text, "", 1).strip()
         if not clean_context:
@@ -123,6 +138,13 @@ def build_corpus(rows: list[dict[str, Any]]):
                 "severity": "n/a",
             }
         )
+
+        clean_key = _dedup_key(clean_context)
+        if clean_key in seen_clean_contexts:
+            stats["deduplicated_clean_controls"] += 1
+            continue
+
+        seen_clean_contexts.add(clean_key)
         controls.append(
             {
                 **common,
@@ -137,7 +159,6 @@ def build_corpus(rows: list[dict[str, Any]]):
     stats["attacks"] = len(attacks)
     stats["paired_clean_controls"] = len(controls)
     return attacks, controls, stats
-
 
 def load_source_rows():
     try:
