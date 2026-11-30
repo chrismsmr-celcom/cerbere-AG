@@ -10,6 +10,7 @@ on:
       - "tests/test_public_benchmark.py"
       - "benchmarks/run_public_benchmark.py"
       - "agentguard/ml.py"
+      - "scripts/export_onnx_model.py"
       - ".github/workflows/bipia-benchmark.yml"
 
 permissions:
@@ -128,10 +129,11 @@ jobs:
     if: github.event_name == 'workflow_dispatch'
     needs: prepare
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     env:
       AGENTGUARD_TORCH_THREADS: "2"
-      AGENTGUARD_ML_BACKEND: "torch"
+      AGENTGUARD_ONNX_THREADS: "2"
+      AGENTGUARD_ML_BACKEND: "onnx"
       AGENTGUARD_USE_LLM_JUDGE: "false"
       AGENTGUARD_MODEL_REVISION: "90c9989b1a342275dd0d1a95aad283c04e075671"
     steps:
@@ -152,7 +154,9 @@ jobs:
       - name: Install project and CPU ML dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e ".[dev,ml]" sentencepiece
+          python -m pip install -e ".[dev,ml]" sentencepiece "optimum[onnxruntime]" onnx
+      - name: Export pinned DeBERTa model to ONNX
+        run: python scripts/export_onnx_model.py --output ./agentguard-model-onnx
       - name: Run BIPIA / Regex + ML
         run: |
           python benchmarks/run_public_benchmark.py \
