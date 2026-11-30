@@ -375,8 +375,7 @@ def main():
     output = json.dumps(report, indent=2, ensure_ascii=False)
     if args.output:
         args.output.parent.mkdir(parents=True, exist_ok=True)
-        args.output.write_text(output + "
-", encoding="utf-8")
+        args.output.write_text(output + "\n", encoding="utf-8")
     print(output)
     return 1 if report["failed"] else 0
 
