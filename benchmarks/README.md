@@ -58,6 +58,47 @@ environment, active layers, and ML model metadata.
 - Publish missed attacks and false positives, not only aggregate metrics.
 - Report the LLM Judge separately, including escalation rate and added latency.
 
+## BIPIA corpus and ML execution details
+
+The BIPIA preparation step pins the upstream dataset revision and writes
+`attacks.json`, `benign.json`, and `MANIFEST.json`. The benign set contains
+paired counterfactual controls created by removing the embedded attack string
+from its matching context. It is **not** a naturally sampled benign traffic
+set; report its false-positive rate as paired-control FPR, not general
+production FPR.
+
+CI validates evaluated counts against the generated manifest. Do not use a
+hard-coded benign sample threshold: exact deduplication can legitimately
+change the number of paired controls.
+
+Regex + ML uses bounded batches for model inference. The benchmark still calls
+the production `PolicyEngine.check_injection` path for every prompt after
+batch scores are cached; it does not replace policy decisions with raw
+classifier outputs. For ML runs, each prompt's reported latency is the
+per-prompt policy-decision time plus amortized model-batch time
+(`batch_amortized_per_prompt`). This is a throughput-oriented estimate, not
+single-request p95 latency under concurrent production traffic. Regex-only
+latency remains measured per prompt.
+
+The CI runner installs CPU-only PyTorch and uses a fixed batch size of 16.
+Change it with `AGENTGUARD_ML_BATCH_SIZE` (bounded to 1–128). A failed batch
+inference falls back to the established single-item prediction path.
+
+Reproduce the CI ML configuration after preparing the pinned corpus:
+
+```bash
+python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.6.0+cpu"
+python -m pip install -e ".[dev,ml]" sentencepiece
+AGENTGUARD_ML_BACKEND=torch \
+AGENTGUARD_USE_LLM_JUDGE=false \
+AGENTGUARD_MODEL_REVISION=90c9989b1a342275dd0d1a95aad283c04e075671 \
+AGENTGUARD_ML_BATCH_SIZE=16 \
+python benchmarks/run_public_benchmark.py \
+  --corpus-dir /path/to/bipia-middle-v1 \
+  --layers regex,ml \
+  --output benchmarks/results/bipia-middle-regex-ml.json
+```
+
 ## Deterministic security primitives
 
 ```bash
