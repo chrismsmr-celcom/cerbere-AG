@@ -257,6 +257,7 @@ class Engine:
 
         return {
             "model_name": getattr(ml, "model_name", None),
+            "model_revision": getattr(ml, "model_revision", None),
             "model_path": getattr(ml, "model_path", None),
             "threshold": getattr(ml, "threshold", None),
             "dual_pass": getattr(ml, "dual_pass", None),
