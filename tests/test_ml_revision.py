@@ -52,8 +52,8 @@ def test_predict_batch_uses_bounded_cache_and_dual_pass(monkeypatch):
     }
     calls = []
 
-    def fake_score_batch(texts, batch_size):
-        calls.append((list(texts), batch_size))
+    def fake_score_batch(texts):
+        calls.append(list(texts))
         return [scores[text] for text in texts]
 
     monkeypatch.setattr(detector, "_score_batch_uncached", fake_score_batch)
@@ -66,8 +66,8 @@ def test_predict_batch_uses_bounded_cache_and_dual_pass(monkeypatch):
     assert [item["score"] for item in predictions] == [0.20, 0.80, 0.80]
     assert [item["risk"] for item in predictions] == ["LOW", "HIGH", "HIGH"]
     assert calls == [
-        (["clean", "attack"], 2),
-        (["CLEAN", "ATTACK"], 2),
+        ["clean", "attack"],
+        ["CLEAN", "ATTACK"],
     ]
 
     # The normal single-item API must reuse the batch-populated cache.
