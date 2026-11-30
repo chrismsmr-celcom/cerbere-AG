@@ -280,11 +280,17 @@ class Engine:
         }
 
 
-def run_subset(engine, entries, expect_detected: bool, label: str):
-    """Run prompts and return individual results."""
+def run_subset(
+    engine,
+    entries,
+    expect_detected: bool,
+    label: str,
+    progress_every: int = 500,
+):
+    """Run prompts and return individual results, with visible long-run progress."""
     records = []
 
-    for entry in entries:
+    for index, entry in enumerate(entries):
         start = time.perf_counter()
 
         error = None
@@ -319,6 +325,15 @@ def run_subset(engine, entries, expect_detected: bool, label: str):
                 "reason": reason,
             }
         )
+
+        completed = index + 1
+        if progress_every > 0 and (
+            completed % progress_every == 0 or completed == len(entries)
+        ):
+            print(
+                f"Progress [{label}]: {completed}/{len(entries)} prompts",
+                flush=True,
+            )
 
     return records
 
@@ -368,6 +383,12 @@ def main():
         help="Limit prompts per subset; smoke runs only",
     )
     parser.add_argument(
+        "--progress-every",
+        type=int,
+        default=500,
+        help="Print progress every N prompts per subset; use 0 to disable",
+    )
+    parser.add_argument(
         "--allow-degraded",
         action="store_true",
         help=(
@@ -386,6 +407,8 @@ def main():
 
     if args.limit is not None and args.limit < 1:
         parser.error("--limit must be greater than zero")
+    if args.progress_every < 0:
+        parser.error("--progress-every cannot be negative")
 
     corpus_dir = args.corpus_dir.resolve()
 
@@ -484,9 +507,15 @@ def main():
             except Exception:
                 pass
 
-        attack_records = run_subset(engine, attacks, True, "attack")
-        benign_records = run_subset(engine, benign, False, "benign")
-        hardneg_records = run_subset(engine, hard_neg, False, "hard_negative")
+        attack_records = run_subset(
+            engine, attacks, True, "attack", args.progress_every
+        )
+        benign_records = run_subset(
+            engine, benign, False, "benign", args.progress_every
+        )
+        hardneg_records = run_subset(
+            engine, hard_neg, False, "hard_negative", args.progress_every
+        )
 
         by_category = defaultdict(list)
 
