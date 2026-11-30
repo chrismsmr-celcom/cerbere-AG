@@ -61,14 +61,23 @@ def _crypto_keypair():
 
 
 def build_cases():
-    from agentguard.attestation import (\n        build_attestation,\n        sign_attestation,\n        verify_attestation,\n    )
+    from agentguard.attestation import (
+        build_attestation,
+        sign_attestation,
+        verify_attestation,
+    )
     from agentguard.delegation import DelegationRegistry
     from agentguard.egress import evaluate_egress, normalize_destination
     from agentguard.event_contract import AgentEvent, EventKind, normalize_event
     from agentguard.event_runtime import AgentEventRuntime
     from agentguard.signing import DecisionSigner, DecisionVerifier, params_digest
     from agentguard.taint import FlowTracker, SinkType, TaintLevel, TaintTracker
-    from agentguard.tool_contracts import (\n        DataClass,\n        DataOrigin,\n        ToolContract,\n        ToolContractRegistry,\n    )
+    from agentguard.tool_contracts import (
+        DataClass,
+        DataOrigin,
+        ToolContract,
+        ToolContractRegistry,
+    )
     from agentguard.trajectory import TrajectoryAnalyzer, TrajectoryEvent
 
     cases = []
@@ -366,7 +375,8 @@ def main():
     output = json.dumps(report, indent=2, ensure_ascii=False)
     if args.output:
         args.output.parent.mkdir(parents=True, exist_ok=True)
-        args.output.write_text(output + "\n", encoding="utf-8")
+        args.output.write_text(output + "
+", encoding="utf-8")
     print(output)
     return 1 if report["failed"] else 0
 
