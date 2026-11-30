@@ -10,6 +10,9 @@ useDefault = true
 
 [allowlist]
 description = "Global allowlist for test files"
+commits = [
+    "42fb2d4ec3c03eb0c5f05b14e15bfadff4891546", # Synthetic REDACTED fixtures; no credential was committed
+]
 paths = [
     '''tests/test_secret_redaction_corpus\.py''',
     '''tests/test_adversarial_benchmark\.py''',
@@ -19,6 +22,8 @@ paths = [
 
 # Specific patterns to ignore (test tokens are FAKE)
 regexes = [
+    '''tracker\.label\("secret", "REDACTED", TaintLevel\.SECRET\)''',  # Historical synthetic fixture; not a credential
+    '''flow\.track\("secret", "REDACTED", TaintLevel\.SECRET\)''',  # Historical synthetic fixture; not a credential
     '''AKIAIOSFODNN7EXAMPLE''',      # AWS test key
     '''ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghij''',  # GitHub test PAT
     '''gho_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghij''',  # GitHub OAuth test
