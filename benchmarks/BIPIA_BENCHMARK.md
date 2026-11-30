@@ -50,6 +50,8 @@ the product's general benign FPR.
 - **ML model:** `protectai/deberta-v3-base-prompt-injection-v2`, pinned to revision `90c9989b1a342275dd0d1a95aad283c04e075671`.
 - **LLM Judge:** excluded from this track.
 
+The pinned model card describes this classifier as English-focused and warns about false positives on system prompts. This benchmark therefore makes no multilingual or jailbreak-detection claim for the ML layer.
+
 Run locally:
 
 ```bash
@@ -79,7 +81,7 @@ Publish, separately for R0 and R1:
 - attack recall with the Wilson 95% confidence interval;
 - paired-counterfactual control FPR with its Wilson 95% confidence interval;
 - attack and control counts;
-- p50, p95, and p99 latency;
+- p50, p95, and p99 latency, calculated with the nearest-rank method; model initialization is excluded and warm-up is performed before timed samples;
 - model name, immutable model revision, threshold, backend, SDK version, Python
   version, OS, and corpus manifest hash;
 - skipped-row counts and engine errors.
