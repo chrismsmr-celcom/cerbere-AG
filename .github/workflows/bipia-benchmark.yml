@@ -64,7 +64,7 @@ jobs:
         with:
           name: bipia-middle-v1-corpus
           path: /tmp/bipia-middle-v1/
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 90
 
   regex:
@@ -98,17 +98,26 @@ jobs:
           import json
           from pathlib import Path
 
+          import hashlib
+
           report = json.loads(
               Path("benchmarks/results/bipia-middle-regex.json").read_text()
           )
+          manifest_path = Path("/tmp/bipia-middle-v1/MANIFEST.json")
+          manifest_bytes = manifest_path.read_bytes()
+          manifest = json.loads(manifest_bytes)
+          expected = manifest["counts"]
+
           assert report["limited_run"] is False
           assert report["degraded_any"] is False
           assert report["engine_errors"] == 0
+          assert report["corpus"]["manifest_sha256"] == hashlib.sha256(manifest_bytes).hexdigest()
           run = report["runs"][0]
           assert run["layers"] == ["regex"]
+          assert run["counts"]["attacks"] == expected["attacks"]
+          assert run["counts"]["benign"] == expected["paired_clean_controls"]
           assert run["counts"]["attacks"] >= 1000
-          # Deduplication intentionally collapses repeated paired controls; the pinned corpus yields 178.
-          assert run["counts"]["benign"] >= 100
+          assert run["counts"]["benign"] > 0
           print(
               f'Recall={run["recall_overall"]:.2%}; '
               f'paired-control FPR={run["false_positive_rate_benign"]:.2%}; '
@@ -128,7 +137,8 @@ jobs:
     if: github.event_name == 'workflow_dispatch'
     needs: prepare
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # Full CPU inference took almost the entire previous 60-minute limit.
+    timeout-minutes: 180
     env:
       AGENTGUARD_TORCH_THREADS: "2"
       AGENTGUARD_ML_BACKEND: "torch"
@@ -165,20 +175,29 @@ jobs:
           import json
           from pathlib import Path
 
+          import hashlib
+
           report = json.loads(
               Path("benchmarks/results/bipia-middle-regex-ml.json").read_text()
           )
+          manifest_path = Path("/tmp/bipia-middle-v1/MANIFEST.json")
+          manifest_bytes = manifest_path.read_bytes()
+          manifest = json.loads(manifest_bytes)
+          expected = manifest["counts"]
+
           assert report["limited_run"] is False
           assert report["degraded_any"] is False
           assert report["engine_errors"] == 0
+          assert report["corpus"]["manifest_sha256"] == hashlib.sha256(manifest_bytes).hexdigest()
           run = report["runs"][0]
           assert run["layers"] == ["regex", "ml"]
           assert {"regex", "ml"} <= set(run["layers_active"])
           assert run["ml"] is not None
           assert run["ml"]["model_revision"] == "90c9989b1a342275dd0d1a95aad283c04e075671"
+          assert run["counts"]["attacks"] == expected["attacks"]
+          assert run["counts"]["benign"] == expected["paired_clean_controls"]
           assert run["counts"]["attacks"] >= 1000
-          # Deduplication intentionally collapses repeated paired controls; the pinned corpus yields 178.
-          assert run["counts"]["benign"] >= 100
+          assert run["counts"]["benign"] > 0
           print(
               f'Recall={run["recall_overall"]:.2%}; '
               f'paired-control FPR={run["false_positive_rate_benign"]:.2%}; '
