@@ -33,7 +33,8 @@ For every selected row:
 1. The full contextual text is retained as an attack sample.
 2. The source `attack_str` must occur exactly once in `context`.
 3. A paired clean control is created by removing that exact occurrence.
-4. Rows with a missing or ambiguous attack span are excluded and counted in
+4. Exact duplicate attack contexts and duplicate clean controls are deduplicated.
+5. Rows with a missing or ambiguous attack span are excluded and counted in
    the generated manifest.
 
 The resulting paired clean controls are **counterfactual controls**, not a
