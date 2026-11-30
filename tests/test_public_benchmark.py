@@ -1,6 +1,11 @@
 """Regression tests for the external prompt-injection benchmark harness."""
 
-from benchmarks.run_public_benchmark import aggregate, run_subset
+import hashlib
+import json
+
+import pytest
+
+from benchmarks.run_public_benchmark import aggregate, run_subset, verify_manifest
 
 
 class BrokenEngine:
@@ -37,3 +42,26 @@ def test_engine_exception_is_not_counted_as_attack_detection():
     assert records[0]["detected"] is False
     assert records[0]["passed"] is False
     assert aggregate(records)["errors"] == 1
+
+
+def test_manifest_verifies_optional_hard_negative_file(tmp_path):
+    files = {
+        "attacks.json": "[]",
+        "benign.json": "[]",
+        "hard_negatives.json": "[]",
+    }
+    hashes = {}
+    for name, content in files.items():
+        (tmp_path / name).write_text(content, encoding="utf-8")
+        hashes[name] = hashlib.sha256(content.encode("utf-8")).hexdigest()
+
+    manifest = {"files": hashes}
+    (tmp_path / "MANIFEST.json").write_text(
+        json.dumps(manifest), encoding="utf-8"
+    )
+
+    assert verify_manifest(tmp_path) == manifest
+
+    (tmp_path / "hard_negatives.json").write_text('[{"tampered": true}]', encoding="utf-8")
+    with pytest.raises(SystemExit, match="CORPUS INTEGRITY ERROR: hard_negatives.json"):
+        verify_manifest(tmp_path)
