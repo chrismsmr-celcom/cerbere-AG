@@ -137,7 +137,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           # Install CPU-only PyTorch explicitly; the default Linux wheel pulls CUDA libraries.
-          python -m pip install --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple "torch>=2.2.0,<2.14.0"
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple "torch>=2.2.0,<2.12.0"
           python -m pip install -e ".[dev,ml]" sentencepiece
       - name: Run BIPIA / Regex + ML
         run: |
