@@ -12,11 +12,8 @@ Run:
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
-import os
 import platform
-import statistics
 import sys
 import time
 from datetime import datetime, timezone
@@ -64,15 +61,14 @@ def _crypto_keypair():
 
 
 def build_cases():
-    from agentguard.attestation import build_attestation, sign_attestation, verify_attestation
+    from agentguard.attestation import (\n        build_attestation,\n        sign_attestation,\n        verify_attestation,\n    )
     from agentguard.delegation import DelegationRegistry
     from agentguard.egress import evaluate_egress, normalize_destination
-    from agentguard.event_contract import AgentEvent, EventKind, ProvenanceRecord, normalize_event
+    from agentguard.event_contract import AgentEvent, EventKind, normalize_event
     from agentguard.event_runtime import AgentEventRuntime
-    from agentguard.policy_sequences import SequenceRule
     from agentguard.signing import DecisionSigner, DecisionVerifier, params_digest
     from agentguard.taint import FlowTracker, SinkType, TaintLevel, TaintTracker
-    from agentguard.tool_contracts import DataClass, DataOrigin, ToolContract, ToolContractRegistry
+    from agentguard.tool_contracts import (\n        DataClass,\n        DataOrigin,\n        ToolContract,\n        ToolContractRegistry,\n    )
     from agentguard.trajectory import TrajectoryAnalyzer, TrajectoryEvent
 
     cases = []
@@ -325,10 +321,11 @@ def summarize(records):
     result = {}
     for suite, values in groups.items():
         ordered = sorted(values.pop("latencies"))
-        def pct(p):
-            if not ordered:
+        def pct(p, values=ordered):
+            if not values:
                 return 0.0
-            return round(ordered[max(0, min(len(ordered)-1, int((p/100)*len(ordered)+0.999999)-1))], 4)
+            index = max(0, min(len(values) - 1, int((p / 100) * len(values) + 0.999999) - 1))
+            return round(values[index], 4)
         result[suite] = {
             **values,
             "pass_rate": round(values["passed"] / values["total"], 4) if values["total"] else 0.0,
