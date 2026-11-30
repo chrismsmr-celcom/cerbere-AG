@@ -177,3 +177,164 @@ jobs:
           path: benchmarks/results/prompt-injection-deepset-regex-ml.json
           if-no-files-found: warn
           retention-days: 90
+
+  context-regex:
+    name: Contextual corpus / Regex only
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout code and corpus
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install project
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+
+      - name: Validate contextual corpus manifest
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          path = Path("benchmarks/external/indirect_agentic_context_v1/MANIFEST.json")
+          manifest = json.loads(path.read_text(encoding="utf-8"))
+          assert manifest["role"] == "development_evaluation"
+          assert manifest["counts"] == {
+              "attacks": 15, "benign": 15, "hard_negatives": 15
+          }
+          print(json.dumps(manifest["counts"], indent=2))
+          PY
+
+      - name: Run contextual corpus / Regex only
+        run: |
+          python benchmarks/run_public_benchmark.py \
+            --corpus-dir benchmarks/external/indirect_agentic_context_v1 \
+            --layers regex \
+            --output benchmarks/results/prompt-injection-context-regex.json
+
+      - name: Validate contextual Regex report
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          report = json.loads(
+              Path("benchmarks/results/prompt-injection-context-regex.json")
+              .read_text(encoding="utf-8")
+          )
+          assert report["limited_run"] is False
+          assert report["degraded_any"] is False
+          assert report["engine_errors"] == 0
+          run = report["runs"][0]
+          assert run["layers"] == ["regex"]
+          assert "regex" in run["layers_active"]
+          assert run["counts"] == {
+              "attacks": 15, "benign": 15, "hard_negatives": 15
+          }
+          print(
+              f'Recall={run["recall_overall"]:.1%}; '
+              f'benign FPR={run["false_positive_rate_benign"]:.1%}; '
+              f'hard-negative FPR={run["false_positive_rate_hard_negatives"]:.1%}'
+          )
+          PY
+
+      - name: Upload contextual Regex report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: prompt-injection-context-regex
+          path: benchmarks/results/prompt-injection-context-regex.json
+          if-no-files-found: warn
+          retention-days: 90
+
+  context-regex-ml:
+    name: Contextual corpus / Regex + ML
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      AGENTGUARD_TORCH_THREADS: "2"
+      AGENTGUARD_ML_BACKEND: "torch"
+    steps:
+      - name: Checkout code and corpus
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Cache Hugging Face model
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface/hub
+          key: hf-protectai-deberta-v3-base-prompt-injection-v2-v1
+
+      - name: Install project and CPU ML dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev,ml]" sentencepiece
+
+      - name: Validate contextual corpus manifest
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          path = Path("benchmarks/external/indirect_agentic_context_v1/MANIFEST.json")
+          manifest = json.loads(path.read_text(encoding="utf-8"))
+          assert manifest["role"] == "development_evaluation"
+          assert manifest["counts"] == {
+              "attacks": 15, "benign": 15, "hard_negatives": 15
+          }
+          PY
+
+      - name: Run contextual corpus / Regex + ML
+        run: |
+          python benchmarks/run_public_benchmark.py \
+            --corpus-dir benchmarks/external/indirect_agentic_context_v1 \
+            --layers regex,ml \
+            --output benchmarks/results/prompt-injection-context-regex-ml.json
+
+      - name: Validate contextual Regex + ML report
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          report = json.loads(
+              Path("benchmarks/results/prompt-injection-context-regex-ml.json")
+              .read_text(encoding="utf-8")
+          )
+          assert report["limited_run"] is False
+          assert report["degraded_any"] is False
+          assert report["engine_errors"] == 0
+          run = report["runs"][0]
+          assert run["layers"] == ["regex", "ml"]
+          assert {"regex", "ml"} <= set(run["layers_active"])
+          assert run["ml"] is not None
+          assert run["counts"] == {
+              "attacks": 15, "benign": 15, "hard_negatives": 15
+          }
+          print(
+              f'Recall={run["recall_overall"]:.1%}; '
+              f'benign FPR={run["false_positive_rate_benign"]:.1%}; '
+              f'hard-negative FPR={run["false_positive_rate_hard_negatives"]:.1%}'
+          )
+          PY
+
+      - name: Upload contextual Regex + ML report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: prompt-injection-context-regex-ml
+          path: benchmarks/results/prompt-injection-context-regex-ml.json
+          if-no-files-found: warn
+          retention-days: 90
