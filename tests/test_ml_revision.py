@@ -27,7 +27,6 @@ def test_ml_detector_keeps_revision_optional(monkeypatch):
     assert detector.model_revision is None
 
 
-
 def test_predict_batch_uses_bounded_cache_and_dual_pass(monkeypatch):
     detector = MLDetector.__new__(MLDetector)
     detector.enabled = True

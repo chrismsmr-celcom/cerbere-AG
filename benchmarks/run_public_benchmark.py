@@ -318,9 +318,8 @@ class Engine:
                     result = None
                     error = exc
                 latency_ms = (
-                    (time.perf_counter() - decision_started) * 1000
-                    + amortized_ml_ms
-                )
+                    time.perf_counter() - decision_started
+                ) * 1000 + amortized_ml_ms
                 results.append((result, latency_ms, error))
         return results
 

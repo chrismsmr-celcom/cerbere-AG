@@ -533,12 +533,7 @@ class MLDetector:
             with torch.no_grad():
                 logits = self.model(**inputs).logits
                 probabilities = torch.softmax(logits, dim=1)
-            return (
-                probabilities[:, self.attack_label_id]
-                .detach()
-                .cpu()
-                .tolist()
-            )
+            return probabilities[:, self.attack_label_id].detach().cpu().tolist()
 
     def _score_batch_with_cache(
         self,
@@ -601,8 +596,7 @@ class MLDetector:
         )
         if unavailable:
             return [
-                {"score": 0.0, "risk": "UNKNOWN", "confidence": "low"}
-                for _ in values
+                {"score": 0.0, "risk": "UNKNOWN", "confidence": "low"} for _ in values
             ]
 
         try:
@@ -617,9 +611,7 @@ class MLDetector:
                 normalized = [self._normalizer(value) for value in values]
                 changed_indices = [
                     index
-                    for index, (original, variant) in enumerate(
-                        zip(values, normalized)
-                    )
+                    for index, (original, variant) in enumerate(zip(values, normalized))
                     if variant != original
                 ]
                 if changed_indices:
@@ -632,9 +624,7 @@ class MLDetector:
                     ):
                         scores[index] = max(scores[index], normalized_score)
 
-            return [
-                self._format_prediction(score, self.threshold) for score in scores
-            ]
+            return [self._format_prediction(score, self.threshold) for score in scores]
 
         except Exception as exc:
             logger.warning("ml_batch_predict_error_fallback: %s", exc)
