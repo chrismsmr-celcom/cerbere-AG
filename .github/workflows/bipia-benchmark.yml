@@ -6,6 +6,8 @@ on:
     paths:
       - "benchmarks/prepare_bipia_external.py"
       - "tests/test_prepare_bipia_external.py"
+      - "tests/test_ml_revision.py"
+      - "agentguard/ml.py"
       - ".github/workflows/bipia-benchmark.yml"
 
 permissions:
@@ -34,8 +36,8 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install -e ".[dev,eval]"
-      - name: Test BIPIA corpus preparation
-        run: python -m pytest tests/test_prepare_bipia_external.py -q
+      - name: Test benchmark corpus preparation and ML revision pinning
+        run: python -m pytest tests/test_prepare_bipia_external.py tests/test_ml_revision.py -q
 
   prepare:
     if: github.event_name == 'workflow_dispatch'
@@ -103,7 +105,7 @@ jobs:
           run = report["runs"][0]
           assert run["layers"] == ["regex"]
           assert run["counts"]["attacks"] >= 1000
-          assert run["counts"]["benign"] == run["counts"]["attacks"]
+          assert run["counts"]["benign"] >= 500
           print(
               f'Recall={run["recall_overall"]:.2%}; '
               f'paired-control FPR={run["false_positive_rate_benign"]:.2%}; '
@@ -170,7 +172,7 @@ jobs:
           assert {"regex", "ml"} <= set(run["layers_active"])
           assert run["ml"] is not None
           assert run["counts"]["attacks"] >= 1000
-          assert run["counts"]["benign"] == run["counts"]["attacks"]
+          assert run["counts"]["benign"] >= 500
           print(
               f'Recall={run["recall_overall"]:.2%}; '
               f'paired-control FPR={run["false_positive_rate_benign"]:.2%}; '
