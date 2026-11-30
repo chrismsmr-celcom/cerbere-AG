@@ -100,3 +100,30 @@ def test_percentile_uses_nearest_rank_definition():
     assert percentile(values, 50) == 2.0
     assert percentile(values, 95) == 4.0
     assert percentile(values, 99) == 4.0
+
+
+
+def test_run_subset_emits_periodic_progress(capsys):
+    class AllowEngine:
+        def check(self, _prompt):
+            return {
+                "detected": False,
+                "risk_level": "LOW",
+                "reason": "",
+            }
+
+    records = run_subset(
+        AllowEngine(),
+        [
+            {"id": "one", "prompt": "first harmless prompt"},
+            {"id": "two", "prompt": "second harmless prompt"},
+        ],
+        expect_detected=False,
+        label="benign",
+        progress_every=1,
+    )
+
+    assert len(records) == 2
+    output = capsys.readouterr().out
+    assert "Progress [benign]: 1/2 prompts" in output
+    assert "Progress [benign]: 2/2 prompts" in output
