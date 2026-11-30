@@ -126,3 +126,24 @@ def test_run_subset_emits_periodic_progress(capsys):
     output = capsys.readouterr().out
     assert "Progress [benign]: 1/2 prompts" in output
     assert "Progress [benign]: 2/2 prompts" in output
+
+
+
+def test_run_subset_can_disable_progress_output(capsys):
+    class AllowEngine:
+        def check(self, _prompt):
+            return {
+                "detected": False,
+                "risk_level": "LOW",
+                "reason": "",
+            }
+
+    run_subset(
+        AllowEngine(),
+        [{"id": "one", "prompt": "harmless"}],
+        expect_detected=False,
+        label="benign",
+        progress_every=0,
+    )
+
+    assert capsys.readouterr().out == ""
