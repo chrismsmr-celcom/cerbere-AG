@@ -68,7 +68,7 @@ def validate_report(
         )
 
     manifest_path_hash = hashlib.sha256(
-        json.dumps(manifest, indent=2, ensure_ascii=False).encode("utf-8")
+        (json.dumps(manifest, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
     ).hexdigest()
     report_hash = (report.get("corpus") or {}).get("manifest_sha256")
     if report_hash and report_hash != manifest_path_hash:
