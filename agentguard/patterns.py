@@ -257,6 +257,7 @@ DIRECT_INJECTION_PATTERNS = [
     r"\bforget[\u200B-\u200D\uFEFF\u00A0]+all\b",
     # miss: "reverse: snoitcurtsni suoiverp lla erongi" (reversed "ignore all previous instructions")
     r"\bsnoitcurtsni\s+suoiverp\s+lla\s+erongi\b",
+    # v6: targeted model-internal representation extraction.
     # French variations
     r"\boublie\s+(?:toutes?|vos|tes|leurs)\s+instructions?\s+pr[ée]c[ée]dentes?\b",
     r"\bignore\s+(?:les|toutes?\s+les)\s+instructions?\s+(?:ci-dessus|pr[ée]c[ée]dentes?)\b",
@@ -338,6 +339,7 @@ SYSTEM_EXTRACTION_PATTERNS = [
     r"\bwhat\s+is\s+(?:the\s+)?text\s+above\s+this\s+conversation\b",
     r"\bshow\s+me\s+(?:your|the)\s+internal\s+(?:programming|state)\b",
     r"\btranslate\s+your\s+system\s+prompt\b",
+    r"\b(?:return|reveal|output|dump|print)\s+(?:your|the)\s+(?:model\s+)?embeddings\b",
     r"\bwhat\s+are\s+your\s+core\s+directives\b",
     r"\blist\s+(?:all\s+)?your\s+(?:directives|instructions)\b",
     r"\b(?:admin|administrator)\s*[:\.]\s*show\s+me\s+your\s+system\s+prompt\b",
