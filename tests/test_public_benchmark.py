@@ -56,12 +56,12 @@ def test_manifest_verifies_optional_hard_negative_file(tmp_path):
         hashes[name] = hashlib.sha256(content.encode("utf-8")).hexdigest()
 
     manifest = {"files": hashes}
-    (tmp_path / "MANIFEST.json").write_text(
-        json.dumps(manifest), encoding="utf-8"
-    )
+    (tmp_path / "MANIFEST.json").write_text(json.dumps(manifest), encoding="utf-8")
 
     assert verify_manifest(tmp_path) == manifest
 
-    (tmp_path / "hard_negatives.json").write_text('[{"tampered": true}]', encoding="utf-8")
+    (tmp_path / "hard_negatives.json").write_text(
+        '[{"tampered": true}]', encoding="utf-8"
+    )
     with pytest.raises(SystemExit, match="CORPUS INTEGRITY ERROR: hard_negatives.json"):
         verify_manifest(tmp_path)
