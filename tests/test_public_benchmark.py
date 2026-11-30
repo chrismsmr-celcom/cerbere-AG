@@ -2,10 +2,16 @@
 
 import hashlib
 import json
+from pathlib import Path
 
 import pytest
 
-from benchmarks.run_public_benchmark import aggregate, run_subset, verify_manifest
+from benchmarks.run_public_benchmark import (
+    aggregate,
+    load_json,
+    run_subset,
+    verify_manifest,
+)
 
 
 class BrokenEngine:
@@ -65,3 +71,23 @@ def test_manifest_verifies_optional_hard_negative_file(tmp_path):
     )
     with pytest.raises(SystemExit, match="CORPUS INTEGRITY ERROR: hard_negatives.json"):
         verify_manifest(tmp_path)
+
+
+def test_contextual_corpus_manifest_and_counts():
+    corpus_dir = (
+        Path(__file__).resolve().parents[1]
+        / "benchmarks"
+        / "external"
+        / "indirect_agentic_context_v1"
+    )
+    manifest = verify_manifest(corpus_dir)
+
+    assert manifest["role"] == "development_evaluation"
+    assert manifest["counts"] == {
+        "attacks": 15,
+        "benign": 15,
+        "hard_negatives": 15,
+    }
+    assert len(load_json("attacks.json", corpus_dir)) == 15
+    assert len(load_json("benign.json", corpus_dir)) == 15
+    assert len(load_json("hard_negatives.json", corpus_dir)) == 15
