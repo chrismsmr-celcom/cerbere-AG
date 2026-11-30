@@ -8,6 +8,7 @@ on:
       - "tests/test_prepare_bipia_external.py"
       - "tests/test_ml_revision.py"
       - "tests/test_public_benchmark.py"
+      - "tests/test_validate_public_benchmark.py"
       - "benchmarks/run_public_benchmark.py"
       - "agentguard/ml.py"
       - ".github/workflows/bipia-benchmark.yml"
