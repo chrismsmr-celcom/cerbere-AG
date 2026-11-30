@@ -279,30 +279,78 @@ class Engine:
             "reason": ((result.details or "")[:200] if result.details else ""),
         }
 
+    def check_many(self, prompts: list[str]):
+        """Batch the ML model pass, then keep policy decisions per prompt."""
+        detector = getattr(self.policy_engine, "ml_detector", None)
+        predict_batch = getattr(detector, "predict_batch", None)
+        if (
+            detector is None
+            or not getattr(detector, "enabled", False)
+            or not callable(predict_batch)
+        ):
+            return None
+
+        batch_started = time.perf_counter()
+        predict_batch(prompts)
+        amortized_ml_ms = (
+            (time.perf_counter() - batch_started) * 1000 / max(1, len(prompts))
+        )
+
+        results = []
+        for prompt in prompts:
+            decision_started = time.perf_counter()
+            try:
+                result = self.check(prompt)
+                error = None
+            except Exception as exc:
+                result = None
+                error = exc
+            latency_ms = (
+                (time.perf_counter() - decision_started) * 1000 + amortized_ml_ms
+            )
+            results.append((result, latency_ms, error))
+        return results
+
 
 def run_subset(engine, entries, expect_detected: bool, label: str):
     """Run prompts and return individual results."""
     records = []
-
-    for entry in entries:
-        start = time.perf_counter()
-
-        error = None
+    batch_results = None
+    check_many = getattr(engine, "check_many", None)
+    if callable(check_many) and entries:
         try:
-            result = engine.check(entry["prompt"])
+            batch_results = check_many([entry["prompt"] for entry in entries])
+        except Exception:
+            # Fall back to the canonical single-item path; failures are still
+            # captured per prompt below.
+            batch_results = None
+
+    for index, entry in enumerate(entries):
+        error = None
+        if batch_results is not None:
+            result, latency_ms, batch_error = batch_results[index]
+            error = batch_error
+        else:
+            start = time.perf_counter()
+            try:
+                result = engine.check(entry["prompt"])
+            except Exception as exc:
+                result = None
+                error = exc
+            latency_ms = (time.perf_counter() - start) * 1000
+
+        if error is None:
             detected = bool(result["detected"])
             risk = result["risk_level"]
             reason = result["reason"]
-        except Exception as exc:
+        else:
             # Engine errors are invalid measurements, never correct negatives.
             detected = False
             risk = "error"
-            error = f"{type(exc).__name__}: {exc}"
+            error = f"{type(error).__name__}: {error}"
             reason = f"engine error: {error}"
 
-        latency_ms = (time.perf_counter() - start) * 1000
         passed = error is None and detected == expect_detected
-
         records.append(
             {
                 "id": entry.get("id", ""),
