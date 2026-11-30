@@ -128,7 +128,6 @@ def test_run_subset_emits_periodic_progress(capsys):
     assert "Progress [benign]: 2/2 prompts" in output
 
 
-
 def test_run_subset_can_disable_progress_output(capsys):
     class AllowEngine:
         def check(self, _prompt):
