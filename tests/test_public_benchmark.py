@@ -102,7 +102,6 @@ def test_percentile_uses_nearest_rank_definition():
     assert percentile(values, 99) == 4.0
 
 
-
 def test_run_subset_emits_periodic_progress(capsys):
     class AllowEngine:
         def check(self, _prompt):
