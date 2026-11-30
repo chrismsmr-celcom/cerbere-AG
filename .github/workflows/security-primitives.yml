@@ -1,0 +1,76 @@
+name: Security Primitives Benchmark
+
+on:
+  push:
+    branches: ["main", "master"]
+  pull_request:
+    branches: ["main", "master"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-primitives-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux-security-primitives:
+    name: Security primitives (Ubuntu / Python 3.11)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install project and benchmark dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev,signing]"
+
+      - name: Run benchmark harness tests
+        run: |
+          python -m pytest tests/test_security_benchmark.py -v
+
+      - name: Run deterministic security primitives benchmark
+        run: |
+          python benchmarks/run_security_primitives.py \
+            --output benchmarks/results/security-primitives-linux.json
+
+      - name: Validate benchmark report
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          path = Path("benchmarks/results/security-primitives-linux.json")
+          report = json.loads(path.read_text(encoding="utf-8"))
+
+          assert report["benchmark"] == "cerbere-security-primitives"
+          assert report["total"] > 0, "Benchmark produced no scenarios"
+          assert report["total"] == len(report["cases"]), "Scenario count mismatch"
+          assert report["failed"] == 0, f'{report["failed"]} scenario(s) failed'
+          assert report["passed"] == report["total"]
+          assert all(case["passed"] is True for case in report["cases"])
+
+          print(
+              f'Validated {report["passed"]}/{report["total"]} scenarios '
+              f'on {report["environment"]["platform"]}'
+          )
+          PY
+
+      - name: Upload Linux benchmark report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: security-primitives-linux-py311
+          path: benchmarks/results/security-primitives-linux.json
+          if-no-files-found: warn
+          retention-days: 30
