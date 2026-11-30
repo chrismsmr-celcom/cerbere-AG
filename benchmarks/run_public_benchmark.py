@@ -583,6 +583,9 @@ def main():
 
         run_report = {
             "layers": layers,
+            "latency_method": (
+                "batch_amortized_per_prompt" if "ml" in layers else "per_prompt"
+            ),
             "layers_active": actual,
             "degraded": degraded,
             "ml": engine.ml_info(),
