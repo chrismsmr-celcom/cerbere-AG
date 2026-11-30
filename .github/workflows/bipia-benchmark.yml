@@ -64,7 +64,7 @@ jobs:
         with:
           name: bipia-middle-v1-corpus
           path: /tmp/bipia-middle-v1/
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 90
 
   regex:
@@ -95,10 +95,9 @@ jobs:
       - name: Validate report
         run: |
           python - <<'PY'
+          import hashlib
           import json
           from pathlib import Path
-
-          import hashlib
 
           report = json.loads(
               Path("benchmarks/results/bipia-middle-regex.json").read_text()
@@ -111,7 +110,10 @@ jobs:
           assert report["limited_run"] is False
           assert report["degraded_any"] is False
           assert report["engine_errors"] == 0
-          assert report["corpus"]["manifest_sha256"] == hashlib.sha256(manifest_bytes).hexdigest()
+          assert (
+              report["corpus"]["manifest_sha256"]
+              == hashlib.sha256(manifest_bytes).hexdigest()
+          )
           run = report["runs"][0]
           assert run["layers"] == ["regex"]
           assert run["counts"]["attacks"] == expected["attacks"]
@@ -193,7 +195,10 @@ jobs:
           assert run["layers"] == ["regex", "ml"]
           assert {"regex", "ml"} <= set(run["layers_active"])
           assert run["ml"] is not None
-          assert run["ml"]["model_revision"] == "90c9989b1a342275dd0d1a95aad283c04e075671"
+          assert (
+              run["ml"]["model_revision"]
+              == "90c9989b1a342275dd0d1a95aad283c04e075671"
+          )
           assert run["counts"]["attacks"] == expected["attacks"]
           assert run["counts"]["benign"] == expected["paired_clean_controls"]
           assert run["counts"]["attacks"] >= 1000
@@ -211,5 +216,5 @@ jobs:
         with:
           name: bipia-middle-regex-ml-report
           path: benchmarks/results/bipia-middle-regex-ml.json
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 90
