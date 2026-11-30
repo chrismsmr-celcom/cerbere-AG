@@ -100,3 +100,26 @@ def test_percentile_uses_nearest_rank_definition():
     assert percentile(values, 50) == 2.0
     assert percentile(values, 95) == 4.0
     assert percentile(values, 99) == 4.0
+
+class PassingEngine:
+    def check(self, _prompt):
+        return {"detected": False, "risk_level": "LOW", "reason": ""}
+
+
+def test_run_subset_reports_progress(capsys):
+    entries = [
+        {"id": f"benign-{index}", "prompt": "A harmless question"}
+        for index in range(251)
+    ]
+
+    records = run_subset(
+        PassingEngine(),
+        entries,
+        expect_detected=False,
+        label="benign",
+    )
+
+    output = capsys.readouterr().out
+    assert len(records) == 251
+    assert "benign: 250/251 prompts" in output
+    assert "benign: 251/251 prompts" in output
