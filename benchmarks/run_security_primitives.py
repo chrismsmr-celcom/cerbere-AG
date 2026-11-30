@@ -76,7 +76,7 @@ def build_cases():
     # Taint classification, propagation, and sink decisions.
     def taint_secret_external():
         tracker = TaintTracker()
-        label = tracker.label("secret", "sk-proj-123456789012345678901234", TaintLevel.SECRET)
+        label = tracker.label("secret", "synthetic-secret-value-alpha", TaintLevel.SECRET)
         return tracker.check_sink(label, SinkType.NETWORK_EXTERNAL) is not None
 
     def taint_confidential_requires_review():
@@ -104,7 +104,7 @@ def build_cases():
 
     def taint_flow_tracker_tracks_secret():
         flow = FlowTracker()
-        flow.track("CERBERE_BENCH_SECRET_7F31A9C2", source="benchmark", level=TaintLevel.SECRET)
+        flow.track("synthetic-secret-value-beta", source="benchmark", level=TaintLevel.SECRET)
         return flow.report()["secrets_tracked"] >= 1
 
     cases += [
