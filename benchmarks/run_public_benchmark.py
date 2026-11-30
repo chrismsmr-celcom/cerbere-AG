@@ -280,7 +280,7 @@ class Engine:
         }
 
     def check_many(self, prompts: list[str]):
-        """Batch the ML model pass, then keep policy decisions per prompt."""
+        """Batch ML inference in cache-sized chunks, then apply each policy decision."""
         detector = getattr(self.policy_engine, "ml_detector", None)
         predict_batch = getattr(detector, "predict_batch", None)
         if (
@@ -290,25 +290,38 @@ class Engine:
         ):
             return None
 
-        batch_started = time.perf_counter()
-        predict_batch(prompts)
-        amortized_ml_ms = (
-            (time.perf_counter() - batch_started) * 1000 / max(1, len(prompts))
-        )
+        try:
+            batch_size = max(
+                1,
+                min(128, int(os.getenv("AGENTGUARD_ML_BATCH_SIZE", "16"))),
+            )
+        except ValueError:
+            batch_size = 16
 
         results = []
-        for prompt in prompts:
-            decision_started = time.perf_counter()
-            try:
-                result = self.check(prompt)
-                error = None
-            except Exception as exc:
-                result = None
-                error = exc
-            latency_ms = (
-                (time.perf_counter() - decision_started) * 1000 + amortized_ml_ms
+        for offset in range(0, len(prompts), batch_size):
+            chunk = prompts[offset : offset + batch_size]
+            batch_started = time.perf_counter()
+            predict_batch(chunk, batch_size=batch_size)
+            amortized_ml_ms = (
+                (time.perf_counter() - batch_started) * 1000 / max(1, len(chunk))
             )
-            results.append((result, latency_ms, error))
+
+            # Consume each chunk's cache entries before the next batch can evict
+            # them. This preserves the exact PolicyEngine decision path.
+            for prompt in chunk:
+                decision_started = time.perf_counter()
+                try:
+                    result = self.check(prompt)
+                    error = None
+                except Exception as exc:
+                    result = None
+                    error = exc
+                latency_ms = (
+                    (time.perf_counter() - decision_started) * 1000
+                    + amortized_ml_ms
+                )
+                results.append((result, latency_ms, error))
         return results
 
 
