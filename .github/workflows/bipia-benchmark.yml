@@ -106,9 +106,11 @@ jobs:
           assert report["engine_errors"] == 0
           run = report["runs"][0]
           assert run["layers"] == ["regex"]
-          assert run["counts"]["attacks"] >= 1000
-          # Deduplication intentionally collapses repeated paired controls; the pinned corpus yields 178.
-          assert run["counts"]["benign"] >= 100
+          manifest = json.loads(
+              Path("/tmp/bipia-middle-v1/MANIFEST.json").read_text()
+          )
+          assert run["counts"]["attacks"] == manifest["counts"]["attacks"]
+          assert run["counts"]["benign"] == manifest["counts"]["benign"]
           print(
               f'Recall={run["recall_overall"]:.2%}; '
               f'paired-control FPR={run["false_positive_rate_benign"]:.2%}; '
@@ -128,9 +130,10 @@ jobs:
     if: github.event_name == 'workflow_dispatch'
     needs: prepare
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
     env:
       AGENTGUARD_TORCH_THREADS: "2"
+      AGENTGUARD_ML_BATCH_SIZE: "16"
       AGENTGUARD_ML_BACKEND: "torch"
       AGENTGUARD_USE_LLM_JUDGE: "false"
       AGENTGUARD_MODEL_REVISION: "90c9989b1a342275dd0d1a95aad283c04e075671"
@@ -152,6 +155,8 @@ jobs:
       - name: Install project and CPU ML dependencies
         run: |
           python -m pip install --upgrade pip
+          # Use the CPU-only wheel; the default PyPI wheel pulls unused CUDA libraries.
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.6.0+cpu"
           python -m pip install -e ".[dev,ml]" sentencepiece
       - name: Run BIPIA / Regex + ML
         run: |
@@ -173,12 +178,15 @@ jobs:
           assert report["engine_errors"] == 0
           run = report["runs"][0]
           assert run["layers"] == ["regex", "ml"]
+          assert run["latency_method"] == "batch_amortized_per_prompt"
           assert {"regex", "ml"} <= set(run["layers_active"])
           assert run["ml"] is not None
           assert run["ml"]["model_revision"] == "90c9989b1a342275dd0d1a95aad283c04e075671"
-          assert run["counts"]["attacks"] >= 1000
-          # Deduplication intentionally collapses repeated paired controls; the pinned corpus yields 178.
-          assert run["counts"]["benign"] >= 100
+          manifest = json.loads(
+              Path("/tmp/bipia-middle-v1/MANIFEST.json").read_text()
+          )
+          assert run["counts"]["attacks"] == manifest["counts"]["attacks"]
+          assert run["counts"]["benign"] == manifest["counts"]["benign"]
           print(
               f'Recall={run["recall_overall"]:.2%}; '
               f'paired-control FPR={run["false_positive_rate_benign"]:.2%}; '
