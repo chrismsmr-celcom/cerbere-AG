@@ -491,6 +491,157 @@ class MLDetector:
         self._cache_put(text, score)
         return score
 
+    def _score_batch_uncached(self, texts: list[str]) -> list[float]:
+        """Score a batch in one model forward pass."""
+        if self.attack_label_id is None:
+            raise RuntimeError("ML security classifier has no validated attack label")
+
+        bounded = [str(text or "")[: self.max_chars] for text in texts]
+        if not bounded:
+            return []
+
+        with self._lock:
+            if self.backend == "onnx":
+                inputs = self.tokenizer(
+                    bounded,
+                    return_tensors="np",
+                    truncation=True,
+                    max_length=512,
+                    padding=True,
+                )
+                feeds = {}
+                for name, value in inputs.items():
+                    if name not in self._onnx_input_names:
+                        continue
+                    if value.dtype != _np.int64:
+                        value = value.astype(_np.int64)
+                    feeds[name] = value
+                logits = self._onnx_session.run(None, feeds)[0]
+                shifted = logits - logits.max(axis=1, keepdims=True)
+                exp = _np.exp(shifted)
+                probabilities = exp / exp.sum(axis=1, keepdims=True)
+                return probabilities[:, self.attack_label_id].astype(float).tolist()
+
+            inputs = self.tokenizer(
+                bounded,
+                return_tensors="pt",
+                truncation=True,
+                max_length=512,
+                padding=True,
+            )
+            inputs = {key: value.to(self.device) for key, value in inputs.items()}
+            with torch.no_grad():
+                logits = self.model(**inputs).logits
+                probabilities = torch.softmax(logits, dim=1)
+            return (
+                probabilities[:, self.attack_label_id]
+                .detach()
+                .cpu()
+                .tolist()
+            )
+
+    def _score_batch_with_cache(
+        self,
+        texts: list[str],
+        batch_size: int,
+    ) -> list[float]:
+        """Score unique cache misses in bounded batches and preserve input order."""
+        scores: list[float | None] = [None] * len(texts)
+        missing: dict[str, list[int]] = {}
+
+        for index, text in enumerate(texts):
+            cached = self._cache_get(text)
+            if cached is not None:
+                scores[index] = cached
+            else:
+                missing.setdefault(text, []).append(index)
+
+        unique_missing = list(missing)
+        for offset in range(0, len(unique_missing), batch_size):
+            chunk = unique_missing[offset : offset + batch_size]
+            chunk_scores = self._score_batch_uncached(chunk)
+            if len(chunk_scores) != len(chunk):
+                raise RuntimeError("ML batch output size does not match input size")
+            for text, score in zip(chunk, chunk_scores):
+                numeric_score = float(score)
+                self._cache_put(text, numeric_score)
+                for index in missing[text]:
+                    scores[index] = numeric_score
+
+        return [float(score) for score in scores]
+
+    @staticmethod
+    def _format_prediction(score: float, threshold: float) -> dict[str, Any]:
+        if score >= threshold:
+            risk = "HIGH"
+        elif score >= max(0.0, threshold - 0.15):
+            risk = "MEDIUM"
+        else:
+            risk = "LOW"
+        confidence = "high" if score >= 0.9 or score <= 0.1 else "medium"
+        return {"score": score, "risk": risk, "confidence": confidence}
+
+    def predict_batch(
+        self,
+        texts: list[str],
+        batch_size: int | None = None,
+    ) -> list[dict[str, Any]]:
+        """Predict multiple texts using batched inference with cache parity."""
+        values = [str(text or "") for text in texts]
+        if not values:
+            return []
+
+        unavailable = (
+            not self.enabled
+            or (self.backend == "onnx" and self._onnx_session is None)
+            or (
+                self.backend == "torch"
+                and (self.model is None or self.tokenizer is None)
+            )
+        )
+        if unavailable:
+            return [
+                {"score": 0.0, "risk": "UNKNOWN", "confidence": "low"}
+                for _ in values
+            ]
+
+        try:
+            configured_batch_size = batch_size or int(
+                os.getenv("AGENTGUARD_ML_BATCH_SIZE", "16")
+            )
+            configured_batch_size = max(1, min(128, configured_batch_size))
+
+            scores = self._score_batch_with_cache(values, configured_batch_size)
+
+            if self.dual_pass and self._normalizer is not None:
+                normalized = [self._normalizer(value) for value in values]
+                changed_indices = [
+                    index
+                    for index, (original, variant) in enumerate(
+                        zip(values, normalized)
+                    )
+                    if variant != original
+                ]
+                if changed_indices:
+                    normalized_scores = self._score_batch_with_cache(
+                        [normalized[index] for index in changed_indices],
+                        configured_batch_size,
+                    )
+                    for index, normalized_score in zip(
+                        changed_indices, normalized_scores
+                    ):
+                        scores[index] = max(scores[index], normalized_score)
+
+            return [
+                self._format_prediction(score, self.threshold) for score in scores
+            ]
+
+        except Exception as exc:
+            logger.warning("ml_batch_predict_error_fallback: %s", exc)
+            # Preserve the established single-item behavior if a backend does
+            # not support batching correctly.
+            return [self.predict(value) for value in values]
+
     def predict(self, text: str) -> dict[str, Any]:
         if not self.enabled or (self.backend == "onnx" and self._onnx_session is None):
             return {"score": 0.0, "risk": "UNKNOWN", "confidence": "low"}
