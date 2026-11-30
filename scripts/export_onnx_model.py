@@ -77,14 +77,19 @@ def main() -> None:
         )
         sys.exit(1)
 
+    revision = os.getenv("AGENTGUARD_MODEL_REVISION") or None
+    revision_kwargs = {"revision": revision} if revision else {}
+    print(f"[onnx-export] revision: {revision or 'default'}")
+
     os.makedirs(args.output, exist_ok=True)
 
     print(f"[onnx-export] export vers {args.output} (opset {args.opset}) ...")
     ort_model = ORTModelForSequenceClassification.from_pretrained(
         source,
         export=True,
+        **revision_kwargs,
     )
-    tokenizer = AutoTokenizer.from_pretrained(source)
+    tokenizer = AutoTokenizer.from_pretrained(source, **revision_kwargs)
 
     ort_model.save_pretrained(args.output)
     tokenizer.save_pretrained(args.output)
