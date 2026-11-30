@@ -90,6 +90,8 @@ class MLDetector:
             "AGENTGUARD_MODEL_NAME",
             "protectai/deberta-v3-base-prompt-injection-v2",
         )
+        # Optional immutable Hugging Face commit for reproducible evaluation.
+        self.model_revision = os.getenv("AGENTGUARD_MODEL_REVISION") or None
         self.max_chars = int(os.getenv("AGENTGUARD_ML_MAX_CHARS", "8192"))
         self.dual_pass = os.getenv("AGENTGUARD_ML_DUAL_PASS", "true").lower() in (
             "true",
@@ -251,10 +253,19 @@ class MLDetector:
                 )
 
         if not local_loaded:
-            logger.info("ml_model_download: %s", self.model_name)
-            remote_tokenizer = AutoTokenizer.from_pretrained(self.model_name)
+            logger.info(
+                "ml_model_download: %s (revision=%s)",
+                self.model_name,
+                self.model_revision,
+            )
+            revision_kwargs = (
+                {"revision": self.model_revision} if self.model_revision else {}
+            )
+            remote_tokenizer = AutoTokenizer.from_pretrained(
+                self.model_name, **revision_kwargs
+            )
             remote_model = AutoModelForSequenceClassification.from_pretrained(
-                self.model_name
+                self.model_name, **revision_kwargs
             )
             labels = self._validate_model_labels(remote_model)
             self.tokenizer = remote_tokenizer
