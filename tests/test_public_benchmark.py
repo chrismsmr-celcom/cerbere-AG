@@ -8,8 +8,8 @@ import pytest
 
 from benchmarks.run_public_benchmark import (
     aggregate,
-    percentile,
     load_json,
+    percentile,
     run_subset,
     verify_manifest,
 )

@@ -74,7 +74,6 @@ def test_skips_rows_when_attack_span_is_missing():
     assert stats["skipped_attack_not_unique"] == 1
 
 
-
 def test_deduplicates_repeated_clean_contexts():
     base = "Invoice details. {} Total: $42."
     rows = [

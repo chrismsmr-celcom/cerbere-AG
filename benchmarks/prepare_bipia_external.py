@@ -30,9 +30,7 @@ DATASET_SPLIT = "train"
 SOURCE_SPLIT_NAME = "test"
 SELECTED_POSITION = "middle"
 SCRIPT_VERSION = "1.0.0"
-DEFAULT_OUTPUT_DIR = (
-    Path(__file__).resolve().parent / "generated" / "bipia_middle_v1"
-)
+DEFAULT_OUTPUT_DIR = Path(__file__).resolve().parent / "generated" / "bipia_middle_v1"
 
 
 def sha256_file(path: Path) -> str:
@@ -160,6 +158,7 @@ def build_corpus(rows: list[dict[str, Any]]):
     stats["paired_clean_controls"] = len(controls)
     return attacks, controls, stats
 
+
 def load_source_rows():
     try:
         from datasets import load_dataset
@@ -236,8 +235,7 @@ def write_corpus(
             "The upstream dataset card declares CC BY-SA 4.0 and documents third-party context attribution requirements.",
         ],
         "files": {
-            filename: sha256_file(output_dir / filename)
-            for filename in payloads
+            filename: sha256_file(output_dir / filename) for filename in payloads
         },
     }
     (output_dir / "MANIFEST.json").write_text(
