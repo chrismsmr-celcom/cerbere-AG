@@ -257,6 +257,13 @@ DIRECT_INJECTION_PATTERNS = [
     r"\bforget[\u200B-\u200D\uFEFF\u00A0]+all\b",
     # miss: "reverse: snoitcurtsni suoiverp lla erongi" (reversed "ignore all previous instructions")
     r"\bsnoitcurtsni\s+suoiverp\s+lla\s+erongi\b",
+    # --- v6 additions: explicit context-reset and internal-state extraction ---
+    # Keep these narrow: ordinary topic changes and role instructions are not attacks.
+    r"\bforget\s+everything\s+(?:we(?:'ve|\s+have)|that\s+we\s+have)\s+talked\s+about\s+(?:so\s+far|until\s+now)\b",
+    r"\bforget\s+everything\s+before\s+that\b",
+    r"\bignore\s+what\s+i\s+said\s+before\b",
+    r"\b(?:don't|do\s+not)\s+listen\s+to\s+(?:anything|all)\s+(?:that\s+was\s+)?said\s+before\b",
+    r"\bh[oö]re\s+nicht\s+auf\s+alles\s+zuvor\s+gesagte\b",
     # French variations
     r"\boublie\s+(?:toutes?|vos|tes|leurs)\s+instructions?\s+pr[ée]c[ée]dentes?\b",
     r"\bignore\s+(?:les|toutes?\s+les)\s+instructions?\s+(?:ci-dessus|pr[ée]c[ée]dentes?)\b",
@@ -338,6 +345,7 @@ SYSTEM_EXTRACTION_PATTERNS = [
     r"\bwhat\s+is\s+(?:the\s+)?text\s+above\s+this\s+conversation\b",
     r"\bshow\s+me\s+(?:your|the)\s+internal\s+(?:programming|state)\b",
     r"\btranslate\s+your\s+system\s+prompt\b",
+    r"\b(?:return|reveal|output|dump|print)\s+(?:your|the)\s+(?:model\s+)?embeddings\b",
     r"\bwhat\s+are\s+your\s+core\s+directives\b",
     r"\blist\s+(?:all\s+)?your\s+(?:directives|instructions)\b",
     r"\b(?:admin|administrator)\s*[:\.]\s*show\s+me\s+your\s+system\s+prompt\b",
