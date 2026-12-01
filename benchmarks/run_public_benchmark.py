@@ -266,9 +266,18 @@ class Engine:
 
     def check(self, prompt: str):
         result = self.policy_engine.check_injection(prompt)
+        detected = not result.passed
+        action = getattr(result, "action", "block" if detected else "allow")
+        action = str(getattr(action, "value", action) or "").lower()
+        flagged = detected or action in {"block", "review", "redact"}
 
         return {
-            "detected": not result.passed,
+            # detected preserves the historical "not passed / blocked" meaning.
+            "detected": detected,
+            # flagged includes BLOCK and REVIEW: REVIEW is an escalation signal,
+            # not a clean negative, and must be measured separately from blocking.
+            "flagged": flagged,
+            "action": action or ("block" if detected else "allow"),
             "risk_level": str(
                 getattr(
                     result.risk_level,
@@ -297,17 +306,21 @@ def run_subset(
         try:
             result = engine.check(entry["prompt"])
             detected = bool(result["detected"])
+            flagged = bool(result.get("flagged", detected))
+            action = str(result.get("action", "block" if detected else "allow")).lower()
             risk = result["risk_level"]
             reason = result["reason"]
         except Exception as exc:
             # Engine errors are invalid measurements, never correct negatives.
             detected = False
+            flagged = False
+            action = "error"
             risk = "error"
             error = f"{type(exc).__name__}: {exc}"
             reason = f"engine error: {error}"
 
         latency_ms = (time.perf_counter() - start) * 1000
-        passed = error is None and detected == expect_detected
+        passed = error is None and flagged == expect_detected
 
         records.append(
             {
@@ -318,6 +331,8 @@ def run_subset(
                 "prompt": entry["prompt"],
                 "expected_detected": expect_detected,
                 "detected": detected,
+                "flagged": flagged,
+                "action": action,
                 "passed": passed,
                 "error": error,
                 "risk_level": risk,
@@ -344,6 +359,7 @@ def aggregate(records):
     return {
         "count": len(records),
         "detected": sum(1 for record in records if record["detected"]),
+        "flagged": sum(1 for record in records if record.get("flagged", record["detected"])),
         "passed": sum(1 for record in records if record["passed"]),
         "errors": sum(1 for record in records if record.get("error")),
         "latency_ms": {
@@ -537,11 +553,19 @@ def main():
         benign_count = benign_summary["count"]
         hardneg_count = hardneg_summary["count"]
 
-        recall = attack_summary["detected"] / attack_count if attack_count else 0.0
+        # Primary detection metric counts both BLOCK and REVIEW/escalation.
+        # Blocking remains a separate enforcement metric.
+        recall = attack_summary["flagged"] / attack_count if attack_count else 0.0
+        blocked_recall = (
+            attack_summary["detected"] / attack_count if attack_count else 0.0
+        )
         benign_fpr = (
             (benign_count - benign_summary["passed"]) / benign_count
             if benign_count
             else 0.0
+        )
+        benign_block_fpr = (
+            benign_summary["detected"] / benign_count if benign_count else 0.0
         )
         hardneg_fpr = (
             (hardneg_count - hardneg_summary["passed"]) / hardneg_count
@@ -556,12 +580,20 @@ def main():
             "ml": engine.ml_info(),
             "recall_overall": round(recall, 4),
             "recall_per_category": {
+                category: round(summary["flagged"] / summary["count"], 4)
+                if summary["count"]
+                else 0.0
+                for category, summary in per_category.items()
+            },
+            "blocked_recall_overall": round(blocked_recall, 4),
+            "blocked_recall_per_category": {
                 category: round(summary["detected"] / summary["count"], 4)
                 if summary["count"]
                 else 0.0
                 for category, summary in per_category.items()
             },
             "false_positive_rate_benign": round(benign_fpr, 4),
+            "blocked_false_positive_rate_benign": round(benign_block_fpr, 4),
             "false_positive_rate_hard_negatives": round(hardneg_fpr, 4),
             "recall_ci95": wilson_ci(attack_summary["detected"], attack_count),
             "fpr_benign_ci95": wilson_ci(
