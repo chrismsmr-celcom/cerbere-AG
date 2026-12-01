@@ -230,6 +230,7 @@ def test_run_subset_keeps_progress_and_action_accounting():
 
 
 def test_ml_batch_path_emits_progress_during_batch_processing(capsys, monkeypatch):
+    monkeypatch.setenv("AGENTGUARD_ML_BATCH_SIZE", "2")
     from benchmarks.run_public_benchmark import _batch_policy_checks
 
     class Detector:
