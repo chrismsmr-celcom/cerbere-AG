@@ -396,7 +396,6 @@ def run_subset(
         if progress_every > 0 and (
             completed % progress_every == 0 or completed == len(entries)
         ):
-            elapsed = max(time.perf_counter() - subset_started, 1e-9) if False else 0.0
             print(
                 f"Progress [{label}]: {completed}/{len(entries)} prompts",
                 flush=True,
@@ -628,7 +627,10 @@ def main():
         )
 
         run_report = {
-            "layers": layers,\n            "latency_method": (\n                "batch_amortized_per_prompt" if "ml" in layers else "per_prompt"\n            ),
+            "layers": layers,
+            "latency_method": (
+                "batch_amortized_per_prompt" if "ml" in layers else "per_prompt"
+            ),
             "layers_active": actual,
             "degraded": degraded,
             "ml": engine.ml_info(),
