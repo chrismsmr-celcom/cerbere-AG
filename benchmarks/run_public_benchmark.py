@@ -675,7 +675,7 @@ def main():
 
     report = {
         "benchmark": "cerbere-ag-public-benchmark",
-        "version": "1.0.0",
+        "version": "1.1.0",
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "environment": {
             "sdk_version": sdk_version(),
