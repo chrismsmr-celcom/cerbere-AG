@@ -67,3 +67,14 @@ python benchmarks/run_security_primitives.py
 
 The deterministic suite's pass rate is a conformance result, not attack recall,
 precision, or a universal security score.
+
+
+## BIPIA batch inference
+
+Regex + ML benchmark runs pre-score prompts in bounded batches (default 16,
+configurable with `AGENTGUARD_ML_BATCH_SIZE`, range 1–128), then execute
+the unchanged production policy decision path for each prompt. The report
+labels ML latency as `batch_amortized_per_prompt`: it is a throughput-oriented
+per-prompt estimate, not single-request p95 latency under concurrent traffic.
+The corpus manifest and paired-control denominators remain independently
+validated by `validate_public_benchmark.py`.

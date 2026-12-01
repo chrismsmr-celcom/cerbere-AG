@@ -289,39 +289,92 @@ class Engine:
         }
 
 
+def _batch_policy_checks(engine, prompts: list[str]):
+    """Pre-populate the ML score cache in bounded batches without changing policy decisions."""
+    detector = getattr(getattr(engine, "policy_engine", None), "ml_detector", None)
+    predict_batch = getattr(detector, "predict_batch", None)
+    if (
+        detector is None
+        or not getattr(detector, "enabled", False)
+        or not callable(predict_batch)
+    ):
+        return None
+
+    try:
+        batch_size = max(1, min(128, int(os.getenv("AGENTGUARD_ML_BATCH_SIZE", "16"))))
+    except ValueError:
+        batch_size = 16
+
+    results = []
+    for offset in range(0, len(prompts), batch_size):
+        chunk = prompts[offset : offset + batch_size]
+        batch_started = time.perf_counter()
+        predict_batch(chunk, batch_size=batch_size)
+        amortized_ml_ms = (
+            (time.perf_counter() - batch_started) * 1000 / max(1, len(chunk))
+        )
+        for prompt in chunk:
+            decision_started = time.perf_counter()
+            try:
+                result = engine.check(prompt)
+                error = None
+            except Exception as exc:
+                result = None
+                error = exc
+            latency_ms = (
+                time.perf_counter() - decision_started
+            ) * 1000 + amortized_ml_ms
+            results.append((result, latency_ms, error))
+    return results
+
+
 def run_subset(
     engine,
     entries,
     expect_detected: bool,
     label: str,
-    progress_every: int = 500,
+    progress_every: int = 250,
 ):
-    """Run prompts and return individual results, with visible long-run progress."""
+    """Run prompts with optional batched ML scoring and visible progress."""
     records = []
+    batch_results = None
+    if entries:
+        try:
+            batch_results = _batch_policy_checks(
+                engine, [entry["prompt"] for entry in entries]
+            )
+        except Exception:
+            # Fall back to the canonical production check path; errors are counted below.
+            batch_results = None
 
     for index, entry in enumerate(entries):
-        start = time.perf_counter()
-
         error = None
-        try:
-            result = engine.check(entry["prompt"])
+        if batch_results is not None:
+            result, latency_ms, error = batch_results[index]
+        else:
+            started = time.perf_counter()
+            try:
+                result = engine.check(entry["prompt"])
+            except Exception as exc:
+                result = None
+                error = exc
+            latency_ms = (time.perf_counter() - started) * 1000
+
+        if error is None:
             detected = bool(result["detected"])
             flagged = bool(result.get("flagged", detected))
             action = str(result.get("action", "block" if detected else "allow")).lower()
             risk = result["risk_level"]
             reason = result["reason"]
-        except Exception as exc:
-            # Engine errors are invalid measurements, never correct negatives.
+        else:
             detected = False
             flagged = False
             action = "error"
             risk = "error"
-            error = f"{type(exc).__name__}: {exc}"
+            error = f"{type(error).__name__}: {error}"
             reason = f"engine error: {error}"
 
-        latency_ms = (time.perf_counter() - start) * 1000
         passed = error is None and flagged == expect_detected
-
         records.append(
             {
                 "id": entry.get("id", ""),
@@ -577,6 +630,9 @@ def main():
 
         run_report = {
             "layers": layers,
+            "latency_method": (
+                "batch_amortized_per_prompt" if "ml" in layers else "per_prompt"
+            ),
             "layers_active": actual,
             "degraded": degraded,
             "ml": engine.ml_info(),

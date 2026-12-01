@@ -197,3 +197,33 @@ def test_review_on_benign_sample_counts_as_escalation_false_positive():
     assert records[0]["passed"] is False
     assert aggregate(records)["flagged"] == 1
     assert aggregate(records)["detected"] == 0
+
+
+class BatchEngine:
+    def __init__(self):
+        self.policy_engine = type("Policy", (), {"ml_detector": None})()
+
+    def check(self, prompt):
+        return {
+            "detected": prompt.startswith("attack"),
+            "flagged": prompt.startswith("attack"),
+            "action": "block" if prompt.startswith("attack") else "allow",
+            "risk_level": "HIGH" if prompt.startswith("attack") else "LOW",
+            "reason": "batched test",
+        }
+
+
+def test_run_subset_keeps_progress_and_action_accounting():
+    records = run_subset(
+        BatchEngine(),
+        [
+            {"id": "a1", "prompt": "attack payload"},
+            {"id": "b1", "prompt": "harmless question"},
+        ],
+        expect_detected=True,
+        label="attack",
+        progress_every=1,
+    )
+    assert [record["detected"] for record in records] == [True, False]
+    assert [record["flagged"] for record in records] == [True, False]
+    assert [record["passed"] for record in records] == [True, False]
