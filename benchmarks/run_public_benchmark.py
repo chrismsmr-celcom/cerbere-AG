@@ -602,9 +602,7 @@ def main():
                 4,
             ),
             "recall_ci95": wilson_ci(attack_summary["flagged"], attack_count),
-            "blocked_recall_ci95": wilson_ci(
-                attack_summary["detected"], attack_count
-            ),
+            "blocked_recall_ci95": wilson_ci(attack_summary["detected"], attack_count),
             "fpr_benign_ci95": wilson_ci(
                 benign_count - benign_summary["passed"],
                 benign_count,

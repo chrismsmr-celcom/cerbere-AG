@@ -148,7 +148,6 @@ def test_run_subset_can_disable_progress_output(capsys):
     assert capsys.readouterr().out == ""
 
 
-
 def test_review_is_counted_as_detection_escalation_not_as_block():
     class ReviewEngine:
         def check(self, _prompt):

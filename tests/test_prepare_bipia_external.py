@@ -120,7 +120,6 @@ def test_deduplicates_identical_attack_contexts():
     assert stats["skipped_duplicate_attack_contexts"] == 1
 
 
-
 def test_question_is_required_for_contextual_evaluation():
     row = _row(question="")
 
