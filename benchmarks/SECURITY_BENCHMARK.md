@@ -46,7 +46,7 @@ The ML comparison uses `protectai/deberta-v3-base-prompt-injection-v2`, pinned t
 
 To prepare a new frozen copy, use `benchmarks/prepare_external.py`, review the upstream dataset card and license, inspect the generated manifest, and freeze the resulting files before running evaluation. Do not overwrite the existing frozen revision.
 
-The prompt benchmark measures detection behavior. It does not measure taint propagation, destination policy, delegation, signatures, event persistence, or adapter enforcement.
+The prompt benchmark reports first-stage flagged recall/FPR (BLOCK + REVIEW) separately from block-only recall/FPR. A REVIEW action is an escalation signal, not a block and not a clean negative.\n\nThe prompt benchmark measures detection behavior. It does not measure taint propagation, destination policy, delegation, signatures, event persistence, or adapter enforcement.
 
 ## 2. Contextual indirect prompt-injection development corpus
 
