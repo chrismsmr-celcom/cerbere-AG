@@ -2,6 +2,15 @@ name: BIPIA Indirect Injection Benchmark
 
 on:
   workflow_dispatch:
+    inputs:
+      run_mode:
+        description: "Smoke test (500 attacks) or full BIPIA evaluation"
+        required: true
+        type: choice
+        options:
+          - smoke
+          - full
+        default: smoke
   # Explicit, auditable one-file trigger for repositories where API dispatch is unavailable.
   push:
     branches: [main]
@@ -93,17 +102,42 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -e ".[dev]"
       - name: Run BIPIA / Regex only
+        env:
+          BIPIA_RUN_MODE: ${{ inputs.run_mode }}
         run: |
+          LIMIT_ARGS=()
+          if [ "$BIPIA_RUN_MODE" = "smoke" ]; then
+            LIMIT_ARGS=(--limit 500)
+          fi
           python benchmarks/run_public_benchmark.py \
             --corpus-dir /tmp/bipia-middle-v1 \
             --layers regex \
+            "${LIMIT_ARGS[@]}" \
             --output benchmarks/results/bipia-middle-regex.json
-      - name: Validate report against frozen corpus manifest
+      - name: Validate Regex report
+        env:
+          BIPIA_RUN_MODE: ${{ inputs.run_mode }}
         run: |
-          python benchmarks/validate_public_benchmark.py \
-            --report benchmarks/results/bipia-middle-regex.json \
-            --manifest /tmp/bipia-middle-v1/MANIFEST.json \
-            --expected-layers regex
+          if [ "$BIPIA_RUN_MODE" = "full" ]; then
+            python benchmarks/validate_public_benchmark.py \
+              --report benchmarks/results/bipia-middle-regex.json \
+              --manifest /tmp/bipia-middle-v1/MANIFEST.json \
+              --expected-layers regex
+          else
+            python - <<'PY'
+            import json
+            from pathlib import Path
+            report = json.loads(Path("benchmarks/results/bipia-middle-regex.json").read_text())
+            run = report["runs"][0]
+            assert report["limited_run"] is True
+            assert report["degraded_any"] is False
+            assert report["engine_errors"] == 0
+            assert run["layers"] == ["regex"]
+            assert run["counts"]["attacks"] == 500
+            assert run["counts"]["benign"] > 0
+            print("Validated Regex smoke run:", run["counts"])
+            PY
+          fi
       - name: Upload Regex report
         if: always()
         uses: actions/upload-artifact@v4
@@ -146,18 +180,46 @@ jobs:
           python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.6.0+cpu"
           python -m pip install -e ".[dev,ml]" sentencepiece
       - name: Run BIPIA / Regex + ML
+        env:
+          BIPIA_RUN_MODE: ${{ inputs.run_mode }}
         run: |
+          LIMIT_ARGS=()
+          if [ "$BIPIA_RUN_MODE" = "smoke" ]; then
+            LIMIT_ARGS=(--limit 500)
+          fi
           python benchmarks/run_public_benchmark.py \
             --corpus-dir /tmp/bipia-middle-v1 \
             --layers regex,ml \
+            "${LIMIT_ARGS[@]}" \
             --output benchmarks/results/bipia-middle-regex-ml.json
-      - name: Validate report against frozen corpus manifest
+      - name: Validate Regex + ML report
+        env:
+          BIPIA_RUN_MODE: ${{ inputs.run_mode }}
         run: |
-          python benchmarks/validate_public_benchmark.py \
-            --report benchmarks/results/bipia-middle-regex-ml.json \
-            --manifest /tmp/bipia-middle-v1/MANIFEST.json \
-            --expected-layers regex,ml \
-            --expected-model-revision 90c9989b1a342275dd0d1a95aad283c04e075671
+          if [ "$BIPIA_RUN_MODE" = "full" ]; then
+            python benchmarks/validate_public_benchmark.py \
+              --report benchmarks/results/bipia-middle-regex-ml.json \
+              --manifest /tmp/bipia-middle-v1/MANIFEST.json \
+              --expected-layers regex,ml \
+              --expected-model-revision 90c9989b1a342275dd0d1a95aad283c04e075671
+          else
+            python - <<'PY'
+            import json
+            from pathlib import Path
+            report = json.loads(Path("benchmarks/results/bipia-middle-regex-ml.json").read_text())
+            run = report["runs"][0]
+            assert report["limited_run"] is True
+            assert report["degraded_any"] is False
+            assert report["engine_errors"] == 0
+            assert run["layers"] == ["regex", "ml"]
+            assert {"regex", "ml"} <= set(run["layers_active"])
+            assert run["counts"]["attacks"] == 500
+            assert run["counts"]["benign"] > 0
+            assert run["ml"] is not None
+            assert run["ml"]["model_revision"] == "90c9989b1a342275dd0d1a95aad283c04e075671"
+            print("Validated Regex + ML smoke run:", run["counts"])
+            PY
+          fi
       - name: Upload Regex + ML report
         if: always()
         uses: actions/upload-artifact@v4
