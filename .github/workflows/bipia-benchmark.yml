@@ -83,7 +83,7 @@ jobs:
           retention-days: 90
 
   regex:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
     needs: prepare
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -103,7 +103,7 @@ jobs:
           python -m pip install -e ".[dev]"
       - name: Run BIPIA / Regex only
         env:
-          BIPIA_RUN_MODE: ${{ inputs.run_mode }}
+          BIPIA_RUN_MODE: ${{ inputs.run_mode || 'smoke' }}
         run: |
           LIMIT_ARGS=()
           if [ "$BIPIA_RUN_MODE" = "smoke" ]; then
