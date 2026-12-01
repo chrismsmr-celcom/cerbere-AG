@@ -321,7 +321,9 @@ def _batch_policy_checks(engine, prompts: list[str]):
             except Exception as exc:
                 result = None
                 error = exc
-            latency_ms = (time.perf_counter() - decision_started) * 1000 + amortized_ml_ms
+            latency_ms = (
+                time.perf_counter() - decision_started
+            ) * 1000 + amortized_ml_ms
             results.append((result, latency_ms, error))
     return results
 
