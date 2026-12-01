@@ -229,7 +229,6 @@ def test_run_subset_keeps_progress_and_action_accounting():
     assert [record["passed"] for record in records] == [True, False]
 
 
-
 def test_ml_batch_path_emits_progress_during_batch_processing(capsys, monkeypatch):
     from benchmarks.run_public_benchmark import _batch_policy_checks
 

@@ -338,9 +338,8 @@ def _batch_policy_checks(
             results.append((result, latency_ms, error))
 
         completed = offset + len(chunk)
-        if (
-            next_progress is not None
-            and (completed >= next_progress or completed == len(prompts))
+        if next_progress is not None and (
+            completed >= next_progress or completed == len(prompts)
         ):
             elapsed = time.perf_counter() - started
             print(
