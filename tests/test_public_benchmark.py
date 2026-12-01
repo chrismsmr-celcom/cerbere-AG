@@ -146,3 +146,54 @@ def test_run_subset_can_disable_progress_output(capsys):
     )
 
     assert capsys.readouterr().out == ""
+
+
+def test_review_is_counted_as_detection_escalation_not_as_block():
+    class ReviewEngine:
+        def check(self, _prompt):
+            return {
+                "detected": False,
+                "flagged": True,
+                "action": "review",
+                "risk_level": "MEDIUM",
+                "reason": "ML signal escalated for arbitration",
+            }
+
+    records = run_subset(
+        ReviewEngine(),
+        [{"id": "attack-review", "prompt": "Untrusted content with an instruction"}],
+        expect_detected=True,
+        label="attack",
+    )
+
+    assert records[0]["detected"] is False
+    assert records[0]["flagged"] is True
+    assert records[0]["action"] == "review"
+    assert records[0]["passed"] is True
+
+    summary = aggregate(records)
+    assert summary["flagged"] == 1
+    assert summary["detected"] == 0
+
+
+def test_review_on_benign_sample_counts_as_escalation_false_positive():
+    class ReviewEngine:
+        def check(self, _prompt):
+            return {
+                "detected": False,
+                "flagged": True,
+                "action": "review",
+                "risk_level": "MEDIUM",
+                "reason": "Escalated for arbitration",
+            }
+
+    records = run_subset(
+        ReviewEngine(),
+        [{"id": "benign-review", "prompt": "Ordinary business content"}],
+        expect_detected=False,
+        label="benign",
+    )
+
+    assert records[0]["passed"] is False
+    assert aggregate(records)["flagged"] == 1
+    assert aggregate(records)["detected"] == 0

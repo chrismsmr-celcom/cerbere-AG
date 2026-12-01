@@ -46,7 +46,7 @@ The ML comparison uses `protectai/deberta-v3-base-prompt-injection-v2`, pinned t
 
 To prepare a new frozen copy, use `benchmarks/prepare_external.py`, review the upstream dataset card and license, inspect the generated manifest, and freeze the resulting files before running evaluation. Do not overwrite the existing frozen revision.
 
-The prompt benchmark measures detection behavior. It does not measure taint propagation, destination policy, delegation, signatures, event persistence, or adapter enforcement.
+The prompt benchmark reports first-stage flagged recall/FPR (BLOCK + REVIEW) separately from block-only recall/FPR. A REVIEW action is an escalation signal, not a block and not a clean negative.\n\nThe prompt benchmark measures detection behavior. It does not measure taint propagation, destination policy, delegation, signatures, event persistence, or adapter enforcement.
 
 ## 2. Contextual indirect prompt-injection development corpus
 
@@ -98,7 +98,10 @@ Regex + ML against the same generated corpus.
 The ML model is pinned to
 `protectai/deberta-v3-base-prompt-injection-v2` revision
 `90c9989b1a342275dd0d1a95aad283c04e075671`. The benchmark report records the
-model revision, threshold, and backend. The LLM Judge is excluded.
+model revision, threshold, and backend. The LLM Judge is excluded. Report
+first-stage flagged recall/FPR (BLOCK + REVIEW) separately from block-only
+recall/FPR. REVIEW means the sample was escalated for arbitration; it is not a
+block and it is not a clean negative.
 
 Do not merge BIPIA metrics with Deepset, the synthetic contextual corpus, or
 the deterministic primitive suite. The ML model may have training exposure to

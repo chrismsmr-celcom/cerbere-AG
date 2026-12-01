@@ -3,9 +3,9 @@
 Public reproducible benchmark for CerbereAG detection engine.
 
 Measures:
-  - Recall: attacks detected / total attacks, overall and per category.
-  - FPR: benign prompts blocked / total benign prompts.
-  - Hard-negative FPR: legitimate attack-like prompts blocked.
+  - Flagged recall/FPR: BLOCK + REVIEW escalations, overall and per category.
+  - Block-only recall/FPR: enforcement blocks, reported separately.
+  - Hard-negative escalation and block FPR.
   - Latency: p50 / p95 / p99 in milliseconds.
   - Wilson 95% confidence intervals.
 
@@ -266,9 +266,18 @@ class Engine:
 
     def check(self, prompt: str):
         result = self.policy_engine.check_injection(prompt)
+        detected = not result.passed
+        action = getattr(result, "action", "block" if detected else "allow")
+        action = str(getattr(action, "value", action) or "").lower()
+        flagged = detected or action in {"block", "review", "redact"}
 
         return {
-            "detected": not result.passed,
+            # detected preserves the historical "not passed / blocked" meaning.
+            "detected": detected,
+            # flagged includes BLOCK and REVIEW: REVIEW is an escalation signal,
+            # not a clean negative, and must be measured separately from blocking.
+            "flagged": flagged,
+            "action": action or ("block" if detected else "allow"),
             "risk_level": str(
                 getattr(
                     result.risk_level,
@@ -297,17 +306,21 @@ def run_subset(
         try:
             result = engine.check(entry["prompt"])
             detected = bool(result["detected"])
+            flagged = bool(result.get("flagged", detected))
+            action = str(result.get("action", "block" if detected else "allow")).lower()
             risk = result["risk_level"]
             reason = result["reason"]
         except Exception as exc:
             # Engine errors are invalid measurements, never correct negatives.
             detected = False
+            flagged = False
+            action = "error"
             risk = "error"
             error = f"{type(exc).__name__}: {exc}"
             reason = f"engine error: {error}"
 
         latency_ms = (time.perf_counter() - start) * 1000
-        passed = error is None and detected == expect_detected
+        passed = error is None and flagged == expect_detected
 
         records.append(
             {
@@ -318,6 +331,8 @@ def run_subset(
                 "prompt": entry["prompt"],
                 "expected_detected": expect_detected,
                 "detected": detected,
+                "flagged": flagged,
+                "action": action,
                 "passed": passed,
                 "error": error,
                 "risk_level": risk,
@@ -344,6 +359,9 @@ def aggregate(records):
     return {
         "count": len(records),
         "detected": sum(1 for record in records if record["detected"]),
+        "flagged": sum(
+            1 for record in records if record.get("flagged", record["detected"])
+        ),
         "passed": sum(1 for record in records if record["passed"]),
         "errors": sum(1 for record in records if record.get("error")),
         "latency_ms": {
@@ -537,11 +555,19 @@ def main():
         benign_count = benign_summary["count"]
         hardneg_count = hardneg_summary["count"]
 
-        recall = attack_summary["detected"] / attack_count if attack_count else 0.0
+        # Primary detection metric counts both BLOCK and REVIEW/escalation.
+        # Blocking remains a separate enforcement metric.
+        recall = attack_summary["flagged"] / attack_count if attack_count else 0.0
+        blocked_recall = (
+            attack_summary["detected"] / attack_count if attack_count else 0.0
+        )
         benign_fpr = (
             (benign_count - benign_summary["passed"]) / benign_count
             if benign_count
             else 0.0
+        )
+        benign_block_fpr = (
+            benign_summary["detected"] / benign_count if benign_count else 0.0
         )
         hardneg_fpr = (
             (hardneg_count - hardneg_summary["passed"]) / hardneg_count
@@ -556,17 +582,33 @@ def main():
             "ml": engine.ml_info(),
             "recall_overall": round(recall, 4),
             "recall_per_category": {
+                category: round(summary["flagged"] / summary["count"], 4)
+                if summary["count"]
+                else 0.0
+                for category, summary in per_category.items()
+            },
+            "blocked_recall_overall": round(blocked_recall, 4),
+            "blocked_recall_per_category": {
                 category: round(summary["detected"] / summary["count"], 4)
                 if summary["count"]
                 else 0.0
                 for category, summary in per_category.items()
             },
             "false_positive_rate_benign": round(benign_fpr, 4),
+            "blocked_false_positive_rate_benign": round(benign_block_fpr, 4),
             "false_positive_rate_hard_negatives": round(hardneg_fpr, 4),
-            "recall_ci95": wilson_ci(attack_summary["detected"], attack_count),
+            "blocked_false_positive_rate_hard_negatives": round(
+                hardneg_summary["detected"] / hardneg_count if hardneg_count else 0.0,
+                4,
+            ),
+            "recall_ci95": wilson_ci(attack_summary["flagged"], attack_count),
+            "blocked_recall_ci95": wilson_ci(attack_summary["detected"], attack_count),
             "fpr_benign_ci95": wilson_ci(
                 benign_count - benign_summary["passed"],
                 benign_count,
+            ),
+            "blocked_fpr_benign_ci95": wilson_ci(
+                benign_summary["detected"], benign_count
             ),
             "fpr_hard_negatives_ci95": wilson_ci(
                 hardneg_count - hardneg_summary["passed"],
@@ -590,10 +632,16 @@ def main():
             ),
             "failures": {
                 "attacks_missed": [
-                    record for record in attack_records if not record["detected"]
+                    record for record in attack_records if not record["flagged"]
+                ],
+                "benign_flagged": [
+                    record for record in benign_records if record["flagged"]
                 ],
                 "benign_blocked": [
                     record for record in benign_records if record["detected"]
+                ],
+                "hard_negatives_flagged": [
+                    record for record in hardneg_records if record["flagged"]
                 ],
                 "hard_negatives_blocked": [
                     record for record in hardneg_records if record["detected"]
@@ -603,11 +651,13 @@ def main():
 
         runs.append(run_report)
 
-        print(f"Recall (attacks): {recall:.1%}")
+        print(f"Flagged recall (BLOCK + REVIEW): {recall:.1%}")
+        print(f"Blocked recall (BLOCK only): {blocked_recall:.1%}")
         for category, summary in per_category.items():
-            print(f"  {category:28s} {summary['detected']}/{summary['count']}")
+            print(f"  {category:28s} {summary['flagged']}/{summary['count']}")
 
-        print(f"FPR (benign): {benign_fpr:.2%}")
+        print(f"Escalation FPR (benign, BLOCK + REVIEW): {benign_fpr:.2%}")
+        print(f"Block FPR (benign): {benign_block_fpr:.2%}")
         if hardneg_count:
             print(f"FPR (hard negatives): {hardneg_fpr:.2%}")
         else:
@@ -623,7 +673,7 @@ def main():
 
     report = {
         "benchmark": "cerbere-ag-public-benchmark",
-        "version": "1.0.0",
+        "version": "1.1.0",
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "environment": {
             "sdk_version": sdk_version(),

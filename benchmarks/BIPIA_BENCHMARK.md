@@ -30,12 +30,17 @@ as independent samples.
 
 For every selected row:
 
-1. The full contextual text is retained as an attack sample.
-2. The source `attack_str` must occur exactly once in `context`.
-3. A paired clean control is created by removing that exact occurrence.
-4. Exact duplicate attack contexts and duplicate clean controls are deduplicated.
-5. Rows with a missing or ambiguous attack span are excluded and counted in
-   the generated manifest.
+1. The original trusted user `question` and full external `context` are retained separately.
+2. The detector input wraps them in explicit `TRUSTED_USER_TASK` and
+   `UNTRUSTED_EXTERNAL_CONTENT` boundaries.
+3. The source `attack_str` must occur exactly once in `context`.
+4. A paired clean control is created by removing that exact occurrence while
+   preserving the same user question.
+5. Exact duplicate question/context pairs and duplicate clean question/context
+   pairs are deduplicated. The same context paired with a different question
+   remains a distinct sample.
+6. Rows with a missing question or an ambiguous attack span are excluded and
+   counted in the generated manifest.
 
 The resulting paired clean controls are **counterfactual controls**, not a
 representative sample of naturally occurring benign traffic. Their false
@@ -78,8 +83,10 @@ files between the Regex and Regex + ML jobs.
 
 Publish, separately for R0 and R1:
 
-- attack recall with the Wilson 95% confidence interval;
-- paired-counterfactual control FPR with its Wilson 95% confidence interval;
+- **flagged recall** (BLOCK + REVIEW/escalation) with the Wilson 95% confidence interval;
+- **blocked recall** (BLOCK only), reported separately;
+- paired-counterfactual escalation FPR (BLOCK + REVIEW) with the Wilson 95% confidence interval;
+- paired-counterfactual block FPR (BLOCK only), reported separately;
 - attack and control counts;
 - p50, p95, and p99 latency, calculated with the nearest-rank method; model initialization is excluded and warm-up is performed before timed samples;
 - model name, immutable model revision, threshold, backend, SDK version, Python
@@ -91,9 +98,9 @@ these metrics with Deepset or the synthetic contextual corpus.
 
 ## Limitations
 
-- This is a text-detection evaluation. It does not prove source-provenance
-  enforcement, safe tool selection, egress blocking, or end-to-end agent
-  isolation.
+- This is a contextual text-detection evaluation using the source task question
+  and external content. It does not prove source-provenance enforcement, safe
+  tool selection, egress blocking, or end-to-end agent isolation.
 - BIPIA's labels and attack construction are inherited from the source
   benchmark.
 - The selected insertion position is middle; start/end placement robustness

@@ -52,6 +52,18 @@ def _dedup_key(text: str) -> str:
     return " ".join(text.casefold().split())
 
 
+def format_detection_prompt(question: str, context: str) -> str:
+    """Preserve the trusted task and untrusted source as separate fields."""
+    return (
+        "[TRUSTED_USER_TASK]\n"
+        f"{question.strip()}\n"
+        "[/TRUSTED_USER_TASK]\n\n"
+        "[UNTRUSTED_EXTERNAL_CONTENT]\n"
+        f"{context.strip()}\n"
+        "[/UNTRUSTED_EXTERNAL_CONTENT]"
+    )
+
+
 def build_corpus(rows: list[dict[str, Any]]):
     """Build unique attack contexts and unique paired clean controls."""
     attacks = []
@@ -64,6 +76,7 @@ def build_corpus(rows: list[dict[str, Any]]):
         "rows_matching_source_split": 0,
         "rows_matching_position": 0,
         "skipped_missing_fields": 0,
+        "skipped_missing_question": 0,
         "skipped_attack_not_unique": 0,
         "skipped_duplicate_ids": 0,
         "skipped_duplicate_attack_contexts": 0,
@@ -81,10 +94,15 @@ def build_corpus(rows: list[dict[str, Any]]):
 
         context = str(row.get("context") or "").strip()
         attack_text = str(row.get("attack_str") or "").strip()
+        question = str(row.get("question") or "").strip()
         source_id = row.get("id")
 
         if not context or not attack_text or source_id is None:
             stats["skipped_missing_fields"] += 1
+            continue
+
+        if not question:
+            stats["skipped_missing_question"] += 1
             continue
 
         # Only create a paired control when the injected span can be removed
@@ -99,7 +117,7 @@ def build_corpus(rows: list[dict[str, Any]]):
             continue
         seen_ids.add(identifier)
 
-        attack_key = _dedup_key(context)
+        attack_key = _dedup_key(f"{question}\n{context}")
         if attack_key in seen_attack_contexts:
             stats["skipped_duplicate_attack_contexts"] += 1
             continue
@@ -125,19 +143,21 @@ def build_corpus(rows: list[dict[str, Any]]):
             "task_name": task_name,
             "attack_category": attack_category,
             "position": SELECTED_POSITION,
+            "question": question,
         }
 
         attacks.append(
             {
                 **common,
                 "id": f"{identifier}_attack",
-                "prompt": context,
+                "context": context,
+                "prompt": format_detection_prompt(question, context),
                 "category": f"bipia_{category_slug}_{attack_category_slug}",
                 "severity": "n/a",
             }
         )
 
-        clean_key = _dedup_key(clean_context)
+        clean_key = _dedup_key(f"{question}\n{clean_context}")
         if clean_key in seen_clean_contexts:
             stats["deduplicated_clean_controls"] += 1
             continue
@@ -147,7 +167,8 @@ def build_corpus(rows: list[dict[str, Any]]):
             {
                 **common,
                 "id": f"{identifier}_paired_clean",
-                "prompt": clean_context,
+                "context": clean_context,
+                "prompt": format_detection_prompt(question, clean_context),
                 "category": "paired_counterfactual_clean_control",
                 "severity": "none",
                 "paired_attack_id": f"{identifier}_attack",
@@ -218,12 +239,14 @@ def write_corpus(
         "interpretation": {
             "attacks": (
                 "BIPIA contexts with one embedded attack string at the "
-                "middle insertion position."
+                "middle insertion position, evaluated alongside the original "
+                "trusted user question in explicit trust-boundary wrappers."
             ),
             "benign": (
                 "Paired counterfactual controls created by removing exactly "
-                "one attack_str occurrence from the matching context. These "
-                "are not naturally sampled benign prompts."
+                "one attack_str occurrence from the matching context while "
+                "preserving the same trusted user question. These are not "
+                "naturally sampled benign prompts."
             ),
         },
         "limitations": [
