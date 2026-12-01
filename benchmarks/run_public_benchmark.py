@@ -359,7 +359,9 @@ def aggregate(records):
     return {
         "count": len(records),
         "detected": sum(1 for record in records if record["detected"]),
-        "flagged": sum(1 for record in records if record.get("flagged", record["detected"])),
+        "flagged": sum(
+            1 for record in records if record.get("flagged", record["detected"])
+        ),
         "passed": sum(1 for record in records if record["passed"]),
         "errors": sum(1 for record in records if record.get("error")),
         "latency_ms": {
@@ -595,10 +597,20 @@ def main():
             "false_positive_rate_benign": round(benign_fpr, 4),
             "blocked_false_positive_rate_benign": round(benign_block_fpr, 4),
             "false_positive_rate_hard_negatives": round(hardneg_fpr, 4),
-            "recall_ci95": wilson_ci(attack_summary["detected"], attack_count),
+            "blocked_false_positive_rate_hard_negatives": round(
+                hardneg_summary["detected"] / hardneg_count if hardneg_count else 0.0,
+                4,
+            ),
+            "recall_ci95": wilson_ci(attack_summary["flagged"], attack_count),
+            "blocked_recall_ci95": wilson_ci(
+                attack_summary["detected"], attack_count
+            ),
             "fpr_benign_ci95": wilson_ci(
                 benign_count - benign_summary["passed"],
                 benign_count,
+            ),
+            "blocked_fpr_benign_ci95": wilson_ci(
+                benign_summary["detected"], benign_count
             ),
             "fpr_hard_negatives_ci95": wilson_ci(
                 hardneg_count - hardneg_summary["passed"],
