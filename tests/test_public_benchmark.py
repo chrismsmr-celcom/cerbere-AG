@@ -227,3 +227,41 @@ def test_run_subset_keeps_progress_and_action_accounting():
     assert [record["detected"] for record in records] == [True, False]
     assert [record["flagged"] for record in records] == [True, False]
     assert [record["passed"] for record in records] == [True, False]
+
+
+def test_ml_batch_path_emits_progress_during_batch_processing(capsys, monkeypatch):
+    from benchmarks.run_public_benchmark import _batch_policy_checks
+
+    class Detector:
+        enabled = True
+
+        def predict_batch(self, prompts, batch_size):
+            assert batch_size == 2
+            return [{"score": 0.0}] * len(prompts)
+
+    class Policy:
+        ml_detector = Detector()
+
+    class EngineWithML:
+        policy_engine = Policy()
+
+        def check(self, prompt):
+            return {
+                "detected": False,
+                "flagged": False,
+                "action": "allow",
+                "risk_level": "LOW",
+                "reason": prompt,
+            }
+
+    results = _batch_policy_checks(
+        EngineWithML(),
+        ["one", "two", "three"],
+        label="attack",
+        progress_every=2,
+    )
+
+    assert len(results) == 3
+    output = capsys.readouterr().out
+    assert "Progress [ML batch attack]: 2/3 prompts" in output
+    assert "Progress [ML batch attack]: 3/3 prompts" in output

@@ -289,8 +289,18 @@ class Engine:
         }
 
 
-def _batch_policy_checks(engine, prompts: list[str]):
-    """Pre-populate the ML score cache in bounded batches without changing policy decisions."""
+def _batch_policy_checks(
+    engine,
+    prompts: list[str],
+    label: str = "prompts",
+    progress_every: int = 128,
+):
+    """Score prompts in bounded batches and report progress while work is running.
+
+    Each batch is scored and immediately consumed by the canonical policy path.
+    This keeps the ML score cache bounded and avoids a silent, long-running phase
+    before run_subset can emit its ordinary per-prompt progress.
+    """
     detector = getattr(getattr(engine, "policy_engine", None), "ml_detector", None)
     predict_batch = getattr(detector, "predict_batch", None)
     if (
@@ -306,13 +316,14 @@ def _batch_policy_checks(engine, prompts: list[str]):
         batch_size = 16
 
     results = []
+    started = time.perf_counter()
+    next_progress = progress_every if progress_every > 0 else None
     for offset in range(0, len(prompts), batch_size):
         chunk = prompts[offset : offset + batch_size]
         batch_started = time.perf_counter()
         predict_batch(chunk, batch_size=batch_size)
-        amortized_ml_ms = (
-            (time.perf_counter() - batch_started) * 1000 / max(1, len(chunk))
-        )
+        batch_elapsed = time.perf_counter() - batch_started
+        amortized_ml_ms = batch_elapsed * 1000 / max(1, len(chunk))
         for prompt in chunk:
             decision_started = time.perf_counter()
             try:
@@ -325,6 +336,20 @@ def _batch_policy_checks(engine, prompts: list[str]):
                 time.perf_counter() - decision_started
             ) * 1000 + amortized_ml_ms
             results.append((result, latency_ms, error))
+
+        completed = offset + len(chunk)
+        if next_progress is not None and (
+            completed >= next_progress or completed == len(prompts)
+        ):
+            elapsed = time.perf_counter() - started
+            print(
+                f"Progress [ML batch {label}]: {completed}/{len(prompts)} prompts "
+                f"(last batch {batch_elapsed:.1f}s, elapsed {elapsed:.1f}s)",
+                flush=True,
+            )
+            while next_progress is not None and next_progress <= completed:
+                next_progress += progress_every
+
     return results
 
 
@@ -341,9 +366,17 @@ def run_subset(
     if entries:
         try:
             batch_results = _batch_policy_checks(
-                engine, [entry["prompt"] for entry in entries]
+                engine,
+                [entry["prompt"] for entry in entries],
+                label=label,
+                progress_every=progress_every,
             )
-        except Exception:
+        except Exception as exc:
+            print(
+                f"WARNING: ML batch path failed for [{label}]; "
+                f"falling back to per-prompt checks: {type(exc).__name__}: {exc}",
+                flush=True,
+            )
             # Fall back to the canonical production check path; errors are counted below.
             batch_results = None
 
