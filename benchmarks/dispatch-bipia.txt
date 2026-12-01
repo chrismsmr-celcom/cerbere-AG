@@ -1,0 +1,3 @@
+BIPIA benchmark dispatch marker
+Run: 2026-12-01
+Purpose: start the full pinned middle-position BIPIA evaluation after benchmark consolidation.
