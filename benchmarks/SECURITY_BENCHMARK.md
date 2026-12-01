@@ -98,7 +98,10 @@ Regex + ML against the same generated corpus.
 The ML model is pinned to
 `protectai/deberta-v3-base-prompt-injection-v2` revision
 `90c9989b1a342275dd0d1a95aad283c04e075671`. The benchmark report records the
-model revision, threshold, and backend. The LLM Judge is excluded.
+model revision, threshold, and backend. The LLM Judge is excluded. Report
+first-stage flagged recall/FPR (BLOCK + REVIEW) separately from block-only
+recall/FPR. REVIEW means the sample was escalated for arbitration; it is not a
+block and it is not a clean negative.
 
 Do not merge BIPIA metrics with Deepset, the synthetic contextual corpus, or
 the deterministic primitive suite. The ML model may have training exposure to
