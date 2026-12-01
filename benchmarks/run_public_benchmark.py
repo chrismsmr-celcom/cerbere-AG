@@ -3,9 +3,9 @@
 Public reproducible benchmark for CerbereAG detection engine.
 
 Measures:
-  - Recall: attacks detected / total attacks, overall and per category.
-  - FPR: benign prompts blocked / total benign prompts.
-  - Hard-negative FPR: legitimate attack-like prompts blocked.
+  - Flagged recall/FPR: BLOCK + REVIEW escalations, overall and per category.
+  - Block-only recall/FPR: enforcement blocks, reported separately.
+  - Hard-negative escalation and block FPR.
   - Latency: p50 / p95 / p99 in milliseconds.
   - Wilson 95% confidence intervals.
 
