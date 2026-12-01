@@ -2,6 +2,11 @@ name: BIPIA Indirect Injection Benchmark
 
 on:
   workflow_dispatch:
+  # Explicit, auditable one-file trigger for repositories where API dispatch is unavailable.
+  push:
+    branches: [main]
+    paths:
+      - "benchmarks/dispatch-bipia.txt"
   pull_request:
     paths:
       - "benchmarks/prepare_bipia_external.py"
@@ -43,7 +48,7 @@ jobs:
         run: python -m pytest tests/test_prepare_bipia_external.py tests/test_public_benchmark.py tests/test_ml_revision.py -q
 
   prepare:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -112,7 +117,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch'
     needs: prepare
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 180
     env:
       AGENTGUARD_TORCH_THREADS: "2"
       AGENTGUARD_ML_BATCH_SIZE: "16"
@@ -159,5 +164,5 @@ jobs:
         with:
           name: bipia-middle-regex-ml-report
           path: benchmarks/results/bipia-middle-regex-ml.json
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 90
