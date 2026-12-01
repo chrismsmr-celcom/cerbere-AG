@@ -634,10 +634,16 @@ def main():
             ),
             "failures": {
                 "attacks_missed": [
-                    record for record in attack_records if not record["detected"]
+                    record for record in attack_records if not record["flagged"]
+                ],
+                "benign_flagged": [
+                    record for record in benign_records if record["flagged"]
                 ],
                 "benign_blocked": [
                     record for record in benign_records if record["detected"]
+                ],
+                "hard_negatives_flagged": [
+                    record for record in hardneg_records if record["flagged"]
                 ],
                 "hard_negatives_blocked": [
                     record for record in hardneg_records if record["detected"]
@@ -647,11 +653,13 @@ def main():
 
         runs.append(run_report)
 
-        print(f"Recall (attacks): {recall:.1%}")
+        print(f"Flagged recall (BLOCK + REVIEW): {recall:.1%}")
+        print(f"Blocked recall (BLOCK only): {blocked_recall:.1%}")
         for category, summary in per_category.items():
-            print(f"  {category:28s} {summary['detected']}/{summary['count']}")
+            print(f"  {category:28s} {summary['flagged']}/{summary['count']}")
 
-        print(f"FPR (benign): {benign_fpr:.2%}")
+        print(f"Escalation FPR (benign, BLOCK + REVIEW): {benign_fpr:.2%}")
+        print(f"Block FPR (benign): {benign_block_fpr:.2%}")
         if hardneg_count:
             print(f"FPR (hard negatives): {hardneg_fpr:.2%}")
         else:
