@@ -135,6 +135,62 @@ def load_json(
     return entries
 
 
+def select_smoke_entries(attacks: list[dict], benign: list[dict], limit: int):
+    """Select a deterministic, category-stratified smoke set with paired attacks.
+
+    Counterfactual controls carry a paired_attack_id. Include those attack
+    records first so every selected clean control has its exact attack pair,
+    then fill the remaining attack budget round-robin across categories.
+    """
+    if limit < 1:
+        raise ValueError("smoke limit must be greater than zero")
+
+    selected_benign = benign[:limit]
+    required_ids = {
+        entry.get("paired_attack_id")
+        for entry in selected_benign
+        if entry.get("paired_attack_id")
+    }
+    attack_by_id = {entry.get("id"): entry for entry in attacks}
+    missing_ids = sorted(required_ids - attack_by_id.keys())
+    if missing_ids:
+        raise ValueError(
+            "paired controls reference missing attack IDs: "
+            + ", ".join(missing_ids[:5])
+        )
+
+    selected = [entry for entry in attacks if entry.get("id") in required_ids]
+    selected_ids = {entry.get("id") for entry in selected}
+    if len(selected) > limit:
+        raise ValueError(f"{len(selected)} paired attacks exceed smoke limit {limit}")
+
+    categories = sorted({entry.get("category", "unknown") for entry in attacks})
+    buckets = {
+        category: [
+            entry
+            for entry in attacks
+            if entry.get("category", "unknown") == category
+            and entry.get("id") not in selected_ids
+        ]
+        for category in categories
+    }
+
+    while len(selected) < limit:
+        added = False
+        for category in categories:
+            if buckets[category]:
+                entry = buckets[category].pop(0)
+                selected.append(entry)
+                selected_ids.add(entry.get("id"))
+                added = True
+                if len(selected) == limit:
+                    break
+        if not added:
+            break
+
+    return selected, selected_benign
+
+
 def verify_manifest(corpus_dir: Path) -> dict:
     """
     Verify SHA-256 values declared in MANIFEST.json.
@@ -568,8 +624,7 @@ def main():
         parser.error("The benign corpus is empty")
 
     if args.limit:
-        attacks = attacks[: args.limit]
-        benign = benign[: args.limit]
+        attacks, benign = select_smoke_entries(attacks, benign, args.limit)
         hard_neg = hard_neg[: args.limit]
 
     print(f"Corpus directory: {corpus_dir}")
