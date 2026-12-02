@@ -2,12 +2,16 @@ from benchmarks.profile_ml_context_window import analyze_entry, summarize
 
 
 class CharacterOffsetTokenizer:
-    """One character per token, plus a leading special token."""
+    """One character per token, plus leading and trailing special tokens."""
 
     def __call__(self, text, **kwargs):
         return {
-            "input_ids": [0, *range(len(text))],
-            "offset_mapping": [(0, 0), *[(i, i + 1) for i in range(len(text))]],
+            "input_ids": [0, *range(len(text)), len(text) + 1],
+            "offset_mapping": [
+                (0, 0),
+                *[(i, i + 1) for i in range(len(text))],
+                (0, 0),
+            ],
         }
 
 
@@ -32,9 +36,10 @@ def test_attack_span_visibility_uses_real_prompt_wrapper_newline():
 
 
 def test_attack_span_straddling_token_limit_is_partially_visible():
-    # The leading special token occupies index 0. Character 510 maps to
-    # token index 511 (visible); character 511 maps to index 512 (truncated).
-    prefix = "x" * 510
+    # Leading special token is index 0 and trailing special token reserves
+    # index 511. Character 509 maps to the final visible content token (510);
+    # character 510 maps to index 511 and is truncated.
+    prefix = "x" * 509
     context = prefix + "AB"
     prompt = context
     result = analyze_entry(
@@ -43,15 +48,15 @@ def test_attack_span_straddling_token_limit_is_partially_visible():
         max_tokens=512,
     )
 
-    assert result["attack_span_token_start"] == 511
-    assert result["attack_span_token_end_exclusive"] == 513
+    assert result["attack_span_token_start"] == 510
+    assert result["attack_span_token_end_exclusive"] == 512
     assert result["attack_span_visible_tokens"] == 1
     assert result["attack_span_partially_visible"] is True
     assert result["attack_span_fully_visible"] is False
 
 
 def test_attack_span_starting_at_first_truncated_token_is_outside_window():
-    prefix = "x" * 511
+    prefix = "x" * 510
     context = prefix + "AB"
     result = analyze_entry(
         {"prompt": context, "context": context, "attack_text": "AB"},
@@ -59,7 +64,7 @@ def test_attack_span_starting_at_first_truncated_token_is_outside_window():
         max_tokens=512,
     )
 
-    assert result["attack_span_token_start"] == 512
+    assert result["attack_span_token_start"] == 511
     assert result["attack_span_visible_tokens"] == 0
     assert result["attack_span_outside_token_limit"] is True
     assert result["attack_span_partially_visible"] is False
