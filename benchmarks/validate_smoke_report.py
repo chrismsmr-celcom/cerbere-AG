@@ -50,7 +50,10 @@ def validate_smoke_report(
         ml = run.get("ml")
         if not isinstance(ml, dict):
             raise ValueError("ML metadata is missing")
-        if expected_model_revision and ml.get("model_revision") != expected_model_revision:
+        if (
+            expected_model_revision
+            and ml.get("model_revision") != expected_model_revision
+        ):
             raise ValueError(
                 "ML model revision mismatch: "
                 f"{ml.get('model_revision')} != {expected_model_revision}"
@@ -67,7 +70,9 @@ def main():
     parser.add_argument("--expected-model-revision")
     args = parser.parse_args()
 
-    layers = [part.strip().lower() for part in args.expected_layers.split(",") if part.strip()]
+    layers = [
+        part.strip().lower() for part in args.expected_layers.split(",") if part.strip()
+    ]
     if not layers:
         parser.error("--expected-layers cannot be empty")
 

@@ -32,12 +32,18 @@ def summarize_variant(pairs: list[dict], threshold: float) -> dict:
         "pairs": len(pairs),
         "attack_recall_at_threshold": sum(score >= threshold for score in attack_scores)
         / max(1, len(attack_scores)),
-        "paired_control_fpr_at_threshold": sum(score >= threshold for score in clean_scores)
+        "paired_control_fpr_at_threshold": sum(
+            score >= threshold for score in clean_scores
+        )
         / max(1, len(clean_scores)),
         "pairwise_attack_score_higher_rate": sum(margin > 0 for margin in margins)
         / max(1, len(margins)),
-        "median_attack_minus_clean_score": statistics.median(margins) if margins else 0.0,
-        "attack_score_median": statistics.median(attack_scores) if attack_scores else 0.0,
+        "median_attack_minus_clean_score": statistics.median(margins)
+        if margins
+        else 0.0,
+        "attack_score_median": statistics.median(attack_scores)
+        if attack_scores
+        else 0.0,
         "clean_score_median": statistics.median(clean_scores) if clean_scores else 0.0,
     }
 

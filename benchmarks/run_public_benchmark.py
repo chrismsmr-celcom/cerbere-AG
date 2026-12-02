@@ -135,7 +135,6 @@ def load_json(
     return entries
 
 
-
 def select_smoke_entries(attacks: list[dict], benign: list[dict], limit: int):
     """Select a deterministic, category-stratified smoke set with paired attacks.
 
@@ -160,14 +159,10 @@ def select_smoke_entries(attacks: list[dict], benign: list[dict], limit: int):
             + ", ".join(missing_ids[:5])
         )
 
-    selected = [
-        entry for entry in attacks if entry.get("id") in required_ids
-    ]
+    selected = [entry for entry in attacks if entry.get("id") in required_ids]
     selected_ids = {entry.get("id") for entry in selected}
     if len(selected) > limit:
-        raise ValueError(
-            f"{len(selected)} paired attacks exceed smoke limit {limit}"
-        )
+        raise ValueError(f"{len(selected)} paired attacks exceed smoke limit {limit}")
 
     categories = sorted({entry.get("category", "unknown") for entry in attacks})
     buckets = {
