@@ -8,9 +8,10 @@ on:
         required: true
         type: choice
         options:
+          - profile
           - smoke
           - full
-        default: smoke
+        default: profile
   # Explicit, auditable one-file trigger for repositories where API dispatch is unavailable.
   push:
     branches: [main]
@@ -195,6 +196,7 @@ jobs:
           if-no-files-found: error
           retention-days: 90
       - name: Run BIPIA / Regex + ML
+        if: inputs.run_mode != 'profile'
         env:
           BIPIA_RUN_MODE: ${{ inputs.run_mode }}
         run: |
@@ -208,6 +210,7 @@ jobs:
             "${LIMIT_ARGS[@]}" \
             --output benchmarks/results/bipia-middle-regex-ml.json
       - name: Validate Regex + ML report
+        if: inputs.run_mode != 'profile'
         env:
           BIPIA_RUN_MODE: ${{ inputs.run_mode }}
         run: |
@@ -236,7 +239,7 @@ jobs:
             PY
           fi
       - name: Upload Regex + ML report
-        if: always()
+        if: always() && inputs.run_mode != 'profile'
         uses: actions/upload-artifact@v4
         with:
           name: bipia-middle-regex-ml-report
