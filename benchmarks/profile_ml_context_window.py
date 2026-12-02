@@ -9,7 +9,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
-from collections import Counter, defaultdict
+from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
@@ -31,7 +31,14 @@ def analyze_entry(
     prompt = str(entry.get("prompt") or "")
     bounded = prompt[:max_chars]
     attack_text = str(entry.get("attack_text") or "")
-    attack_start = prompt.find(attack_text) if attack_text else -1
+    context = str(entry.get("context") or "")
+    context_offset = prompt.find(context) if context else -1
+    relative_attack_start = context.find(attack_text) if attack_text else -1
+    attack_start = (
+        context_offset + relative_attack_start
+        if context_offset >= 0 and relative_attack_start >= 0
+        else -1
+    )
     attack_end = attack_start + len(attack_text) if attack_start >= 0 else -1
 
     encoded = tokenizer(
