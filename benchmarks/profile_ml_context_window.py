@@ -66,8 +66,9 @@ def analyze_entry(
     offsets = encoded["offset_mapping"]
     token_count = len(encoded["input_ids"])
 
-    # Offsets are character intervals [start, end). Token indices include
-    # special tokens, matching max_length=512 in the production tokenizer.
+    # Offsets are character intervals [start, end). The production tokenizer
+    # keeps both leading and trailing special tokens within max_length, so the
+    # final content-token slot is max_tokens - 2 (zero-based).
     attack_token_indices = []
     if attack_start >= 0:
         for index, pair in enumerate(offsets):
@@ -77,7 +78,10 @@ def analyze_entry(
 
     span_found = attack_start >= 0
     char_truncated = span_found and attack_end > max_chars
-    visible_indices = [index for index in attack_token_indices if index < max_tokens]
+    visible_content_limit = max(0, max_tokens - 1)
+    visible_indices = [
+        index for index in attack_token_indices if index < visible_content_limit
+    ]
     tokenized_span = bool(attack_token_indices)
     fully_visible = (
         span_found
