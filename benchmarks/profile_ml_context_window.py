@@ -4,6 +4,7 @@
 This script loads only the tokenizer (not model weights), then reports whether
 embedded attack spans survive the production character and token limits.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -61,9 +62,7 @@ def analyze_entry(
     visible = [index for index in attack_token_indices if index < max_tokens]
     span_found = attack_start >= 0
     fully_visible = (
-        span_found
-        and not char_truncated
-        and len(visible) == len(attack_token_indices)
+        span_found and not char_truncated and len(visible) == len(attack_token_indices)
     )
     partially_visible = bool(visible) and not fully_visible
 
