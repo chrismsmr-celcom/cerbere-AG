@@ -32,7 +32,6 @@ def test_profile_and_diagnostic_modes_do_not_start_detection_benchmarks():
     assert "bipia-middle-ml-wrapper-diagnostic" in workflow
 
 
-
 def test_model_bakeoff_has_pinned_candidates_and_does_not_change_production():
     workflow = (
         Path(__file__).resolve().parents[1]
