@@ -72,10 +72,15 @@ def analyze_entry(
     char_truncated = attack_start >= 0 and attack_end > max_chars
     visible = [index for index in attack_token_indices if index < max_tokens]
     span_found = attack_start >= 0
+    tokenized_span = bool(attack_token_indices)
     fully_visible = (
-        span_found and not char_truncated and len(visible) == len(attack_token_indices)
+        span_found
+        and tokenized_span
+        and not char_truncated
+        and len(visible) == len(attack_token_indices)
     )
     partially_visible = bool(visible) and not fully_visible
+    unmapped_span = span_found and not tokenized_span and not char_truncated
 
     return {
         "id": entry.get("id"),
