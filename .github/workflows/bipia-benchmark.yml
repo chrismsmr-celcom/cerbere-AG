@@ -4,12 +4,13 @@ on:
   workflow_dispatch:
     inputs:
       run_mode:
-        description: "Profile, diagnose, smoke test (500 attacks), or full BIPIA evaluation"
+        description: "Profile, diagnose, compare ML models, smoke test (500 attacks), or full BIPIA evaluation"
         required: true
         type: choice
         options:
           - profile
           - diagnose
+          - model-bakeoff
           - smoke
           - full
         default: profile
@@ -30,6 +31,8 @@ on:
       - "tests/test_validate_smoke_report.py"
       - "tests/test_bipia_smoke_selection.py"
       - "tests/test_bipia_ml_diagnostic.py"
+      - "tests/test_compare_bipia_ml_models.py"
+      - "benchmarks/compare_bipia_ml_models.py"
       - "tests/test_bipia_workflow.py"
       - "benchmarks/validate_smoke_report.py"
       - "benchmarks/diagnose_bipia_ml_scores.py"
@@ -64,7 +67,7 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -e ".[dev,eval]"
       - name: Test benchmark corpus preparation, runner metrics, and ML revision pinning
-        run: python -m pytest tests/test_prepare_bipia_external.py tests/test_public_benchmark.py tests/test_ml_revision.py tests/test_profile_ml_context_window.py tests/test_validate_smoke_report.py tests/test_bipia_smoke_selection.py tests/test_bipia_ml_diagnostic.py tests/test_bipia_workflow.py -q
+        run: python -m pytest tests/test_prepare_bipia_external.py tests/test_public_benchmark.py tests/test_ml_revision.py tests/test_profile_ml_context_window.py tests/test_validate_smoke_report.py tests/test_bipia_smoke_selection.py tests/test_bipia_ml_diagnostic.py tests/test_compare_bipia_ml_models.py tests/test_bipia_workflow.py -q
 
   prepare:
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
@@ -93,7 +96,7 @@ jobs:
           retention-days: 90
 
   regex:
-    if: (github.event_name == 'workflow_dispatch' && inputs.run_mode != 'profile' && inputs.run_mode != 'diagnose') || github.event_name == 'push'
+    if: (github.event_name == 'workflow_dispatch' && inputs.run_mode != 'profile' && inputs.run_mode != 'diagnose' && inputs.run_mode != 'model-bakeoff') || github.event_name == 'push'
     needs: prepare
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -169,7 +172,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/huggingface/hub
-          key: hf-protectai-deberta-v3-base-prompt-injection-v2-90c9989b1a
+          key: hf-bipia-ml-model-bakeoff-v1
       - uses: actions/download-artifact@v4
         with:
           name: bipia-middle-v1-corpus
@@ -209,6 +212,25 @@ jobs:
         with:
           name: bipia-middle-ml-wrapper-diagnostic
           path: benchmarks/results/bipia-middle-ml-wrapper-diagnostic.json
+          if-no-files-found: error
+          retention-days: 90
+      - name: Compare pinned ML models on paired BIPIA controls
+        if: inputs.run_mode == 'model-bakeoff'
+        run: |
+          python benchmarks/compare_bipia_ml_models.py \
+            --corpus-dir /tmp/bipia-middle-v1 \
+            --limit-pairs 150 \
+            --batch-size 16 \
+            --models \
+              protectai/deberta-v3-base-prompt-injection-v2@90c9989b1a342275dd0d1a95aad283c04e075671 \
+              proventra/mdeberta-v3-base-prompt-injection@b8a89d3096cf11a71d57b283c854f5ae2ed3df83 \
+            --output benchmarks/results/bipia-ml-model-bakeoff.json
+      - name: Upload ML model bake-off
+        if: inputs.run_mode == 'model-bakeoff'
+        uses: actions/upload-artifact@v4
+        with:
+          name: bipia-ml-model-bakeoff
+          path: benchmarks/results/bipia-ml-model-bakeoff.json
           if-no-files-found: error
           retention-days: 90
       - name: Run BIPIA / Regex + ML
