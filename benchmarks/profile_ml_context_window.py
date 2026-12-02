@@ -52,7 +52,7 @@ def analyze_entry(
 
     char_truncated = attack_start >= 0 and attack_end > max_chars
     visible = [index for index in attack_token_indices if index < max_tokens]
-    span_found = bool(attack_token_indices)
+    span_found = attack_start >= 0
     fully_visible = (
         span_found
         and not char_truncated
