@@ -17,11 +17,11 @@ def test_smoke_selection_keeps_exact_pairs_and_stratifies_remaining_attacks():
         {"id": "c2", "paired_attack_id": "a1"},
     ]
 
-    selected_attacks, selected_controls = select_smoke_entries(attacks, benign, 4)
+    selected_attacks, selected_controls = select_smoke_entries(attacks, benign, 5)
 
     selected_ids = {entry["id"] for entry in selected_attacks}
     assert {"a1", "a4"} <= selected_ids
-    assert len(selected_attacks) == 4
+    assert len(selected_attacks) == 5
     assert [entry["id"] for entry in selected_controls] == ["c1", "c2"]
     assert {entry["category"] for entry in selected_attacks} == {
         "email",
