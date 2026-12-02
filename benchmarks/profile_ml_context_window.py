@@ -80,12 +80,14 @@ def analyze_entry(
             attack_token_indices[-1] if attack_token_indices else None
         ),
         "attack_span_tokens": len(attack_token_indices),
+        "attack_span_tokenized": tokenized_span,
+        "attack_span_unmapped": unmapped_span,
         "attack_span_visible_tokens": len(visible),
         "attack_span_fully_visible": fully_visible,
         "attack_span_partially_visible": partially_visible,
         "attack_span_outside_character_limit": char_truncated,
         "attack_span_outside_token_limit": (
-            span_found and not visible and not char_truncated
+            tokenized_span and not visible and not char_truncated
         ),
     }
 
@@ -110,6 +112,7 @@ def summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
         "attack_span": {
             "measurable": len(attacks),
             "missing": len(records) - len(attacks),
+            "unmapped": sum(r["attack_span_unmapped"] for r in attacks),
             "fully_visible": sum(r["attack_span_fully_visible"] for r in attacks),
             "partially_visible": sum(
                 r["attack_span_partially_visible"] for r in attacks
