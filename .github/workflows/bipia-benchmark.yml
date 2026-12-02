@@ -183,9 +183,9 @@ jobs:
           python -m pip install -e ".[dev,ml]" sentencepiece
       - name: Profile BIPIA ML context-window coverage
         run: |
-          python benchmarks/profile_ml_context_window.py \\
-            --corpus-dir /tmp/bipia-middle-v1 \\
-            --revision "$AGENTGUARD_MODEL_REVISION" \\
+          python benchmarks/profile_ml_context_window.py \
+            --corpus-dir /tmp/bipia-middle-v1 \
+            --revision "$AGENTGUARD_MODEL_REVISION" \
             --output benchmarks/results/bipia-middle-ml-window-profile.json
       - name: Upload ML context-window profile
         uses: actions/upload-artifact@v4
