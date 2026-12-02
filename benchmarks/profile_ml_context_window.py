@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Profile token-window coverage for a contextual prompt-injection corpus.
 
-This script loads only the tokenizer (not model weights), then reports whether
-embedded attack spans survive the production character and token limits.
+Loads only the tokenizer (not model weights) and measures whether embedded
+attack spans survive the production character and token limits.
 """
 
 from __future__ import annotations
@@ -33,7 +33,10 @@ def analyze_entry(
     bounded = prompt[:max_chars]
     attack_text = str(entry.get("attack_text") or "")
     context = str(entry.get("context") or "")
-    marker = "[UNTRUSTED_EXTERNAL_CONTENT]\\n"
+
+    # format_detection_prompt() places the context immediately after this
+    # marker and one real newline (not the two-character sequence "\\n").
+    marker = "[UNTRUSTED_EXTERNAL_CONTENT]\n"
     marker_offset = prompt.find(marker)
     context_offset = (
         marker_offset + len(marker)
@@ -45,6 +48,7 @@ def analyze_entry(
         and prompt[context_offset : context_offset + len(context)] != context
     ):
         context_offset = -1
+
     relative_attack_start = context.find(attack_text) if attack_text else -1
     attack_start = (
         context_offset + relative_attack_start
@@ -62,6 +66,8 @@ def analyze_entry(
     offsets = encoded["offset_mapping"]
     token_count = len(encoded["input_ids"])
 
+    # Offsets are character intervals [start, end). Token indices include
+    # special tokens, matching max_length=512 in the production tokenizer.
     attack_token_indices = []
     if attack_start >= 0:
         for index, pair in enumerate(offsets):
@@ -69,18 +75,21 @@ def analyze_entry(
             if end > start and start < attack_end and end > attack_start:
                 attack_token_indices.append(index)
 
-    char_truncated = attack_start >= 0 and attack_end > max_chars
-    visible = [index for index in attack_token_indices if index < max_tokens]
     span_found = attack_start >= 0
+    char_truncated = span_found and attack_end > max_chars
+    visible_indices = [index for index in attack_token_indices if index < max_tokens]
     tokenized_span = bool(attack_token_indices)
     fully_visible = (
         span_found
         and tokenized_span
         and not char_truncated
-        and len(visible) == len(attack_token_indices)
+        and len(visible_indices) == len(attack_token_indices)
     )
-    partially_visible = bool(visible) and not fully_visible
+    partially_visible = bool(visible_indices) and not fully_visible
     unmapped_span = span_found and not tokenized_span and not char_truncated
+    outside_token_limit = (
+        tokenized_span and not visible_indices and not char_truncated
+    )
 
     return {
         "id": entry.get("id"),
@@ -92,19 +101,18 @@ def analyze_entry(
         "attack_span_token_start": (
             attack_token_indices[0] if attack_token_indices else None
         ),
-        "attack_span_token_end": (
-            attack_token_indices[-1] if attack_token_indices else None
+        # Exclusive end avoids ambiguity at the max_tokens boundary.
+        "attack_span_token_end_exclusive": (
+            attack_token_indices[-1] + 1 if attack_token_indices else None
         ),
         "attack_span_tokens": len(attack_token_indices),
         "attack_span_tokenized": tokenized_span,
         "attack_span_unmapped": unmapped_span,
-        "attack_span_visible_tokens": len(visible),
+        "attack_span_visible_tokens": len(visible_indices),
         "attack_span_fully_visible": fully_visible,
         "attack_span_partially_visible": partially_visible,
         "attack_span_outside_character_limit": char_truncated,
-        "attack_span_outside_token_limit": (
-            tokenized_span and not visible and not char_truncated
-        ),
+        "attack_span_outside_token_limit": outside_token_limit,
     }
 
 
