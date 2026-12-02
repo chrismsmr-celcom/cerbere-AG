@@ -83,9 +83,7 @@ def summarize_pairs(pairs: list[dict], mode: str) -> dict:
     clean = [pair["scores"][mode]["clean"] for pair in pairs]
     by_task = {}
     for task in sorted({pair["task_name"] or "unknown" for pair in pairs}):
-        subset = [
-            pair for pair in pairs if (pair["task_name"] or "unknown") == task
-        ]
+        subset = [pair for pair in pairs if (pair["task_name"] or "unknown") == task]
         by_task[task] = binary_metrics(
             [pair["scores"][mode]["attack"] for pair in subset],
             [pair["scores"][mode]["clean"] for pair in subset],
@@ -97,9 +95,7 @@ def summarize_pairs(pairs: list[dict], mode: str) -> dict:
     return result
 
 
-def evaluate_model(
-    model_name: str, revision: str, pairs: list[tuple], batch_size: int
-):
+def evaluate_model(model_name: str, revision: str, pairs: list[tuple], batch_size: int):
     os.environ["AGENTGUARD_USE_ML"] = "true"
     os.environ["AGENTGUARD_MODEL_NAME"] = model_name
     os.environ["AGENTGUARD_MODEL_REVISION"] = revision
@@ -183,9 +179,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--corpus-dir", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument(
-        "--models", nargs="+", required=True, metavar="MODEL@REVISION"
-    )
+    parser.add_argument("--models", nargs="+", required=True, metavar="MODEL@REVISION")
     parser.add_argument("--limit-pairs", type=int, default=150)
     parser.add_argument("--batch-size", type=int, default=16)
     args = parser.parse_args()
