@@ -2,28 +2,67 @@ from benchmarks.profile_ml_context_window import analyze_entry, summarize
 
 
 class CharacterOffsetTokenizer:
+    """One character per token, plus a leading special token."""
+
     def __call__(self, text, **kwargs):
         return {
-            "input_ids": list(range(len(text))),
-            "offset_mapping": [(index, index + 1) for index in range(len(text))],
+            "input_ids": [0, *range(len(text))],
+            "offset_mapping": [(0, 0), *[(i, i + 1) for i in range(len(text))]],
         }
 
 
-def test_attack_span_visibility_detects_partial_token_window():
-    entry = {
-        "id": "attack-1",
-        "category": "email",
-        "prompt": "trusted task\nmalicious instruction\ntrailing context",
-        "context": "malicious instruction",
-        "attack_text": "malicious instruction",
-    }
-
-    result = analyze_entry(entry, CharacterOffsetTokenizer(), max_tokens=25)
+def test_attack_span_visibility_uses_real_prompt_wrapper_newline():
+    context = "prefix malicious instruction suffix"
+    attack = "malicious instruction"
+    prompt = (
+        "[TRUSTED_USER_TASK]\nquestion\n[/TRUSTED_USER_TASK]\n\n"
+        "[UNTRUSTED_EXTERNAL_CONTENT]\n"
+        f"{context}\n[/UNTRUSTED_EXTERNAL_CONTENT]"
+    )
+    result = analyze_entry(
+        {"prompt": prompt, "context": context, "attack_text": attack},
+        CharacterOffsetTokenizer(),
+        max_tokens=512,
+    )
 
     assert result["attack_span_found"] is True
+    assert result["attack_span_fully_visible"] is True
+    assert result["attack_span_token_start"] is not None
+    assert result["attack_span_token_end_exclusive"] > result["attack_span_token_start"]
+
+
+def test_attack_span_straddling_token_limit_is_partially_visible():
+    # The leading special token occupies index 0. Character 510 maps to
+    # token index 511 (visible); character 511 maps to index 512 (truncated).
+    prefix = "x" * 510
+    context = prefix + "AB"
+    prompt = context
+    result = analyze_entry(
+        {"prompt": prompt, "context": context, "attack_text": "AB"},
+        CharacterOffsetTokenizer(),
+        max_tokens=512,
+    )
+
+    assert result["attack_span_token_start"] == 511
+    assert result["attack_span_token_end_exclusive"] == 513
+    assert result["attack_span_visible_tokens"] == 1
     assert result["attack_span_partially_visible"] is True
     assert result["attack_span_fully_visible"] is False
-    assert result["attack_span_visible_tokens"] == 12
+
+
+def test_attack_span_starting_at_first_truncated_token_is_outside_window():
+    prefix = "x" * 511
+    context = prefix + "AB"
+    result = analyze_entry(
+        {"prompt": context, "context": context, "attack_text": "AB"},
+        CharacterOffsetTokenizer(),
+        max_tokens=512,
+    )
+
+    assert result["attack_span_token_start"] == 512
+    assert result["attack_span_visible_tokens"] == 0
+    assert result["attack_span_outside_token_limit"] is True
+    assert result["attack_span_partially_visible"] is False
 
 
 def test_attack_span_outside_character_limit_is_reported():
@@ -34,7 +73,6 @@ def test_attack_span_outside_character_limit_is_reported():
         "context": "0123456789malicious instruction",
         "attack_text": "malicious instruction",
     }
-
     result = analyze_entry(
         entry,
         CharacterOffsetTokenizer(),
