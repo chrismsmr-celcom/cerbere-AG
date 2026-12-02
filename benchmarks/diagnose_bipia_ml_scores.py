@@ -37,7 +37,9 @@ def summarize_variant(pairs: list[dict], threshold: float) -> dict:
     }
 
 
-def score_three_modes(detector, texts: list[str], batch_size: int) -> dict[str, list[dict]]:
+def score_three_modes(
+    detector, texts: list[str], batch_size: int
+) -> dict[str, list[dict]]:
     """Score identical inputs with raw, normalized-only, and dual-pass paths."""
     normalizer = detector._normalizer
     if normalizer is None:
@@ -150,9 +152,7 @@ def main():
             }
             for attack, clean in pairs
         ]
-        report["summaries"][mode] = summarize_variant(
-            mode_pairs, detector.threshold
-        )
+        report["summaries"][mode] = summarize_variant(mode_pairs, detector.threshold)
 
     for attack, clean in pairs:
         report["pair_scores"].append(
