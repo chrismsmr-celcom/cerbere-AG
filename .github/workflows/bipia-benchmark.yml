@@ -21,6 +21,8 @@ on:
       - "benchmarks/prepare_bipia_external.py"
       - "tests/test_prepare_bipia_external.py"
       - "tests/test_ml_revision.py"
+      - "tests/test_profile_ml_context_window.py"
+      - "benchmarks/profile_ml_context_window.py"
       - "tests/test_public_benchmark.py"
       - "tests/test_validate_public_benchmark.py"
       - "benchmarks/run_public_benchmark.py"
@@ -179,6 +181,19 @@ jobs:
           # Install CPU-only PyTorch explicitly; the default Linux wheel pulls CUDA libraries.
           python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.6.0+cpu"
           python -m pip install -e ".[dev,ml]" sentencepiece
+      - name: Profile BIPIA ML context-window coverage
+        run: |
+          python benchmarks/profile_ml_context_window.py \\
+            --corpus-dir /tmp/bipia-middle-v1 \\
+            --revision "$AGENTGUARD_MODEL_REVISION" \\
+            --output benchmarks/results/bipia-middle-ml-window-profile.json
+      - name: Upload ML context-window profile
+        uses: actions/upload-artifact@v4
+        with:
+          name: bipia-middle-ml-window-profile
+          path: benchmarks/results/bipia-middle-ml-window-profile.json
+          if-no-files-found: error
+          retention-days: 90
       - name: Run BIPIA / Regex + ML
         env:
           BIPIA_RUN_MODE: ${{ inputs.run_mode }}
