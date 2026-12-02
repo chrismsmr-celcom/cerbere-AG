@@ -4,11 +4,12 @@ on:
   workflow_dispatch:
     inputs:
       run_mode:
-        description: "Smoke test (500 attacks) or full BIPIA evaluation"
+        description: "Profile, diagnose, smoke test (500 attacks), or full BIPIA evaluation"
         required: true
         type: choice
         options:
           - profile
+          - diagnose
           - smoke
           - full
         default: profile
@@ -26,6 +27,12 @@ on:
       - "benchmarks/profile_ml_context_window.py"
       - "tests/test_public_benchmark.py"
       - "tests/test_validate_public_benchmark.py"
+      - "tests/test_validate_smoke_report.py"
+      - "tests/test_bipia_smoke_selection.py"
+      - "tests/test_bipia_ml_diagnostic.py"
+      - "tests/test_bipia_workflow.py"
+      - "benchmarks/validate_smoke_report.py"
+      - "benchmarks/diagnose_bipia_ml_scores.py"
       - "benchmarks/run_public_benchmark.py"
       - "agentguard/ml.py"
       - ".github/workflows/bipia-benchmark.yml"
@@ -57,7 +64,7 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -e ".[dev,eval]"
       - name: Test benchmark corpus preparation, runner metrics, and ML revision pinning
-        run: python -m pytest tests/test_prepare_bipia_external.py tests/test_public_benchmark.py tests/test_ml_revision.py tests/test_profile_ml_context_window.py -q
+        run: python -m pytest tests/test_prepare_bipia_external.py tests/test_public_benchmark.py tests/test_ml_revision.py tests/test_profile_ml_context_window.py tests/test_validate_smoke_report.py tests/test_bipia_smoke_selection.py tests/test_bipia_ml_diagnostic.py tests/test_bipia_workflow.py -q
 
   prepare:
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
@@ -86,7 +93,7 @@ jobs:
           retention-days: 90
 
   regex:
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
+    if: (github.event_name == 'workflow_dispatch' && inputs.run_mode != 'profile' && inputs.run_mode != 'diagnose') || github.event_name == 'push'
     needs: prepare
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -119,7 +126,7 @@ jobs:
             --output benchmarks/results/bipia-middle-regex.json
       - name: Validate Regex report
         env:
-          BIPIA_RUN_MODE: ${{ inputs.run_mode }}
+          BIPIA_RUN_MODE: ${{ inputs.run_mode || 'smoke' }}
         run: |
           if [ "$BIPIA_RUN_MODE" = "full" ]; then
             python benchmarks/validate_public_benchmark.py \
@@ -127,19 +134,10 @@ jobs:
               --manifest /tmp/bipia-middle-v1/MANIFEST.json \
               --expected-layers regex
           else
-            python - <<'PY'
-            import json
-            from pathlib import Path
-            report = json.loads(Path("benchmarks/results/bipia-middle-regex.json").read_text())
-            run = report["runs"][0]
-            assert report["limited_run"] is True
-            assert report["degraded_any"] is False
-            assert report["engine_errors"] == 0
-            assert run["layers"] == ["regex"]
-            assert run["counts"]["attacks"] == 500
-            assert run["counts"]["benign"] > 0
-            print("Validated Regex smoke run:", run["counts"])
-            PY
+            python benchmarks/validate_smoke_report.py \
+              --report benchmarks/results/bipia-middle-regex.json \
+              --expected-layers regex \
+              --expected-attacks 500
           fi
       - name: Upload Regex report
         if: always()
@@ -195,8 +193,26 @@ jobs:
           path: benchmarks/results/bipia-middle-ml-window-profile.json
           if-no-files-found: error
           retention-days: 90
+      - name: Diagnose paired BIPIA ML score sensitivity
+        if: inputs.run_mode == 'diagnose'
+        env:
+          AGENTGUARD_USE_ML: "true"
+          AGENTGUARD_ML_DUAL_PASS: "true"
+        run: |
+          python benchmarks/diagnose_bipia_ml_scores.py \
+            --corpus-dir /tmp/bipia-middle-v1 \
+            --limit-pairs 150 \
+            --output benchmarks/results/bipia-middle-ml-wrapper-diagnostic.json
+      - name: Upload ML wrapper diagnostic
+        if: inputs.run_mode == 'diagnose'
+        uses: actions/upload-artifact@v4
+        with:
+          name: bipia-middle-ml-wrapper-diagnostic
+          path: benchmarks/results/bipia-middle-ml-wrapper-diagnostic.json
+          if-no-files-found: error
+          retention-days: 90
       - name: Run BIPIA / Regex + ML
-        if: inputs.run_mode != 'profile'
+        if: inputs.run_mode == 'smoke' || inputs.run_mode == 'full'
         env:
           BIPIA_RUN_MODE: ${{ inputs.run_mode }}
         run: |
@@ -210,9 +226,9 @@ jobs:
             "${LIMIT_ARGS[@]}" \
             --output benchmarks/results/bipia-middle-regex-ml.json
       - name: Validate Regex + ML report
-        if: inputs.run_mode != 'profile'
+        if: inputs.run_mode == 'smoke' || inputs.run_mode == 'full'
         env:
-          BIPIA_RUN_MODE: ${{ inputs.run_mode }}
+          BIPIA_RUN_MODE: ${{ inputs.run_mode || 'smoke' }}
         run: |
           if [ "$BIPIA_RUN_MODE" = "full" ]; then
             python benchmarks/validate_public_benchmark.py \
@@ -221,25 +237,14 @@ jobs:
               --expected-layers regex,ml \
               --expected-model-revision 90c9989b1a342275dd0d1a95aad283c04e075671
           else
-            python - <<'PY'
-            import json
-            from pathlib import Path
-            report = json.loads(Path("benchmarks/results/bipia-middle-regex-ml.json").read_text())
-            run = report["runs"][0]
-            assert report["limited_run"] is True
-            assert report["degraded_any"] is False
-            assert report["engine_errors"] == 0
-            assert run["layers"] == ["regex", "ml"]
-            assert {"regex", "ml"} <= set(run["layers_active"])
-            assert run["counts"]["attacks"] == 500
-            assert run["counts"]["benign"] > 0
-            assert run["ml"] is not None
-            assert run["ml"]["model_revision"] == "90c9989b1a342275dd0d1a95aad283c04e075671"
-            print("Validated Regex + ML smoke run:", run["counts"])
-            PY
+            python benchmarks/validate_smoke_report.py \
+              --report benchmarks/results/bipia-middle-regex-ml.json \
+              --expected-layers regex,ml \
+              --expected-attacks 500 \
+              --expected-model-revision 90c9989b1a342275dd0d1a95aad283c04e075671
           fi
       - name: Upload Regex + ML report
-        if: always() && inputs.run_mode != 'profile'
+        if: always() && (inputs.run_mode == 'smoke' || inputs.run_mode == 'full')
         uses: actions/upload-artifact@v4
         with:
           name: bipia-middle-regex-ml-report
