@@ -40,7 +40,10 @@ def analyze_entry(
         if marker_offset >= 0
         else (prompt.find(context) if context else -1)
     )
-    if context_offset >= 0 and prompt[context_offset : context_offset + len(context)] != context:
+    if (
+        context_offset >= 0
+        and prompt[context_offset : context_offset + len(context)] != context
+    ):
         context_offset = -1
     relative_attack_start = context.find(attack_text) if attack_text else -1
     attack_start = (
