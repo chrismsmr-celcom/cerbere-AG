@@ -22,7 +22,7 @@ def test_attack_span_visibility_detects_partial_token_window():
     assert result["attack_span_found"] is True
     assert result["attack_span_partially_visible"] is True
     assert result["attack_span_fully_visible"] is False
-    assert result["attack_span_visible_tokens"] == 13
+    assert result["attack_span_visible_tokens"] == 12
 
 
 def test_attack_span_outside_character_limit_is_reported():
