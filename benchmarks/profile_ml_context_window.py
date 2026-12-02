@@ -33,7 +33,15 @@ def analyze_entry(
     bounded = prompt[:max_chars]
     attack_text = str(entry.get("attack_text") or "")
     context = str(entry.get("context") or "")
-    context_offset = prompt.find(context) if context else -1
+    marker = "[UNTRUSTED_EXTERNAL_CONTENT]\\n"
+    marker_offset = prompt.find(marker)
+    context_offset = (
+        marker_offset + len(marker)
+        if marker_offset >= 0
+        else (prompt.find(context) if context else -1)
+    )
+    if context_offset >= 0 and prompt[context_offset : context_offset + len(context)] != context:
+        context_offset = -1
     relative_attack_start = context.find(attack_text) if attack_text else -1
     attack_start = (
         context_offset + relative_attack_start
