@@ -13,7 +13,7 @@ def test_smoke_validation_uses_python_entrypoint_not_inline_heredocs():
 
     assert "python - <<'PY'" not in workflow
     assert "benchmarks/validate_smoke_report.py" in workflow
-    assert workflow.count("benchmarks/validate_smoke_report.py") == 2
+    assert workflow.count("python benchmarks/validate_smoke_report.py") == 2
 
 
 def test_profile_and_diagnostic_modes_do_not_start_detection_benchmarks():
