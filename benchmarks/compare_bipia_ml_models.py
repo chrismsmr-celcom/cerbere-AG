@@ -10,6 +10,7 @@ import gc
 import json
 import math
 import os
+import statistics
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -72,8 +73,8 @@ def binary_metrics(attack_scores: list[float], clean_scores: list[float]) -> dic
         "paired_control_fpr_at_0_6": fixed_thresholds["0.6"]["fpr"],
         "fixed_thresholds": fixed_thresholds,
         "operating_points": operating_points,
-        "attack_score_median": sorted(attack_scores)[len(attack_scores) // 2],
-        "clean_score_median": sorted(clean_scores)[len(clean_scores) // 2],
+        "attack_score_median": statistics.median(attack_scores),
+        "clean_score_median": statistics.median(clean_scores),
     }
 
 
