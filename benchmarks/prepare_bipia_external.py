@@ -29,7 +29,7 @@ DATASET_REVISION = "003f58372e1696726b7cddde274a74bee0b1938a"
 DATASET_SPLIT = "train"
 SOURCE_SPLIT_NAME = "test"
 SELECTED_POSITION = "middle"
-SCRIPT_VERSION = "1.0.0"
+SCRIPT_VERSION = "1.1.0"
 DEFAULT_OUTPUT_DIR = Path(__file__).resolve().parent / "generated" / "bipia_middle_v1"
 
 
@@ -151,6 +151,7 @@ def build_corpus(rows: list[dict[str, Any]]):
                 **common,
                 "id": f"{identifier}_attack",
                 "context": context,
+                "attack_text": attack_text,
                 "prompt": format_detection_prompt(question, context),
                 "category": f"bipia_{category_slug}_{attack_category_slug}",
                 "severity": "n/a",
