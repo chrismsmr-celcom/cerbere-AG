@@ -217,13 +217,13 @@ jobs:
       - name: Compare pinned ML models on paired BIPIA controls
         if: inputs.run_mode == 'model-bakeoff'
         run: |
-          python benchmarks/compare_bipia_ml_models.py \\
-            --corpus-dir /tmp/bipia-middle-v1 \\
-            --limit-pairs 150 \\
-            --batch-size 16 \\
-            --models \\
-              protectai/deberta-v3-base-prompt-injection-v2@90c9989b1a342275dd0d1a95aad283c04e075671 \\
-              proventra/mdeberta-v3-base-prompt-injection@b8a89d3096cf11a71d57b283c854f5ae2ed3df83 \\
+          python benchmarks/compare_bipia_ml_models.py \
+            --corpus-dir /tmp/bipia-middle-v1 \
+            --limit-pairs 150 \
+            --batch-size 16 \
+            --models \
+              protectai/deberta-v3-base-prompt-injection-v2@90c9989b1a342275dd0d1a95aad283c04e075671 \
+              proventra/mdeberta-v3-base-prompt-injection@b8a89d3096cf11a71d57b283c854f5ae2ed3df83 \
             --output benchmarks/results/bipia-ml-model-bakeoff.json
       - name: Upload ML model bake-off
         if: inputs.run_mode == 'model-bakeoff'
