@@ -208,6 +208,11 @@ def main():
         "corpus": str(corpus_dir),
         "pair_count": len(pairs),
         "input": "identical original wrapped prompt for every model and mode",
+        "evaluation_limitations": [
+            "Uses the first N paired counterfactual controls, not a representative sample of natural benign traffic.",
+            "Threshold operating points are measured on this same sample and are not deployment calibration.",
+            "Results are diagnostic and must be confirmed on held-out, deployment-representative benign data.",
+        ],
         "models": [],
     }
     for model_name, revision in models:
