@@ -30,6 +30,7 @@ def test_attack_span_outside_character_limit_is_reported():
         "id": "attack-2",
         "category": "web",
         "prompt": "0123456789malicious instruction",
+        "context": "0123456789malicious instruction",
         "attack_text": "malicious instruction",
     }
 
