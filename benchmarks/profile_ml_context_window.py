@@ -87,9 +87,7 @@ def analyze_entry(
     )
     partially_visible = bool(visible_indices) and not fully_visible
     unmapped_span = span_found and not tokenized_span and not char_truncated
-    outside_token_limit = (
-        tokenized_span and not visible_indices and not char_truncated
-    )
+    outside_token_limit = tokenized_span and not visible_indices and not char_truncated
 
     return {
         "id": entry.get("id"),
