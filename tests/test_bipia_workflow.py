@@ -24,7 +24,10 @@ def test_profile_and_diagnostic_modes_do_not_start_detection_benchmarks():
         / "bipia-benchmark.yml"
     ).read_text(encoding="utf-8")
 
-    assert "inputs.run_mode != 'profile' && inputs.run_mode != 'diagnose' && inputs.run_mode != 'model-bakeoff'" in workflow
+    assert (
+        "inputs.run_mode != 'profile' && inputs.run_mode != 'diagnose' "
+        "&& inputs.run_mode != 'model-bakeoff'"
+    ) in workflow
     assert "if: inputs.run_mode == 'smoke' || inputs.run_mode == 'full'" in workflow
     assert "bipia-middle-ml-wrapper-diagnostic" in workflow
 
@@ -40,5 +43,8 @@ def test_model_bakeoff_has_pinned_candidates_and_does_not_change_production():
 
     assert "- model-bakeoff" in workflow
     assert "benchmarks/compare_bipia_ml_models.py" in workflow
-    assert "proventra/mdeberta-v3-base-prompt-injection@b8a89d3096cf11a71d57b283c854f5ae2ed3df83" in workflow
+    assert (
+        "proventra/mdeberta-v3-base-prompt-injection@"
+        "b8a89d3096cf11a71d57b283c854f5ae2ed3df83"
+    ) in workflow
     assert "bipia-ml-model-bakeoff" in workflow
