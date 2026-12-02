@@ -41,6 +41,8 @@ def test_attack_span_outside_character_limit_is_reported():
     )
 
     assert result["char_truncated"] is True
+    assert result["attack_span_found"] is True
+    assert result["attack_span_tokens"] == 0
     assert result["attack_span_outside_character_limit"] is True
     assert result["attack_span_fully_visible"] is False
 
