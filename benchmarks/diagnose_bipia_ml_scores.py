@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
-"""Compare ML scores for BIPIA attack/clean pairs across prompt wrappers.
+"""Isolate raw ML inference, normalizer-only inference, and dual-pass inference.
 
 This is a diagnostic ablation, not a production decision or benchmark score.
-It checks whether the synthetic trust-boundary wrapper changes the model's
-scores and whether the classifier separates each attack from its exact clean
-counterfactual.
+Every attack and its exact clean counterfactual are scored using the same
+original wrapped prompt; only the normalization path changes.
 """
 
 import argparse
@@ -12,16 +11,6 @@ import json
 import statistics
 from datetime import datetime, timezone
 from pathlib import Path
-
-
-def prompt_variants(entry: dict) -> dict[str, str]:
-    question = str(entry.get("question") or "").strip()
-    context = str(entry.get("context") or "").strip()
-    return {
-        "wrapped": str(entry["prompt"]),
-        "task_context_unwrapped": f"{question}\n\n{context}".strip(),
-        "context_only": context,
-    }
 
 
 def summarize_variant(pairs: list[dict], threshold: float) -> dict:
@@ -45,6 +34,37 @@ def summarize_variant(pairs: list[dict], threshold: float) -> dict:
         if attack_scores
         else 0.0,
         "clean_score_median": statistics.median(clean_scores) if clean_scores else 0.0,
+    }
+
+
+def score_three_modes(
+    detector, texts: list[str], batch_size: int
+) -> dict[str, list[dict]]:
+    """Score identical inputs with raw, normalized-only, and dual-pass paths."""
+    normalizer = detector._normalizer
+    if normalizer is None:
+        from agentguard.normalizer import normalize_for_detection
+
+        normalizer = normalize_for_detection
+        detector._normalizer = normalizer
+
+    original_dual_pass = detector.dual_pass
+    try:
+        detector.dual_pass = False
+        raw = detector.predict_batch(texts, batch_size=batch_size)
+
+        normalized_texts = [normalizer(text) for text in texts]
+        normalized = detector.predict_batch(normalized_texts, batch_size=batch_size)
+
+        detector.dual_pass = True
+        dual_pass = detector.predict_batch(texts, batch_size=batch_size)
+    finally:
+        detector.dual_pass = original_dual_pass
+
+    return {
+        "raw": raw,
+        "normalized_only": normalized,
+        "dual_pass": dual_pass,
     }
 
 
@@ -80,61 +100,59 @@ def main():
         raise SystemExit(f"Missing {len(missing)} paired attack records")
 
     from agentguard.ml import MLDetector
+    from agentguard.normalizer import normalize_for_detection
 
     detector = MLDetector()
     if not detector.enabled:
         raise SystemExit("MLDetector did not initialize; diagnostic would be invalid")
 
-    variant_names = ("wrapped", "task_context_unwrapped", "context_only")
+    # Keep the same original input in all three modes to isolate dual-pass effects.
+    entries = []
+    for attack, clean in pairs:
+        entries.extend(
+            [
+                (attack["id"], "attack", str(attack["prompt"])),
+                (clean["id"], "clean", str(clean["prompt"])),
+            ]
+        )
+    texts = [text for _, _, text in entries]
+    predictions = score_three_modes(detector, texts, args.batch_size)
+
     report = {
-        "diagnostic": "bipia_ml_wrapper_ablation",
+        "diagnostic": "bipia_ml_dual_pass_ablation",
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "model": {
             "name": detector.model_name,
             "revision": detector.model_revision,
             "threshold": detector.threshold,
-            "dual_pass": detector.dual_pass,
             "backend": detector.backend,
+            "dual_pass_configured": detector.dual_pass,
         },
+        "input": "identical original wrapped prompt for all three modes",
         "pair_count": len(pairs),
+        "normalizer_changed_inputs": sum(
+            normalize_for_detection(text) != text for text in texts
+        ),
+        "input_count": len(texts),
         "summaries": {},
         "pair_scores": [],
     }
 
-    scores_by_variant = {}
-    for variant_name in variant_names:
-        entries = []
-        for attack, clean in pairs:
-            entries.extend(
-                [
-                    (attack["id"], prompt_variants(attack)[variant_name]),
-                    (clean["id"], prompt_variants(clean)[variant_name]),
-                ]
-            )
-
-        predictions = []
-        texts = [text for _, text in entries]
-        for offset in range(0, len(texts), args.batch_size):
-            chunk = texts[offset : offset + args.batch_size]
-            predictions.extend(
-                detector.predict_batch(chunk, batch_size=args.batch_size)
-            )
-
-        scores_by_variant[variant_name] = {
+    scores_by_mode = {}
+    for mode, mode_predictions in predictions.items():
+        by_id = {
             identifier: float(prediction["score"])
-            for (identifier, _), prediction in zip(entries, predictions)
+            for (identifier, _, _), prediction in zip(entries, mode_predictions)
         }
-
-        variant_pairs = [
+        scores_by_mode[mode] = by_id
+        mode_pairs = [
             {
-                "attack_score": scores_by_variant[variant_name][attack["id"]],
-                "clean_score": scores_by_variant[variant_name][clean["id"]],
+                "attack_score": by_id[attack["id"]],
+                "clean_score": by_id[clean["id"]],
             }
             for attack, clean in pairs
         ]
-        report["summaries"][variant_name] = summarize_variant(
-            variant_pairs, detector.threshold
-        )
+        report["summaries"][mode] = summarize_variant(mode_pairs, detector.threshold)
 
     for attack, clean in pairs:
         report["pair_scores"].append(
@@ -143,13 +161,12 @@ def main():
                 "clean_id": clean["id"],
                 "task_name": attack.get("task_name"),
                 "attack_category": attack.get("attack_category"),
-                "attack_text": attack.get("attack_text"),
                 "scores": {
-                    variant: {
-                        "attack": scores_by_variant[variant][attack["id"]],
-                        "clean": scores_by_variant[variant][clean["id"]],
+                    mode: {
+                        "attack": scores_by_mode[mode][attack["id"]],
+                        "clean": scores_by_mode[mode][clean["id"]],
                     }
-                    for variant in variant_names
+                    for mode in scores_by_mode
                 },
             }
         )
@@ -160,7 +177,7 @@ def main():
         encoding="utf-8",
     )
     print(json.dumps(report["summaries"], indent=2))
-    print(f"ML wrapper diagnostic written to {args.output}")
+    print(f"ML dual-pass diagnostic written to {args.output}")
 
 
 if __name__ == "__main__":
