@@ -14,6 +14,7 @@ def test_attack_span_visibility_detects_partial_token_window():
         "id": "attack-1",
         "category": "email",
         "prompt": "trusted task\nmalicious instruction\ntrailing context",
+        "context": "malicious instruction",
         "attack_text": "malicious instruction",
     }
 
