@@ -106,7 +106,7 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: bipia-middle-v1-corpus
           path: /tmp/bipia-middle-v1
@@ -173,7 +173,7 @@ jobs:
         with:
           path: ~/.cache/huggingface/hub
           key: hf-bipia-ml-model-bakeoff-v1
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: bipia-middle-v1-corpus
           path: /tmp/bipia-middle-v1
