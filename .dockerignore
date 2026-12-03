@@ -60,7 +60,6 @@ tools/
 prometheus/
 legal/
 scripts/
-mcp/
 
 # Frontend development artifacts
 node_modules/
