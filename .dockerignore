@@ -1,89 +1,82 @@
-# ============================================================================
-# .dockerignore — Cerbere AG / AgentGuard
-# Garde l'image Docker minimale : seul le code nécessaire au collector
-# (wsgi.py + collector/ + agentguard/ + policy/ + static/ + requirements)
-# entre dans le contexte de build.
-# ============================================================================
+# Keep the build context small. Dockerfile also uses an explicit runtime
+# COPY allowlist, so repository-only folders never enter the final image.
 
-# ── VCS & CI ────────────────────────────────────────────────────────────────
+# Git, CI and local tooling
 .git
-.gitignore
-.gitattributes
 .github
+.gitattributes
+.gitignore
 .gitleaks.toml
 .pre-commit-config.yaml
 
-# ── Environnement & secrets locaux ─────────────────────────────────────────
+# Secrets and local environment files
 .env
 .env.*
 !.env.example
+!.env.selfhost.example
 *.pem
 *.key
 *.crt
 secrets/
 
-# ── Artefacts de build & caches ─────────────────────────────────────────────
-__pycache__/
-*.py[cod]
-*.egg-info/
+# Python environments, caches and generated artifacts
+**/__pycache__/
+**/*.py[cod]
+**/*.egg-info/
 .eggs/
-build/
-dist/
-.cache/
+.venv/
+venv/
+garak-env/
+.tox/
 .mypy_cache/
 .ruff_cache/
 .pytest_cache/
+.cache/
 .coverage
 htmlcov/
-.tox/
-.venv/
-venv/
-
-# ── Rapports d'analyse (aucune valeur à l'exécution) ────────────────────────
-bandit.json
+build/
+dist/
 *.log
 logs/
 
-# ── Docs & assets lourds (git LFS serait mieux, mais hors image) ────────────
-docs/
-*.png
-*.gif
-*.mp4
-*.svg
-!static/*.svg
-!collector/static/
-!collector/templates/
+# Large local ML models and datasets. Models are downloaded only when
+# explicitly requested through INSTALL_ML and PRELOAD_MODEL.
+agentguard-model/
+agentguard-model-onnx/
+**/agentguard-model/
+**/agentguard-model-onnx/
+data/
 
-# ── Benchmarks, tests, démos, exemples ──────────────────────────────────────
-benchmarks/
-tests/
-demo/
-examples/
-scripts/generate_detector_dataset.py
-scripts/build_dataset.py
+# Repository-only material, not required by the self-hosted collector
+app/
+dashboard/
 bench/
+benchmarks/
+demo/
+docs/
+examples/
+tests/
+tools/
+prometheus/
+legal/
+scripts/
 
-# ── Déchets & fichiers morts ───────────────────────────────────────────────
+# Frontend development artifacts
+node_modules/
+**/node_modules/
+.next/
+.vite/
+coverage/
+
+# OS/editor temporary files
+.DS_Store
+Thumbs.db
 *.bak
 *.tmp
 *.swp
-.DS_Store
-Thumbs.db
 
-# ── Frontend isolé (pas utilisé par l'image collector) ───────────────────────
-app/
-node_modules/
-package.json
-package-lock.json
-
-# ── Divers non nécessaire à l'exécution �────────────────────────────────────
-legal/
-google*.html
-Procfile
-render.yaml
-smithery.yaml
-runtime.txt
+# Docker build configuration is consumed by Docker, not copied into the image
 docker-compose.yml
-Dockerfile
-Dockerfile.mcp
+docker-compose.*.yml
+Dockerfile*
 .dockerignore
