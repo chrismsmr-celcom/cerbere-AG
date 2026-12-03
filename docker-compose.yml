@@ -6,7 +6,6 @@ services:
         INSTALL_ML: ${INSTALL_ML:-false}
         PRELOAD_MODEL: ${PRELOAD_MODEL:-false}
     image: agentguard:latest
-    container_name: agentguard-collector
     ports:
       - "8080:8080"
     environment:
@@ -134,7 +133,6 @@ services:
 
   postgres:
     image: postgres:16-alpine
-    container_name: agentguard-postgres
     environment:
       POSTGRES_DB: agentguard
       POSTGRES_USER: agentguard
@@ -156,7 +154,6 @@ services:
 
   redis:
     image: redis:7-alpine
-    container_name: agentguard-redis
     command: >
       redis-server
       --appendonly yes
