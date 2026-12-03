@@ -169,7 +169,7 @@ jobs:
           python-version: "3.11"
           cache: pip
       - name: Cache Hugging Face model
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/huggingface/hub
           key: hf-bipia-ml-model-bakeoff-v1
