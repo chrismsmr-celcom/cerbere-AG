@@ -187,7 +187,7 @@ export default function Overview() {
               title="No decisions yet"
               text="Connect an agent with your API key and each action it attempts shows up here, with the decision Cerbere made."
               action={
-                <a href="/legacy" className="text-[13px] text-amber hover:underline">
+                <a href="/#/settings" className="text-[13px] text-amber hover:underline">
                   Get your API key
                 </a>
               }
