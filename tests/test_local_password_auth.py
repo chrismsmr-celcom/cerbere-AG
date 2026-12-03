@@ -137,6 +137,11 @@ def test_login_page_exposes_password_form(app_ctx):
     with app_ctx.test_client() as c:
         html = c.get("/login").data.decode()
         assert 'action="/auth/password"' in html
+        assert 'id="toggle-password"' in html
+        assert 'aria-label="Show password"' in html
+        assert "set-password --email admin@example.com" in html
+        assert 'rel="icon" type="image/svg+xml" href="/logo.svg"' in html
+        assert "feTurbulence" in html
 
 
 def test_set_password_and_list_users(app_ctx, capsys):
