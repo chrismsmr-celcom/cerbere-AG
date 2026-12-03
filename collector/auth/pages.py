@@ -6,6 +6,7 @@ SUPABASE_LOGIN_HTML = r"""<!DOCTYPE html>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>CERBERE — Sign in</title>
+    <link rel="icon" type="image/svg+xml" href="/logo.svg">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
@@ -300,6 +301,18 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
             .pane-brand { display: none; }
             .pane-form { border-right: none; padding: 40px 24px; }
         }
+    
+        /* Fine grain texture: decorative only, with no external asset or request. */
+        body::after {
+            content: "";
+            position: fixed;
+            inset: 0;
+            z-index: 999;
+            pointer-events: none;
+            opacity: 0.035;
+            background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.55'/%3E%3C/svg%3E");
+        }
+
     </style>
 </head>
 <body>
@@ -489,6 +502,7 @@ LOGIN_HTML = r"""<!DOCTYPE html>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>CERBERE — Sign in</title>
+    <link rel="icon" type="image/svg+xml" href="/logo.svg">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
@@ -776,6 +790,38 @@ LOGIN_HTML = r"""<!DOCTYPE html>
             .pane-form { border-right: none; padding: 40px 24px; }
         }
 
+        .password-field { position: relative; }
+        .password-field input { padding-right: 76px; }
+        .password-toggle {
+            position: absolute;
+            top: 50%;
+            right: 10px;
+            transform: translateY(-50%);
+            padding: 5px 7px;
+            border: 1px solid var(--line);
+            border-radius: 4px;
+            background: transparent;
+            color: var(--muted);
+            font: inherit;
+            font-size: 10px;
+            cursor: pointer;
+        }
+        .password-toggle:hover, .password-toggle:focus-visible {
+            color: var(--accent);
+            border-color: var(--accent-line);
+            outline: none;
+        }
+        .password-help {
+            margin-top: 12px;
+            color: var(--faint);
+            font-size: 10.5px;
+            line-height: 1.65;
+        }
+        .password-help code {
+            color: var(--muted);
+            overflow-wrap: anywhere;
+        }
+
         .tabs {
             display: flex;
             gap: 0;
@@ -812,6 +858,18 @@ LOGIN_HTML = r"""<!DOCTYPE html>
         @media (max-width: 480px) {
             .oauth-grid { grid-template-columns: 1fr; }
         }
+    
+        /* Fine grain texture: decorative only, with no external asset or request. */
+        body::after {
+            content: "";
+            position: fixed;
+            inset: 0;
+            z-index: 999;
+            pointer-events: none;
+            opacity: 0.035;
+            background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.55'/%3E%3C/svg%3E");
+        }
+
     </style>
 </head>
 <body>
@@ -853,9 +911,17 @@ LOGIN_HTML = r"""<!DOCTYPE html>
                     </div>
                     <div class="form-group">
                         <label class="field-label" for="pw-password">password</label>
-                        <input type="password" id="pw-password" name="password" required autocomplete="current-password">
+                        <div class="password-field">
+                            <input type="password" id="pw-password" name="password" required autocomplete="current-password">
+                            <button class="password-toggle" type="button" id="toggle-password" aria-label="Show password" aria-pressed="false">SHOW</button>
+                        </div>
                     </div>
                     <button type="submit" class="btn">Sign in</button>
+                    <p class="password-help">
+                        Forgot your password? Ask your instance administrator to run
+                        <code>python -m collector.cli set-password --email admin@example.com</code>
+                        on the server. Self-service email reset is not configured.
+                    </p>
                 </form>
                 {% endif %}
 
@@ -913,6 +979,18 @@ LOGIN_HTML = r"""<!DOCTYPE html>
     </div>
 
     <script>
+        const passwordInput = document.getElementById("pw-password");
+        const passwordToggle = document.getElementById("toggle-password");
+        if (passwordInput && passwordToggle) {
+            passwordToggle.addEventListener("click", () => {
+                const reveal = passwordInput.type === "password";
+                passwordInput.type = reveal ? "text" : "password";
+                passwordToggle.textContent = reveal ? "HIDE" : "SHOW";
+                passwordToggle.setAttribute("aria-label", reveal ? "Hide password" : "Show password");
+                passwordToggle.setAttribute("aria-pressed", String(reveal));
+            });
+        }
+
         function switchTab(tab) {
             document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
             document.querySelectorAll('.auth-form').forEach(f => f.classList.remove('active'));
@@ -932,6 +1010,7 @@ SIGNUP_HTML = """
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Cerbere — Create Account</title>
+    <link rel="icon" type="image/svg+xml" href="/logo.svg">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -1034,6 +1113,18 @@ SIGNUP_HTML = """
         .feature h3 { font-size: 14px; font-weight: 600; margin-bottom: 4px; color: var(--text-primary); }
         .feature p { font-size: 13px; color: var(--text-muted); line-height: 1.4; }
         @media (max-width: 968px) { .container { grid-template-columns: 1fr; } .hero-section { display: none; } .login-section { padding: 2rem; } }
+    
+        /* Fine grain texture: decorative only, with no external asset or request. */
+        body::after {
+            content: "";
+            position: fixed;
+            inset: 0;
+            z-index: 999;
+            pointer-events: none;
+            opacity: 0.035;
+            background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.55'/%3E%3C/svg%3E");
+        }
+
     </style>
 </head>
 <body>
