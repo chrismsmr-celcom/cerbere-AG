@@ -52,7 +52,7 @@ an available host port (8080 first, then 8081–8099). It refuses to overwrite
 an existing `.env`. Keep this file private and never commit it.
 
 If this checkout already has an `.env` from an earlier install, run
-` .\\scripts\\selfhost-init.ps1 -UpdateExisting` instead. This updates only
+`.\\scripts\\selfhost-init.ps1 -UpdateExisting` instead. This updates only
 `CERBERE_PORT`, `AGENTGUARD_PUBLIC_URL` and `AGENTGUARD_CORS_ORIGINS`;
 existing secrets and the database password are preserved.
 
