@@ -43,7 +43,7 @@ $output = foreach ($line in $lines) {
     }
 }
 
-$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+$utf8NoBom = [System.Text.UTF8Encoding]::new($false)
 [System.IO.File]::WriteAllText($envPath, (($output -join "`n") + "`n"), $utf8NoBom)
 
 Write-Host "Created .env with fresh random secrets."
