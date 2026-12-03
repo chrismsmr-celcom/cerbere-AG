@@ -16,7 +16,7 @@ git clone https://github.com/chrismsmr-celcom/cerbere-AG.git
 cd cerbere-AG
 
 ./scripts/selfhost-init.sh            # writes .env with random secrets
-docker compose up -d --build          # collector + PostgreSQL + Redis
+docker compose up -d --build --force-recreate # collector + PostgreSQL + Redis
 docker compose exec collector python -m collector.cli create-admin --email you@company.com
 ```
 
@@ -61,11 +61,13 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 **3. Build and start Cerbere:**
 
 ```powershell
-docker compose up -d --build
+docker compose up -d --build --force-recreate
 docker compose ps
 ```
 
-Wait until the collector, PostgreSQL and Redis containers are running.
+The PowerShell initializer selects port 8080 when available, or the next free port up to 8099. It writes that value to `CERBERE_PORT`, `AGENTGUARD_PUBLIC_URL` and `AGENTGUARD_CORS_ORIGINS` in `.env`.
+
+Wait until the collector, PostgreSQL and Redis containers are running. Compose connects all three services to the same project network; the collector resolves PostgreSQL and Redis by their service names.
 
 **4. Create the first administrator:**
 
@@ -78,8 +80,9 @@ Choose the password when prompted. It is stored as a password hash.
 **5. Check the service and open the login page:**
 
 ```powershell
-Invoke-RestMethod http://localhost:8080/healthz
-Start-Process http://localhost:8080/login
+$port = (Get-Content .env | Where-Object { $_ -match '^CERBERE_PORT=' }) -replace '^CERBERE_PORT=', ''
+Invoke-RestMethod "http://localhost:$port/healthz"
+Start-Process "http://localhost:$port/login"
 ```
 
 Sign in with the administrator email and password created in the previous step.
