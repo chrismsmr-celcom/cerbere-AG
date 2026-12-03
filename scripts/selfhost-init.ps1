@@ -1,5 +1,5 @@
 # Generate a local .env file for a Cerbere AG self-hosted installation.
-# Usage: .\scripts\selfhost-init.ps1
+# Usage: .\\scripts\\selfhost-init.ps1
 # Never overwrites an existing .env file.
 
 $ErrorActionPreference = "Stop"
@@ -60,57 +60,7 @@ $output = foreach ($line in $lines) {
     elseif ($line -match '^AGENTGUARD_CORS_ORIGINS=') {
         "AGENTGUARD_CORS_ORIGINS=http://localhost:$cerberePort"
     }
-    elseif ($line -match '^([A-Z0-9_]+)=__GENERATE__        $name = $Matches[1]
-        $secret = New-CerbereSecret
-        if ($name -eq "AGENTGUARD_API_KEY") {
-            "$name=ag-$secret"
-        }
-        else {
-            "$name=$secret"
-        }
-    }
-    else {
-        $line
-    }
-}
-
-$utf8NoBom = [System.Text.UTF8Encoding]::new($false)
-[System.IO.File]::WriteAllText($envPath, (($output -join "`n") + "`n"), $utf8NoBom)
-
-Write-Host "Created .env with fresh random secrets."
-Write-Host "Cerbere will be available at http://localhost:$cerberePort"
-Write-Host "Keep .env private. Do not commit or share it."
-Write-Host ""
-Write-Host "Next steps:"
-Write-Host "  1. docker compose up -d --build --force-recreate"
-Write-Host "  2. docker compose exec collector python -m collector.cli create-admin --email you@company.com"
-Write-Host "  3. Open http://localhost:8080/login"
-) {
-        $name = $Matches[1]
-        $secret = New-CerbereSecret
-        if ($name -eq "AGENTGUARD_API_KEY") {
-            "$name=ag-$secret"
-        }
-        else {
-            "$name=$secret"
-        }
-    }
-    else {
-        $line
-    }
-}
-
-$utf8NoBom = [System.Text.UTF8Encoding]::new($false)
-[System.IO.File]::WriteAllText($envPath, (($output -join "`n") + "`n"), $utf8NoBom)
-
-Write-Host "Created .env with fresh random secrets."
-Write-Host "Keep .env private. Do not commit or share it."
-Write-Host ""
-Write-Host "Next steps:"
-Write-Host "  1. docker compose up -d --build"
-Write-Host "  2. docker compose exec collector python -m collector.cli create-admin --email you@company.com"
-Write-Host "  3. Open http://localhost:8080/login"
-) {
+    elseif ($line -match '^([A-Z0-9_]+)=__GENERATE__$') {
         $name = $Matches[1]
         $secret = New-CerbereSecret
         if ($name -eq "AGENTGUARD_API_KEY") {
@@ -135,29 +85,4 @@ Write-Host ""
 Write-Host "Next steps:"
 Write-Host "  1. docker compose up -d --build --force-recreate"
 Write-Host "  2. docker compose exec collector python -m collector.cli create-admin --email you@company.com"
-Write-Host "  3. Open http://localhost:8080/login"
-) {
-        $name = $Matches[1]
-        $secret = New-CerbereSecret
-        if ($name -eq "AGENTGUARD_API_KEY") {
-            "$name=ag-$secret"
-        }
-        else {
-            "$name=$secret"
-        }
-    }
-    else {
-        $line
-    }
-}
-
-$utf8NoBom = [System.Text.UTF8Encoding]::new($false)
-[System.IO.File]::WriteAllText($envPath, (($output -join "`n") + "`n"), $utf8NoBom)
-
-Write-Host "Created .env with fresh random secrets."
-Write-Host "Keep .env private. Do not commit or share it."
-Write-Host ""
-Write-Host "Next steps:"
-Write-Host "  1. docker compose up -d --build"
-Write-Host "  2. docker compose exec collector python -m collector.cli create-admin --email you@company.com"
-Write-Host "  3. Open http://localhost:8080/login"
+Write-Host "  3. Open http://localhost:$cerberePort/login"
