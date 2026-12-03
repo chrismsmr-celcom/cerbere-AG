@@ -417,6 +417,8 @@ curl http://localhost:8080/healthz         # health check
 
 No email server and no external identity provider are needed. Company SSO (OIDC: Okta, Entra ID, Google Workspace, Keycloak, Auth0) can be added later.
 
+**Windows:** use the native [PowerShell self-hosting guide](docs/SELF_HOSTING.md#windows-powershell), including `scripts/selfhost-init.ps1`.
+
 ### Your data stays on your infra
 
 Cerbere makes **no outbound calls by default**. Data leaves your network only if you configure it to:

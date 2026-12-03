@@ -27,6 +27,75 @@ You can add company SSO afterwards (see [Single sign-on](#single-sign-on-oidc)).
 
 Check health: `curl http://localhost:8080/healthz`.
 
+## Windows (PowerShell)
+
+Cerbere can be installed from a native PowerShell terminal on Windows 10/11.
+Use Docker Desktop with the **WSL 2 backend** and make sure Docker Desktop is
+running before continuing. The Docker CLI must be available in PowerShell.
+
+**1. Clone the repository and enter its directory:**
+
+```powershell
+git clone https://github.com/chrismsmr-celcom/cerbere-AG.git
+Set-Location cerbere-AG
+```
+
+**2. Generate the local secrets file:**
+
+```powershell
+.\scripts\selfhost-init.ps1
+```
+
+The script creates `.env` from `.env.selfhost.example` and replaces every
+`__GENERATE__` placeholder with a cryptographically random value. It refuses
+to overwrite an existing `.env`. Keep this file private and never commit it.
+
+If PowerShell blocks the script because of the current execution policy, allow
+scripts for this terminal session only:
+
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\scripts\selfhost-init.ps1
+```
+
+**3. Build and start Cerbere:**
+
+```powershell
+docker compose up -d --build
+docker compose ps
+```
+
+Wait until the collector, PostgreSQL and Redis containers are running.
+
+**4. Create the first administrator:**
+
+```powershell
+docker compose exec collector python -m collector.cli create-admin --email you@company.com
+```
+
+Choose the password when prompted. It is stored as a password hash.
+
+**5. Check the service and open the login page:**
+
+```powershell
+Invoke-RestMethod http://localhost:8080/healthz
+Start-Process http://localhost:8080/login
+```
+
+Sign in with the administrator email and password created in the previous step.
+Create an API key in the dashboard before connecting an agent.
+
+**Useful diagnostics:**
+
+```powershell
+docker compose logs --tail 100 collector
+docker compose logs --tail 100 postgres
+docker compose logs --tail 100 redis
+```
+
+Do not run `docker compose down -v` to troubleshoot: the `-v` flag deletes
+the persistent database and application volumes.
+
 ## Point your agents at your instance
 
 ```python
