@@ -72,7 +72,7 @@ export default function Agents() {
             title="No agent connected"
             text="An agent appears here after its first call with your API key. You can then disconnect it in one click."
             action={
-              <a href="/legacy" className="text-[13px] text-amber hover:underline">
+              <a href="/#/settings" className="text-[13px] text-amber hover:underline">
                 Get your API key
               </a>
             }
