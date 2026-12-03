@@ -95,7 +95,7 @@ if (Test-Path -LiteralPath $envPath) {
     Write-Host "Updated the host port and local URLs in the existing .env."
     Write-Host "Existing secrets and database credentials were preserved."
     Write-Host "Cerbere will be available at http://localhost:$cerberePort"
-    exit 0
+    return
 }
 
 $lines = Get-Content -LiteralPath $templatePath -Encoding UTF8
