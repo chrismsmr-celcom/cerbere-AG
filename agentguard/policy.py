@@ -184,7 +184,11 @@ class PolicyEngine:
 
         if self.use_llm_judge and self._use_triple_judge and TripleJudge is not None:
             try:
-                triple_judge = TripleJudge(llm_cascade=DirectBYOKJudge()) if DirectBYOKJudge else TripleJudge()
+                triple_judge = (
+                    TripleJudge(llm_cascade=DirectBYOKJudge())
+                    if DirectBYOKJudge
+                    else TripleJudge()
+                )
 
                 prompt_guard_ready = triple_judge.prompt_guard.enabled and bool(
                     triple_judge.prompt_guard.api_key

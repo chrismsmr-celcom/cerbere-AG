@@ -109,7 +109,9 @@ def test_failed_migration_is_rolled_back_and_not_recorded(db, monkeypatch):
         "MIGRATIONS",
         [*migrations.MIGRATIONS, migrations.Migration(NEXT_VERSION, "broken", broken)],
     )
-    with pytest.raises(MigrationError, match=rf"migration {NEXT_VERSION} \(broken\) failed: boom"):
+    with pytest.raises(
+        MigrationError, match=rf"migration {NEXT_VERSION} \(broken\) failed: boom"
+    ):
         run_migrations(init=True)
 
     assert "half_done" not in _columns("users")  # transaction annulée

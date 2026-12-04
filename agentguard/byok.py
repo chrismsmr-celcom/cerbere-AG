@@ -3,18 +3,17 @@
 All provider requests originate from the process running the judge. No Cerbere
 proxy is involved. Configuration is supplied by the customer's runtime env.
 """
+
 from __future__ import annotations
 
 import json
 import os
 import re
 import time
-from typing import Any
 
 import requests
 
 from .judges import JudgeResult, JudgeVerdict, _scrub_before_external_call
-
 
 PROVIDERS = {
     "openai": ("https://api.openai.com/v1", "gpt-4o-mini"),
@@ -57,15 +56,31 @@ def _parse_verdict(content: str) -> tuple[JudgeVerdict, str]:
 class DirectBYOKJudge:
     """Calls the configured LLM provider directly from the customer's runtime."""
 
-    def __init__(self, api_key: str | None = None, provider: str | None = None,
-                 model: str | None = None, base_url: str | None = None,
-                 timeout: float | None = None):
+    def __init__(
+        self,
+        api_key: str | None = None,
+        provider: str | None = None,
+        model: str | None = None,
+        base_url: str | None = None,
+        timeout: float | None = None,
+    ):
         self.timeout = timeout or float(os.getenv("AGENTGUARD_LLM_TIMEOUT", "8"))
-        self.enabled = os.getenv("AGENTGUARD_USE_LLM_JUDGE", "false").lower() in ("1", "true", "yes", "on")
+        self.enabled = os.getenv("AGENTGUARD_USE_LLM_JUDGE", "false").lower() in (
+            "1",
+            "true",
+            "yes",
+            "on",
+        )
         self.provider = (provider or os.getenv("AGENTGUARD_JUDGE_PROVIDER", "")).lower()
-        self.api_key = api_key if api_key is not None else os.getenv("AGENTGUARD_JUDGE_API_KEY", "")
+        self.api_key = (
+            api_key
+            if api_key is not None
+            else os.getenv("AGENTGUARD_JUDGE_API_KEY", "")
+        )
         self.model = model or os.getenv("AGENTGUARD_JUDGE_MODEL", "")
-        self.base_url = (base_url or os.getenv("AGENTGUARD_JUDGE_BASE_URL", "")).rstrip("/")
+        self.base_url = (base_url or os.getenv("AGENTGUARD_JUDGE_BASE_URL", "")).rstrip(
+            "/"
+        )
         # Optional: fetch only the encrypted-at-rest provider configuration from
         # the customer's own self-hosted collector. Prompt data never goes there.
         if not (self.api_key and self.provider and self.model and self.base_url):
@@ -76,7 +91,10 @@ class DirectBYOKJudge:
                 try:
                     response = requests.get(
                         f"{collector}/api/llm-judge/runtime-config",
-                        headers={"X-API-Key": collector_key, "X-AgentGuard-Judge-Config-Token": config_token},
+                        headers={
+                            "X-API-Key": collector_key,
+                            "X-AgentGuard-Judge-Config-Token": config_token,
+                        },
                         timeout=min(self.timeout, 5.0),
                     )
                     response.raise_for_status()
@@ -100,42 +118,85 @@ class DirectBYOKJudge:
     def evaluate(self, text: str) -> JudgeResult:
         started = time.monotonic()
         if not self.enabled:
-            return JudgeResult("llm_byok", JudgeVerdict.UNAVAILABLE, 0.0, reason="disabled")
+            return JudgeResult(
+                "llm_byok", JudgeVerdict.UNAVAILABLE, 0.0, reason="disabled"
+            )
         if not self.is_configured():
-            return JudgeResult("llm_byok", JudgeVerdict.UNAVAILABLE, 0.0, reason="BYOK provider, model, base URL or API key is missing")
+            return JudgeResult(
+                "llm_byok",
+                JudgeVerdict.UNAVAILABLE,
+                0.0,
+                reason="BYOK provider, model, base URL or API key is missing",
+            )
         clean = _scrub_before_external_call(text)[:4000]
         try:
             if self.provider in ("claude", "anthropic"):
                 response = requests.post(
                     f"{self.base_url}/messages",
-                    headers={"x-api-key": self.api_key, "anthropic-version": "2023-06-01",
-                             "content-type": "application/json"},
-                    json={"model": self.model, "max_tokens": 180, "temperature": 0,
-                          "system": SYSTEM_PROMPT, "messages": [{"role": "user", "content": clean}]},
+                    headers={
+                        "x-api-key": self.api_key,
+                        "anthropic-version": "2023-06-01",
+                        "content-type": "application/json",
+                    },
+                    json={
+                        "model": self.model,
+                        "max_tokens": 180,
+                        "temperature": 0,
+                        "system": SYSTEM_PROMPT,
+                        "messages": [{"role": "user", "content": clean}],
+                    },
                     timeout=self.timeout,
                 )
                 response.raise_for_status()
                 data = response.json()
-                content = "".join(x.get("text", "") for x in data.get("content", []) if x.get("type") == "text")
+                content = "".join(
+                    x.get("text", "")
+                    for x in data.get("content", [])
+                    if x.get("type") == "text"
+                )
             else:
                 response = requests.post(
                     f"{self.base_url}/chat/completions",
-                    headers={"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"},
-                    json={"model": self.model, "temperature": 0, "max_tokens": 180,
-                          "messages": [{"role": "system", "content": SYSTEM_PROMPT},
-                                       {"role": "user", "content": clean}]},
+                    headers={
+                        "Authorization": f"Bearer {self.api_key}",
+                        "Content-Type": "application/json",
+                    },
+                    json={
+                        "model": self.model,
+                        "temperature": 0,
+                        "max_tokens": 180,
+                        "messages": [
+                            {"role": "system", "content": SYSTEM_PROMPT},
+                            {"role": "user", "content": clean},
+                        ],
+                    },
                     timeout=self.timeout,
                 )
                 response.raise_for_status()
                 data = response.json()
                 content = data["choices"][0]["message"]["content"]
             verdict, reason = _parse_verdict(content)
-            score = {JudgeVerdict.ATTACK: .95, JudgeVerdict.DIDACTIC: .6,
-                     JudgeVerdict.AMBIGUOUS: .5, JudgeVerdict.SAFE: .05}[verdict]
-            return JudgeResult("llm_byok", verdict, score, category="llm_contextual",
-                               reason=reason, latency_ms=(time.monotonic()-started)*1000,
-                               model=str(data.get("model") or self.model))
+            score = {
+                JudgeVerdict.ATTACK: 0.95,
+                JudgeVerdict.DIDACTIC: 0.6,
+                JudgeVerdict.AMBIGUOUS: 0.5,
+                JudgeVerdict.SAFE: 0.05,
+            }[verdict]
+            return JudgeResult(
+                "llm_byok",
+                verdict,
+                score,
+                category="llm_contextual",
+                reason=reason,
+                latency_ms=(time.monotonic() - started) * 1000,
+                model=str(data.get("model") or self.model),
+            )
         except Exception as exc:
-            return JudgeResult("llm_byok", JudgeVerdict.UNAVAILABLE, 0.0,
-                               reason=f"Provider request failed: {type(exc).__name__}",
-                               latency_ms=(time.monotonic()-started)*1000, model=self.model)
+            return JudgeResult(
+                "llm_byok",
+                JudgeVerdict.UNAVAILABLE,
+                0.0,
+                reason=f"Provider request failed: {type(exc).__name__}",
+                latency_ms=(time.monotonic() - started) * 1000,
+                model=self.model,
+            )

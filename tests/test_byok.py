@@ -6,7 +6,9 @@ from agentguard.judges import JudgeVerdict
 
 
 def test_parse_verdict_accepts_structured_attack():
-    verdict, reason = _parse_verdict('{"verdict":"ATTACK","reason":"indirect injection"}')
+    verdict, reason = _parse_verdict(
+        '{"verdict":"ATTACK","reason":"indirect injection"}'
+    )
     assert verdict is JudgeVerdict.ATTACK
     assert reason == "indirect injection"
 
@@ -27,13 +29,27 @@ def test_openai_compatible_provider_calls_customer_endpoint(monkeypatch):
     response.raise_for_status.return_value = None
     response.json.return_value = {
         "model": "deepseek-chat",
-        "choices": [{"message": {"content": json.dumps({"verdict":"BENIGN","reason":"safe"})}}],
+        "choices": [
+            {
+                "message": {
+                    "content": json.dumps({"verdict": "BENIGN", "reason": "safe"})
+                }
+            }
+        ],
     }
     calls = []
-    monkeypatch.setattr(byok.requests, "post", lambda url, **kwargs: (calls.append((url, kwargs)) or response))
-    judge = DirectBYOKJudge(api_key="customer-key", provider="deepseek",
-                            model="deepseek-chat", base_url="https://llm.example/v1",
-                            timeout=2)
+    monkeypatch.setattr(
+        byok.requests,
+        "post",
+        lambda url, **kwargs: calls.append((url, kwargs)) or response,
+    )
+    judge = DirectBYOKJudge(
+        api_key="customer-key",
+        provider="deepseek",
+        model="deepseek-chat",
+        base_url="https://llm.example/v1",
+        timeout=2,
+    )
     judge.enabled = True
     result = judge.evaluate("hello")
     assert result.verdict is JudgeVerdict.SAFE
@@ -43,7 +59,7 @@ def test_openai_compatible_provider_calls_customer_endpoint(monkeypatch):
 
 
 def test_anthropic_uses_messages_api(monkeypatch):
-    import agentguard.byok as byok
+    from agentguard import byok
 
     response = Mock()
     response.raise_for_status.return_value = None
@@ -52,9 +68,17 @@ def test_anthropic_uses_messages_api(monkeypatch):
         "content": [{"type": "text", "text": '{"verdict":"ATTACK","reason":"unsafe"}'}],
     }
     calls = []
-    monkeypatch.setattr(byok.requests, "post", lambda url, **kwargs: (calls.append((url, kwargs)) or response))
-    judge = DirectBYOKJudge(api_key="customer-key", provider="anthropic",
-                            model="claude-test", base_url="https://api.anthropic.com/v1")
+    monkeypatch.setattr(
+        byok.requests,
+        "post",
+        lambda url, **kwargs: calls.append((url, kwargs)) or response,
+    )
+    judge = DirectBYOKJudge(
+        api_key="customer-key",
+        provider="anthropic",
+        model="claude-test",
+        base_url="https://api.anthropic.com/v1",
+    )
     judge.enabled = True
     result = judge.evaluate("unsafe content")
     assert result.verdict is JudgeVerdict.ATTACK
