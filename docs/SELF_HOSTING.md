@@ -16,7 +16,7 @@ git clone https://github.com/chrismsmr-celcom/cerbere-AG.git
 cd cerbere-AG
 
 ./scripts/selfhost-init.sh            # writes .env with random secrets
-docker compose up -d --build          # collector + PostgreSQL + Redis
+docker compose pull                  # prebuilt collector + dashboard image\ndocker compose up -d                  # PostgreSQL + Redis + collector
 docker compose exec collector python -m collector.cli create-admin --email you@company.com
 ```
 
