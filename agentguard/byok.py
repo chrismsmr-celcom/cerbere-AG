@@ -81,7 +81,8 @@ class DirectBYOKJudge:
                     )
                     response.raise_for_status()
                     config = response.json()
-                    if config.get("enabled"):
+                    self.enabled = bool(config.get("enabled"))
+                    if self.enabled:
                         self.provider = str(config["provider"]).lower()
                         self.api_key = str(config["api_key"])
                         self.model = str(config["model"])
