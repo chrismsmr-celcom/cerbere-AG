@@ -21,7 +21,7 @@ def test_unknown_verdict_is_rejected():
 
 
 def test_openai_compatible_provider_calls_customer_endpoint(monkeypatch):
-    import agentguard.byok as byok
+    from agentguard import byok
 
     response = Mock()
     response.raise_for_status.return_value = None
