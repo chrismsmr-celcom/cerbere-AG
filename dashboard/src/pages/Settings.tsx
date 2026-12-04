@@ -6,9 +6,11 @@ import Policies from './settings/Policies'
 import Alerts from './settings/Alerts'
 import Modes from './settings/Modes'
 import Incidents from './settings/Incidents'
+import AIModels from './settings/AIModels'
 
 const TABS = [
   { key: 'keys', label: 'API keys', view: <Keys /> },
+  { key: 'ai-models', label: 'AI Models', view: <AIModels /> },
   { key: 'connect', label: 'Integrations', view: <Connect /> },
   { key: 'budgets', label: 'Budgets', view: <Budgets /> },
   { key: 'policies', label: 'Policies', view: <Policies /> },
