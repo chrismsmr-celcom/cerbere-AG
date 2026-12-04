@@ -170,7 +170,7 @@ The collector reaches PostgreSQL over the private Docker network. To also
 encrypt that link, add the TLS overlay to every `docker compose` command:
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.tls.yml up -d --build
+docker compose -f docker-compose.yml -f docker-compose.tls.yml pull\ndocker compose -f docker-compose.yml -f docker-compose.tls.yml up -d
 ```
 
 On first start a certificate specific to your installation is generated into
