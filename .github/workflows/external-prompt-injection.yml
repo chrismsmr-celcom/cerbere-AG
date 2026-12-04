@@ -113,7 +113,7 @@ jobs:
           cache: pip
 
       - name: Cache Hugging Face model
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/huggingface/hub
           key: hf-protectai-deberta-v3-base-prompt-injection-v2-v1
@@ -274,7 +274,7 @@ jobs:
           cache: pip
 
       - name: Cache Hugging Face model
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/huggingface/hub
           key: hf-protectai-deberta-v3-base-prompt-injection-v2-v1
