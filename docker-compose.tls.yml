@@ -1,7 +1,7 @@
 # Surcouche optionnelle : chiffre la connexion collector <-> PostgreSQL (TLS).
 #
 #   docker compose -f docker-compose.yml -f docker-compose.tls.yml pull collector
-docker compose -f docker-compose.yml -f docker-compose.tls.yml up -d
+#   docker compose -f docker-compose.yml -f docker-compose.tls.yml up -d
 #
 # Au premier démarrage, `certs-init` génère un certificat auto-signé propre à
 # CETTE installation (stocké dans le volume `agentguard_certs`, jamais dans le
