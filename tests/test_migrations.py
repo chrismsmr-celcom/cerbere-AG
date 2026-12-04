@@ -115,7 +115,7 @@ def test_failed_migration_is_rolled_back_and_not_recorded(db, monkeypatch):
         run_migrations(init=True)
 
     assert "half_done" not in _columns("users")  # transaction annulée
-    assert [v for v, _ in status()["applied"]] == ALL  # 1 à 3 sont conservées
+    assert [v for v, _ in status()["applied"]] == ALL  # les migrations précédentes sont conservées
     assert [v for v, _ in status()["pending"]] == [NEXT_VERSION]
 
     # Une fois corrigée, la migration s'applique (le verrou n'est pas resté bloqué).
@@ -123,13 +123,13 @@ def test_failed_migration_is_rolled_back_and_not_recorded(db, monkeypatch):
         migrations,
         "MIGRATIONS",
         [
-            *migrations.MIGRATIONS[:3],
+            *migrations.MIGRATIONS,
             migrations.Migration(
                 NEXT_VERSION, "fixed", lambda c: c.add_column("users", "ok_col", "TEXT")
             ),
         ],
     )
-    assert run_migrations() == [4]
+    assert run_migrations() == [NEXT_VERSION]
     assert "ok_col" in _columns("users")
 
 
