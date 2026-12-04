@@ -68,7 +68,12 @@ def test_fresh_database_applies_all_migrations_in_order(db):
     assert info["pending"] == [] and info["unknown"] == []
     assert {"password_hash", "oidc_issuer", "oidc_sub"} <= _columns("users")
     assert _index_exists("idx_users_oidc")
-    tables = {row[0] for row in _exec("SELECT name FROM sqlite_master WHERE type = 'table'", fetchall=True)}
+    tables = {
+        row[0]
+        for row in _exec(
+            "SELECT name FROM sqlite_master WHERE type = 'table'", fetchall=True
+        )
+    }
     assert "llm_judge_configs" in tables
 
 

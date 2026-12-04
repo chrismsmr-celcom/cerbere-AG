@@ -86,7 +86,6 @@ def test_anthropic_uses_messages_api(monkeypatch):
     assert calls[0][1]["headers"]["x-api-key"] == "customer-key"
 
 
-
 def test_runtime_loads_enabled_config_from_customer_collector(monkeypatch):
     from agentguard import byok
 
@@ -105,7 +104,9 @@ def test_runtime_loads_enabled_config_from_customer_collector(monkeypatch):
     }
     calls = []
     monkeypatch.setattr(
-        byok.requests, "get", lambda url, **kwargs: (calls.append((url, kwargs)) or response)
+        byok.requests,
+        "get",
+        lambda url, **kwargs: calls.append((url, kwargs)) or response,
     )
 
     judge = DirectBYOKJudge()
