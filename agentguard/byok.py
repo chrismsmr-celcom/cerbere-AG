@@ -60,13 +60,37 @@ class DirectBYOKJudge:
     def __init__(self, api_key: str | None = None, provider: str | None = None,
                  model: str | None = None, base_url: str | None = None,
                  timeout: float | None = None):
-        self.provider = (provider or os.getenv("AGENTGUARD_JUDGE_PROVIDER", "deepseek")).lower()
-        default_url, default_model = PROVIDERS.get(self.provider, ("", ""))
-        self.api_key = api_key if api_key is not None else os.getenv("AGENTGUARD_JUDGE_API_KEY", "")
-        self.model = model or os.getenv("AGENTGUARD_JUDGE_MODEL", default_model)
-        self.base_url = (base_url or os.getenv("AGENTGUARD_JUDGE_BASE_URL") or default_url).rstrip("/")
         self.timeout = timeout or float(os.getenv("AGENTGUARD_LLM_TIMEOUT", "8"))
         self.enabled = os.getenv("AGENTGUARD_USE_LLM_JUDGE", "false").lower() in ("1", "true", "yes", "on")
+        self.provider = (provider or os.getenv("AGENTGUARD_JUDGE_PROVIDER", "")).lower()
+        self.api_key = api_key if api_key is not None else os.getenv("AGENTGUARD_JUDGE_API_KEY", "")
+        self.model = model or os.getenv("AGENTGUARD_JUDGE_MODEL", "")
+        self.base_url = (base_url or os.getenv("AGENTGUARD_JUDGE_BASE_URL", "")).rstrip("/")
+        # Optional: fetch only the encrypted-at-rest provider configuration from
+        # the customer's own self-hosted collector. Prompt data never goes there.
+        if not (self.api_key and self.provider and self.model and self.base_url):
+            collector = os.getenv("AGENTGUARD_COLLECTOR_URL", "").rstrip("/")
+            collector_key = os.getenv("AGENTGUARD_API_KEY", "")
+            if collector and collector_key:
+                try:
+                    response = requests.get(
+                        f"{collector}/api/llm-judge/runtime-config",
+                        headers={"X-API-Key": collector_key},
+                        timeout=min(self.timeout, 5.0),
+                    )
+                    response.raise_for_status()
+                    config = response.json()
+                    if config.get("enabled"):
+                        self.provider = str(config["provider"]).lower()
+                        self.api_key = str(config["api_key"])
+                        self.model = str(config["model"])
+                        self.base_url = str(config["base_url"]).rstrip("/")
+                except Exception:
+                    # A config lookup failure must never invent a provider or key.
+                    pass
+        default_url, default_model = PROVIDERS.get(self.provider, ("", ""))
+        self.model = self.model or default_model
+        self.base_url = self.base_url or default_url
 
     def is_configured(self) -> bool:
         return bool(self.enabled and self.api_key and self.model and self.base_url)
