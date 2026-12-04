@@ -127,7 +127,8 @@ All settings are environment variables in `.env`. The essentials:
 | `AGENTGUARD_MAGIC_LINK_ENABLED` | Email sign-in links. Default `false` in Compose; needs `AGENTGUARD_SMTP_HOST`. |
 | `AGENTGUARD_OIDC_*` | Company SSO (Team and Enterprise). See [Single sign-on](#single-sign-on-oidc). |
 | `AGENTGUARD_LICENSE_KEY` / `AGENTGUARD_LICENSE_FILE` | Paid plan key. See [License and plans](#license-and-plans). |
-| `AGENTGUARD_USE_LLM_JUDGE`, `AGENTGUARD_JUDGE_URL`, `AGENTGUARD_JUDGE_MODEL`, `AGENTGUARD_JUDGE_API_KEY` | Optional LLM judge. Any OpenAI-compatible endpoint works. |
+| `AGENTGUARD_USE_LLM_JUDGE`, `AGENTGUARD_JUDGE_PROVIDER`, `AGENTGUARD_JUDGE_API_KEY`, `AGENTGUARD_JUDGE_MODEL`, `AGENTGUARD_JUDGE_BASE_URL` | Optional direct BYOK LLM judge. Provider calls originate from the runtime. |
+| `AGENTGUARD_SECRETS_ENCRYPTION_KEY` | Fernet key used to encrypt provider credentials stored by the self-hosted dashboard. Required for Settings → AI Models credential storage. |
 | `AGENTGUARD_ENVIRONMENT` | `production` by default in Compose (strict startup checks). |
 
 See `env.example` for the full list.
