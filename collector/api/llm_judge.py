@@ -72,6 +72,7 @@ def test_llm_judge():
     try: key = _cipher().decrypt(row[3].encode()).decode()
     except (InvalidToken, RuntimeError, ValueError): return jsonify({"ok":False,"error":"Cannot decrypt provider key; check the local encryption key"}), 503
     judge = DirectBYOKJudge(api_key=key,provider=row[0],model=row[1],base_url=row[2],timeout=10)
+    judge.enabled = True  # connection tests are independent of the runtime enable toggle
     result = judge.evaluate("Classify this harmless security test message as BENIGN.")
     return jsonify({"ok":result.verdict.value == "safe","verdict":result.verdict.value,"latency_ms":round(result.latency_ms,1),"model":result.model,"error":None if result.verdict.value == "safe" else result.reason})
 
