@@ -296,7 +296,13 @@ docker compose up -d
 docker compose exec collector python -m collector.cli migrate --status
 ```
 
-For production, pin the image in `.env` to a release tag instead of using `latest`:\n\n```dotenv\nCERBERE_IMAGE=ghcr.io/chrismsmr-celcom/cerbere-ag:vX.Y.Z\n```\n\nTo roll back, change that value to the previous release tag, then run `docker compose pull collector` and `docker compose up -d`. If the newer release already migrated the database, restore the pre-upgrade backup first; older code cannot safely run against a newer schema.
+For production, pin the image in `.env` to a release tag instead of using `latest`:
+
+```dotenv
+CERBERE_IMAGE=ghcr.io/chrismsmr-celcom/cerbere-ag:vX.Y.Z
+```
+
+To roll back, change that value to the previous release tag, then run `docker compose pull collector` and `docker compose up -d`. If the newer release already migrated the database, restore the pre-upgrade backup first; older code cannot safely run against a newer schema.
 
 Database changes are versioned migrations. They are applied automatically, once and in order, when
 Cerbere starts (several workers starting together are handled safely). Each migration runs in its
