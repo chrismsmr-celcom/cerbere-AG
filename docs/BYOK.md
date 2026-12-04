@@ -46,7 +46,8 @@ from your own self-hosted collector. In the latter case, set the collector URL a
 the agent's existing Cerbere API key plus a separate `AGENTGUARD_LLM_JUDGE_CONFIG_TOKEN`; the collector returns the provider settings
 over the customer's private deployment, and the runtime then calls the provider
 directly. The separate config token prevents an ordinary agent API key alone from
-retrieving the organization's provider credential. Prompts are never sent to the collector for inference.
+retrieving the organization's provider credential. Restart the agent runtime after
+changing the provider configuration so it reloads the latest settings. Prompts are never sent to the collector for inference.
 
 Dashboard-managed configuration (runtime fetch):
 
