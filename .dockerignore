@@ -49,7 +49,6 @@ data/
 
 # Repository-only material, not required by the self-hosted collector
 app/
-dashboard/
 bench/
 benchmarks/
 demo/
