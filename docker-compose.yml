@@ -1,11 +1,6 @@
 services:
   collector:
-    build:
-      context: .
-      args:
-        INSTALL_ML: ${INSTALL_ML:-false}
-        PRELOAD_MODEL: ${PRELOAD_MODEL:-false}
-    image: agentguard:latest
+    image: ${CERBERE_IMAGE:-ghcr.io/chrismsmr-celcom/cerbere-ag:latest}
     container_name: agentguard-collector
     ports:
        - "8081:8080"
