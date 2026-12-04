@@ -58,7 +58,7 @@ dev = [
     "Flask-Cors",
     "Flask-Limiter",
     "Werkzeug",
-    "mcp>=1.28,<3",
+    "mcp>=1.28,<2",
 ]
 
 [project.urls]
