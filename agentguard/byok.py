@@ -71,11 +71,12 @@ class DirectBYOKJudge:
         if not (self.api_key and self.provider and self.model and self.base_url):
             collector = os.getenv("AGENTGUARD_COLLECTOR_URL", "").rstrip("/")
             collector_key = os.getenv("AGENTGUARD_API_KEY", "")
-            if collector and collector_key:
+            config_token = os.getenv("AGENTGUARD_LLM_JUDGE_CONFIG_TOKEN", "")
+            if collector and collector_key and config_token:
                 try:
                     response = requests.get(
                         f"{collector}/api/llm-judge/runtime-config",
-                        headers={"X-API-Key": collector_key},
+                        headers={"X-API-Key": collector_key, "X-AgentGuard-Judge-Config-Token": config_token},
                         timeout=min(self.timeout, 5.0),
                     )
                     response.raise_for_status()
