@@ -40,8 +40,22 @@ dashboard browser.
 
 ## Runtime direct configuration
 
-For SDK/runtime processes that are configured through environment variables,
-set these variables in the environment where the agent process runs:
+For SDK/runtime processes, you can either provide the provider key directly in the
+agent process environment, or let the runtime fetch the encrypted-at-rest setting
+from your own self-hosted collector. In the latter case, set the collector URL and
+the agent's existing Cerbere API key; the collector returns the provider settings
+over the customer's private deployment, and the runtime then calls the provider
+directly. Prompts are never sent to the collector for inference.
+
+Dashboard-managed configuration (runtime fetch):
+
+```dotenv
+AGENTGUARD_USE_LLM_JUDGE=true
+AGENTGUARD_COLLECTOR_URL=http://127.0.0.1:8080
+AGENTGUARD_API_KEY=<agent-api-key-created-in-your-dashboard>
+```
+
+Alternatively, direct provider environment configuration:
 
 ```dotenv
 AGENTGUARD_USE_LLM_JUDGE=true
