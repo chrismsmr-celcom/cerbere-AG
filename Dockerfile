@@ -1,7 +1,15 @@
 # syntax=docker/dockerfile:1.7
 
+# Build the dashboard in the image. Operators never need Node.js or npm.
+FROM node:22-bookworm-slim AS dashboard
+WORKDIR /build/dashboard
+COPY dashboard/package.json dashboard/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY dashboard/ ./
+RUN npm run build
+
 # -----------------------------------------------------------------------------
-# Builder: install Python dependencies without compiling the ML stack by default.
+# Python dependency builder
 # -----------------------------------------------------------------------------
 FROM python:3.11-slim AS builder
 
@@ -10,8 +18,6 @@ ENV VIRTUAL_ENV=/opt/venv
 ENV PATH="${VIRTUAL_ENV}/bin:${PATH}"
 
 RUN python -m venv "${VIRTUAL_ENV}" && mkdir -p /app/models
-
-# Dependency manifests first: source changes do not invalidate this layer.
 COPY requirements.txt requirements-ml.txt ./
 
 RUN --mount=type=cache,target=/root/.cache/pip \
@@ -24,7 +30,6 @@ RUN --mount=type=cache,target=/root/.cache/pip \
         pip install --prefer-binary -r requirements-ml.txt; \
     fi
 
-# Model download is opt-in. It requires the optional ML runtime dependencies.
 ARG PRELOAD_MODEL=false
 ARG MODEL_NAME=protectai/deberta-v3-base-prompt-injection-v2
 RUN --mount=type=cache,target=/root/.cache/pip \
@@ -38,7 +43,7 @@ RUN --mount=type=cache,target=/root/.cache/pip \
     fi
 
 # -----------------------------------------------------------------------------
-# Runtime: only application code + production dependencies.
+# Runtime
 # -----------------------------------------------------------------------------
 FROM python:3.11-slim AS runtime
 
@@ -70,8 +75,8 @@ ENV PATH="/opt/venv/bin:${PATH}" \
     WEB_CONCURRENCY=2 \
     GUNICORN_THREADS=4
 
-# Explicit runtime allowlist: repository-only assets cannot enter by accident.
 COPY --chown=agentguard:agentguard collector/ ./collector/
+COPY --from=dashboard --chown=agentguard:agentguard /build/collector/static/app/ ./collector/static/app/
 COPY --chown=agentguard:agentguard agentguard/ ./agentguard/
 COPY --chown=agentguard:agentguard policy/ ./policy/
 COPY --chown=agentguard:agentguard policies/ ./policies/
