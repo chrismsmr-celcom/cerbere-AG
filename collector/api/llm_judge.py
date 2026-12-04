@@ -1,8 +1,10 @@
 """Self-hosted, organization-scoped BYOK LLM judge settings."""
 import os
 import secrets
-from flask import g, jsonify, request
+
 from cryptography.fernet import Fernet, InvalidToken
+from flask import g, jsonify, request
+
 from agentguard.byok import PROVIDERS, DirectBYOKJudge
 from collector.api.helpers import _db_run, _human_decider_or_error, api_bp
 from collector.auth import require_auth
@@ -65,7 +67,6 @@ def put_llm_judge():
 def test_llm_judge():
     refused = _human_decider_or_error()
     if refused: return refused
-    body = request.get_json(silent=True) or {}
     _ensure()
     row, _ = _db_run("SELECT provider,model,base_url,encrypted_api_key FROM llm_judge_configs WHERE org_id = ?", (_org(),), fetch="one")
     if not row: return jsonify({"ok":False,"error":"Configure a provider first"}), 400
