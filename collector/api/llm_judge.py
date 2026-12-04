@@ -1,5 +1,6 @@
 """Self-hosted, organization-scoped BYOK LLM judge settings."""
 import os
+import secrets
 from flask import g, jsonify, request
 from cryptography.fernet import Fernet, InvalidToken
 from agentguard.byok import PROVIDERS, DirectBYOKJudge
@@ -78,6 +79,10 @@ def test_llm_judge():
 def runtime_llm_judge_config():
     """Internal self-hosted runtime endpoint. Credentials never leave this installation."""
     if not require_auth(): return jsonify({"error":"Unauthorized"}), 401
+    config_token = os.getenv("AGENTGUARD_LLM_JUDGE_CONFIG_TOKEN", "")
+    supplied_token = request.headers.get("X-AgentGuard-Judge-Config-Token", "")
+    if not config_token or not secrets.compare_digest(config_token, supplied_token):
+        return jsonify({"error":"Judge config access denied"}), 403
     _ensure()
     row, _ = _db_run("SELECT provider,model,base_url,encrypted_api_key,enabled FROM llm_judge_configs WHERE org_id = ?", (_org(),), fetch="one")
     if not row or not row[4]: return jsonify({"enabled":False})
