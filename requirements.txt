@@ -22,7 +22,7 @@ markupsafe>=3.0.0,<4.0.0       # HTML escaping (utilisé par collector)
 # ----------------------------------------------------------------------------
 requests>=2.31.0,<3.0.0
 urllib3>=2.1.0,<3.0.0          # Fix CVE-2023-45803
-certifi>=2024.0.0              # CA bundle à jour
+certifi>=2026.11.20              # CA bundle à jour
 
 # ----------------------------------------------------------------------------
 # SECURITY - Rate Limiting & Auth
