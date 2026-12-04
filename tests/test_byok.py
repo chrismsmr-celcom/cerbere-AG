@@ -84,3 +84,34 @@ def test_anthropic_uses_messages_api(monkeypatch):
     assert result.verdict is JudgeVerdict.ATTACK
     assert calls[0][0] == "https://api.anthropic.com/v1/messages"
     assert calls[0][1]["headers"]["x-api-key"] == "customer-key"
+
+
+
+def test_runtime_loads_enabled_config_from_customer_collector(monkeypatch):
+    from agentguard import byok
+
+    monkeypatch.setenv("AGENTGUARD_USE_LLM_JUDGE", "false")
+    monkeypatch.setenv("AGENTGUARD_COLLECTOR_URL", "https://cerbere.internal")
+    monkeypatch.setenv("AGENTGUARD_API_KEY", "agent-key")
+    monkeypatch.setenv("AGENTGUARD_LLM_JUDGE_CONFIG_TOKEN", "config-token")
+    response = Mock()
+    response.raise_for_status.return_value = None
+    response.json.return_value = {
+        "enabled": True,
+        "provider": "deepseek",
+        "model": "deepseek-chat",
+        "base_url": "https://api.deepseek.com/v1",
+        "api_key": "customer-provider-key",
+    }
+    calls = []
+    monkeypatch.setattr(
+        byok.requests, "get", lambda url, **kwargs: (calls.append((url, kwargs)) or response)
+    )
+
+    judge = DirectBYOKJudge()
+
+    assert judge.enabled is True
+    assert judge.is_configured()
+    assert judge.api_key == "customer-provider-key"
+    assert calls[0][0] == "https://cerbere.internal/api/llm-judge/runtime-config"
+    assert calls[0][1]["headers"]["X-AgentGuard-Judge-Config-Token"] == "config-token"
