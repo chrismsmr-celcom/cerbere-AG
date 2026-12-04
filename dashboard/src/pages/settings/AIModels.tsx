@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { get, put, post, del } from '../../lib/api'
 import { Button, ErrorNote, Field, Input, Panel, Select, useToast } from '../../components/ui'
@@ -25,14 +25,15 @@ export default function AIModels() {
   const [apiKey, setApiKey] = useState('')
   const [enabled, setEnabled] = useState(true)
   const [initialized, setInitialized] = useState(false)
-  if (query.data && !initialized) {
+  useEffect(() => {
+    if (!query.data || initialized) return
     const c = query.data
     if (c.configured) {
       setProvider(c.provider || 'deepseek'); setModel(c.model || ''); setBaseUrl(c.base_url || '')
       setEnabled(Boolean(c.enabled))
     }
     setInitialized(true)
-  }
+  }, [query.data, initialized])
   const save = useMutation({
     mutationFn: () => put('/api/llm-judge', { provider, model, base_url: baseUrl, api_key: apiKey, keep_existing: !apiKey, enabled }),
     onSuccess: () => { setApiKey(''); qc.invalidateQueries({ queryKey: ['llm-judge'] }); toast('Provider configuration saved locally') },
