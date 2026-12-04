@@ -1,0 +1,49 @@
+name: Dashboard CI
+
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - "dashboard/**"
+      - "Dockerfile"
+      - ".github/workflows/dashboard.yml"
+  pull_request:
+    branches: [main, master]
+    paths:
+      - "dashboard/**"
+      - "Dockerfile"
+      - ".github/workflows/dashboard.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dashboard-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Typecheck and build dashboard
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
+
+      - name: Install locked dependencies
+        working-directory: dashboard
+        run: npm ci --no-audit --no-fund
+
+      - name: Build production dashboard
+        working-directory: dashboard
+        run: npm run build
+
+      - name: Run dashboard tests
+        working-directory: dashboard
+        run: npm test
