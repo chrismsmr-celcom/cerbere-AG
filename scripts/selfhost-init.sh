@@ -31,7 +31,7 @@ done < .env.selfhost.example > .env
 echo "✅ .env créé (permissions 600)."
 echo
 echo "Étapes suivantes :"
-echo "  1. docker compose pull\n  docker compose up -d"
+echo "  1. docker compose pull"\necho "     docker compose up -d"
 echo "  2. docker compose exec collector python -m collector.cli create-admin --email vous@entreprise.com"
 echo "  3. Ouvrir ${AGENTGUARD_PUBLIC_URL:-http://localhost:8080}/login et se connecter avec l'email et le mot de passe choisis"
 echo
