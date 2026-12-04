@@ -16,7 +16,8 @@ git clone https://github.com/chrismsmr-celcom/cerbere-AG.git
 cd cerbere-AG
 
 ./scripts/selfhost-init.sh            # writes .env with random secrets
-docker compose pull                  # prebuilt collector + dashboard image\ndocker compose up -d                  # PostgreSQL + Redis + collector
+docker compose pull                  # prebuilt collector + dashboard image
+docker compose up -d                  # PostgreSQL + Redis + collector
 docker compose exec collector python -m collector.cli create-admin --email you@company.com
 ```
 
@@ -58,10 +59,11 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 .\scripts\selfhost-init.ps1
 ```
 
-**3. Build and start Cerbere:**
+**3. Pull and start Cerbere:**
 
 ```powershell
-docker compose up -d --build
+docker compose pull
+docker compose up -d
 docker compose ps
 ```
 
@@ -170,7 +172,8 @@ The collector reaches PostgreSQL over the private Docker network. To also
 encrypt that link, add the TLS overlay to every `docker compose` command:
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.tls.yml pull\ndocker compose -f docker-compose.yml -f docker-compose.tls.yml up -d
+docker compose -f docker-compose.yml -f docker-compose.tls.yml pull
+docker compose -f docker-compose.yml -f docker-compose.tls.yml up -d
 ```
 
 On first start a certificate specific to your installation is generated into
@@ -285,13 +288,15 @@ Also keep a copy of your `.env`: `AGENTGUARD_FLASK_SECRET` and any evidence-encr
 # 1. back up first (see above)
 docker compose exec -T postgres pg_dump -U agentguard agentguard | gzip > cerbere-before-upgrade.sql.gz
 
-# 2. get the new version and restart
-git pull
-docker compose up -d --build
+# 2. pull and restart the published application image
+docker compose pull collector
+docker compose up -d
 
 # 3. check the database schema
 docker compose exec collector python -m collector.cli migrate --status
 ```
+
+For a production server, pin `CERBERE_IMAGE` in `.env` to a release tag instead of using `latest`. See [Updating Cerbere](#updating-cerbere) for rollback guidance.
 
 Database changes are versioned migrations. They are applied automatically, once and in order, when
 Cerbere starts (several workers starting together are handled safely). Each migration runs in its
