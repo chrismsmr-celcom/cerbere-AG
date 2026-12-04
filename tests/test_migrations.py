@@ -58,6 +58,7 @@ def _index_exists(name):
 
 
 ALL = [m.version for m in migrations.MIGRATIONS]
+NEXT_VERSION = max(ALL) + 1
 
 
 def test_fresh_database_applies_all_migrations_in_order(db):
@@ -67,6 +68,13 @@ def test_fresh_database_applies_all_migrations_in_order(db):
     assert info["pending"] == [] and info["unknown"] == []
     assert {"password_hash", "oidc_issuer", "oidc_sub"} <= _columns("users")
     assert _index_exists("idx_users_oidc")
+    tables = {
+        row[0]
+        for row in _exec(
+            "SELECT name FROM sqlite_master WHERE type = 'table'", fetchall=True
+        )
+    }
+    assert "llm_judge_configs" in tables
 
 
 def test_second_run_does_nothing(db):
@@ -106,27 +114,31 @@ def test_failed_migration_is_rolled_back_and_not_recorded(db, monkeypatch):
     monkeypatch.setattr(
         migrations,
         "MIGRATIONS",
-        [*migrations.MIGRATIONS, migrations.Migration(4, "broken", broken)],
+        [*migrations.MIGRATIONS, migrations.Migration(NEXT_VERSION, "broken", broken)],
     )
-    with pytest.raises(MigrationError, match=r"migration 4 \(broken\) failed: boom"):
+    with pytest.raises(
+        MigrationError, match=rf"migration {NEXT_VERSION} \(broken\) failed: boom"
+    ):
         run_migrations(init=True)
 
     assert "half_done" not in _columns("users")  # transaction annulée
-    assert [v for v, _ in status()["applied"]] == ALL  # 1 à 3 sont conservées
-    assert [v for v, _ in status()["pending"]] == [4]
+    assert [
+        v for v, _ in status()["applied"]
+    ] == ALL  # les migrations précédentes sont conservées
+    assert [v for v, _ in status()["pending"]] == [NEXT_VERSION]
 
     # Une fois corrigée, la migration s'applique (le verrou n'est pas resté bloqué).
     monkeypatch.setattr(
         migrations,
         "MIGRATIONS",
         [
-            *migrations.MIGRATIONS[:3],
+            *migrations.MIGRATIONS[: len(ALL)],
             migrations.Migration(
-                4, "fixed", lambda c: c.add_column("users", "ok_col", "TEXT")
+                NEXT_VERSION, "fixed", lambda c: c.add_column("users", "ok_col", "TEXT")
             ),
         ],
     )
-    assert run_migrations() == [4]
+    assert run_migrations() == [NEXT_VERSION]
     assert "ok_col" in _columns("users")
 
 
@@ -137,7 +149,7 @@ def test_migration_on_missing_table_gives_clear_error(db, monkeypatch):
         [
             *migrations.MIGRATIONS,
             migrations.Migration(
-                4, "ghost", lambda c: c.add_column("nope", "x", "TEXT")
+                NEXT_VERSION, "ghost", lambda c: c.add_column("nope", "x", "TEXT")
             ),
         ],
     )
@@ -205,14 +217,14 @@ def test_cli_migrate_and_status(db, capsys):
     assert "pending  0001  baseline" in capsys.readouterr().out
 
     assert cli.main(["migrate"]) == 0
-    assert "Applied migrations: 0001, 0002, 0003" in capsys.readouterr().out
+    assert "Applied migrations: 0001, 0002, 0003, 0004" in capsys.readouterr().out
 
     assert cli.main(["migrate"]) == 0
     assert "up to date" in capsys.readouterr().out
 
     assert cli.main(["migrate", "--status"]) == 0
     out = capsys.readouterr().out
-    assert "applied  0003  users_oidc_identity" in out and "pending" not in out
+    assert "applied  0004  llm_judge_configs" in out and "pending" not in out
 
     _exec(
         "INSERT INTO schema_migrations (version, name) VALUES (999, 'from_the_future')"

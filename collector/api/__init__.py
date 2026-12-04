@@ -27,6 +27,7 @@ import collector.api.health
 import collector.api.incidents
 import collector.api.insights
 import collector.api.license_info
+import collector.api.llm_judge  # self-hosted BYOK settings
 import collector.api.metrics
 import collector.api.settings
 import collector.api.shadow_log

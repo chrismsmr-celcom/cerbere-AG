@@ -132,6 +132,21 @@ def _m0003_users_oidc_identity(ctx: Ctx) -> None:
     ctx.create_index("idx_users_oidc", "users", "oidc_issuer, oidc_sub", unique=True)
 
 
+def _m0004_llm_judge_configs(ctx: Ctx) -> None:
+    """Credentials BYOK chiffrés par organisation, stockés localement."""
+    ctx.execute(
+        """CREATE TABLE IF NOT EXISTS llm_judge_configs (
+            org_id TEXT PRIMARY KEY,
+            provider TEXT NOT NULL,
+            model TEXT NOT NULL,
+            base_url TEXT NOT NULL,
+            encrypted_api_key TEXT NOT NULL,
+            enabled INTEGER NOT NULL DEFAULT 0,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )"""
+    )
+
+
 @dataclass(frozen=True)
 class Migration:
     version: int
@@ -143,6 +158,7 @@ MIGRATIONS: list[Migration] = [
     Migration(1, "baseline", _m0001_baseline),
     Migration(2, "users_password_hash", _m0002_users_password_hash),
     Migration(3, "users_oidc_identity", _m0003_users_oidc_identity),
+    Migration(4, "llm_judge_configs", _m0004_llm_judge_configs),
 ]
 
 _CREATE_TABLE = (

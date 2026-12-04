@@ -9,6 +9,11 @@ from opentelemetry import metrics
 
 from .models import RiskLevel, SecurityAction, SecurityCheck
 
+try:
+    from .byok import DirectBYOKJudge
+except ImportError:  # pragma: no cover
+    DirectBYOKJudge = None
+
 logger = structlog.get_logger("agentguard.policy")
 
 try:
@@ -179,7 +184,11 @@ class PolicyEngine:
 
         if self.use_llm_judge and self._use_triple_judge and TripleJudge is not None:
             try:
-                triple_judge = TripleJudge()
+                triple_judge = (
+                    TripleJudge(llm_cascade=DirectBYOKJudge())
+                    if DirectBYOKJudge
+                    else TripleJudge()
+                )
 
                 prompt_guard_ready = triple_judge.prompt_guard.enabled and bool(
                     triple_judge.prompt_guard.api_key
@@ -204,9 +213,9 @@ class PolicyEngine:
 
         self._ml_arbiter = None
 
-        if self.use_llm_judge and LLMCascadeJudge is not None:
+        if self.use_llm_judge and DirectBYOKJudge is not None:
             try:
-                arbiter = LLMCascadeJudge()
+                arbiter = DirectBYOKJudge()
                 if arbiter.is_configured():
                     self._ml_arbiter = arbiter
                     self._arbiter_method = self._resolve_arbiter_method(arbiter)
