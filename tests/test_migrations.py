@@ -132,7 +132,7 @@ def test_failed_migration_is_rolled_back_and_not_recorded(db, monkeypatch):
         migrations,
         "MIGRATIONS",
         [
-            *migrations.MIGRATIONS,
+            *migrations.MIGRATIONS[: len(ALL)],
             migrations.Migration(
                 NEXT_VERSION, "fixed", lambda c: c.add_column("users", "ok_col", "TEXT")
             ),
