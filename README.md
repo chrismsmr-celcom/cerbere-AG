@@ -51,7 +51,8 @@ Self-hosted. Framework-independent. Built for MCP and existing agent stacks.
 ```bash
 git clone https://github.com/chrismsmr-celcom/cerbere-AG.git && cd cerbere-AG
 ./scripts/selfhost-init.sh        # writes .env with random secrets
-docker compose up -d --build      # collector + dashboard + PostgreSQL + Redis
+docker compose pull
+docker compose up -d              # prebuilt collector + dashboard + PostgreSQL + Redis
 ```
 
 Dashboard on `http://localhost:8080`. Create your admin account: [Self-hosting](#-self-hosting).
@@ -410,7 +411,8 @@ Anything beyond a local evaluation needs a DNS name and an HTTPS reverse proxy.
 
 ```bash
 ./scripts/selfhost-init.sh                 # .env with random secrets (never overwrites an existing .env)
-docker compose up -d --build               # collector + PostgreSQL + Redis
+docker compose pull                      # prebuilt collector + dashboard image
+docker compose up -d                      # collector + PostgreSQL + Redis
 docker compose exec collector python -m collector.cli create-admin --email you@company.com
 curl http://localhost:8080/healthz         # health check
 ```

@@ -49,7 +49,6 @@ data/
 
 # Repository-only material, not required by the self-hosted collector
 app/
-dashboard/
 bench/
 benchmarks/
 demo/
@@ -60,6 +59,10 @@ tools/
 prometheus/
 legal/
 scripts/
+
+# Frontend source is required for the multi-stage dashboard build.
+# Ignore only generated local artifacts, not dashboard/ itself.
+collector/static/app
 
 # Frontend development artifacts
 node_modules/

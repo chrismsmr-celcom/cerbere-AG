@@ -1,0 +1,7 @@
+services:
+  collector:
+    build:
+      context: .
+      args:
+        INSTALL_ML: ${INSTALL_ML:-false}
+        PRELOAD_MODEL: ${PRELOAD_MODEL:-false}
