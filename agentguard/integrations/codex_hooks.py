@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import sys
 from collections.abc import Callable
 from typing import Any
@@ -110,42 +109,14 @@ def normalize_codex_event(payload: dict[str, Any]) -> NormalizedHookEvent:
 
 
 def _authorize_codex(event: NormalizedHookEvent) -> None:
-    """Delegate pre-execution authorization to AgentGuard's existing policy engine."""
-    from agentguard import AgentGuard
+    """Delegate Codex authorization to the shared native decision bridge."""
+    from agentguard.integrations.decision_bridge import authorize_native_event
 
-    api_key = os.getenv("AGENTGUARD_API_KEY", "").strip()
-    collector_url = os.getenv("AGENTGUARD_COLLECTOR_URL", "").strip()
-    if not api_key or not collector_url:
-        raise RuntimeError(
-            "AGENTGUARD_API_KEY and AGENTGUARD_COLLECTOR_URL are required; "
-            "refusing unverified execution"
-        )
-
-    guard = AgentGuard(
-        collector_url=collector_url,
-        api_key=api_key,
-        agent_id=os.getenv("AGENTGUARD_AGENT_ID") or "codex",
-        fail_open=False,
-        wait_for_approval=True,
+    authorize_native_event(
+        event,
         integration_id="codex",
-        surface="coding",
-        correlation_id=event.session_id,
+        default_agent_id="codex",
     )
-    if event.event_name in _ENFORCEMENT_EVENTS:
-        guard.guard_tool_call(
-            event.tool_name,
-            params=event.arguments,
-            func=lambda *args, **kwargs: None,
-        )
-        return
-
-    # Post-tool and lifecycle events cannot authorize or undo host actions.
-    guard._emit_agent_event(
-        event.event_kind,
-        tool_name=event.tool_name,
-        metadata=event.metadata or {},
-    )
-    guard.flush()
 
 
 def _codex_response(event_name: str, allowed: bool, reason: str = "") -> dict[str, Any]:
