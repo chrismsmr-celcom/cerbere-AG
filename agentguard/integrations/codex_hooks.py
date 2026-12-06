@@ -4,6 +4,7 @@ Uses Codex's documented command-hook JSON protocol and the existing AgentGuard
 policy engine. PreToolUse and PermissionRequest are enforcement points;
 PostToolUse and lifecycle events are telemetry only.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -14,7 +15,6 @@ from collections.abc import Callable
 from typing import Any
 
 from agentguard.integrations.hooks import NormalizedHookEvent, _object
-
 
 _ENFORCEMENT_EVENTS = {"PreToolUse", "PermissionRequest"}
 _TOOL_EVENTS = _ENFORCEMENT_EVENTS | {"PostToolUse"}
@@ -27,8 +27,13 @@ def normalize_codex_event(payload: dict[str, Any]) -> NormalizedHookEvent:
 
     event = str(payload.get("hook_event_name") or "").strip()
     supported = {
-        "PreToolUse", "PermissionRequest", "PostToolUse",
-        "SessionStart", "SessionEnd", "SubagentStart", "SubagentStop",
+        "PreToolUse",
+        "PermissionRequest",
+        "PostToolUse",
+        "SessionStart",
+        "SessionEnd",
+        "SubagentStart",
+        "SubagentStop",
     }
     if event not in supported:
         raise ValueError(f"Unsupported Codex hook event: {event or '<missing>'}")
@@ -68,9 +73,14 @@ def normalize_codex_event(payload: dict[str, Any]) -> NormalizedHookEvent:
             metadata=metadata,
         )
 
-    metadata["source"] = str(payload.get("source") or "")[:128] if event == "SessionStart" else ""
+    metadata["source"] = (
+        str(payload.get("source") or "")[:128] if event == "SessionStart" else ""
+    )
     if event == "SessionEnd":
-        metadata = {"host_event_name": event, "reason": str(payload.get("reason") or "")[:128]}
+        metadata = {
+            "host_event_name": event,
+            "reason": str(payload.get("reason") or "")[:128],
+        }
         kind = "agent.end"
     elif event == "SessionStart":
         kind = "agent.start"
@@ -171,7 +181,9 @@ def run_codex_hook(
     authorize: Callable[[NormalizedHookEvent], None] | None = None,
 ) -> tuple[dict[str, Any], bool]:
     """Return a Codex protocol response and whether adapter processing succeeded."""
-    event_name = str(payload.get("hook_event_name") or "") if isinstance(payload, dict) else ""
+    event_name = (
+        str(payload.get("hook_event_name") or "") if isinstance(payload, dict) else ""
+    )
     try:
         event = normalize_codex_event(payload)
         (authorize or _authorize_codex)(event)
@@ -198,7 +210,9 @@ def main(argv: list[str] | None = None) -> int:
     json.dump(response, sys.stdout, separators=(",", ":"))
     sys.stdout.write("\n")
     if not allowed:
-        print("Cerbere Codex hook reported a policy or telemetry failure", file=sys.stderr)
+        print(
+            "Cerbere Codex hook reported a policy or telemetry failure", file=sys.stderr
+        )
     # Codex's documented protocol accepts JSON denial output with exit 0.
     return 0
 
