@@ -101,3 +101,39 @@ def test_authorization_failure_denies_cursor_tool():
 def test_non_object_payload_fails_closed():
     with pytest.raises(ValueError):
         normalize_hook_event([], "claude-code")
+
+
+def test_native_hook_passes_host_session_as_correlation_id(monkeypatch):
+    import agentguard
+
+    captured = {}
+
+    class FakeGuard:
+        def __init__(self, **kwargs):
+            captured.update(kwargs)
+
+        def guard_tool_call(self, tool_name, params, func):
+            captured["tool_name"] = tool_name
+            captured["params"] = params
+            func()
+
+    monkeypatch.setenv("AGENTGUARD_API_KEY", "test-key")
+    monkeypatch.setenv("AGENTGUARD_COLLECTOR_URL", "http://collector.test")
+    monkeypatch.setattr(agentguard, "AgentGuard", FakeGuard)
+
+    from agentguard.integrations.hooks import _authorize, normalize_hook_event
+
+    event = normalize_hook_event(
+        {
+            "hook_event_name": "PreToolUse",
+            "session_id": "claude-session-42",
+            "tool_name": "Bash",
+            "tool_input": {"command": "pwd"},
+        },
+        "claude-code",
+    )
+    _authorize(event)
+
+    assert captured["correlation_id"] == "claude-session-42"
+    assert captured["integration_id"] == "claude-code"
+    assert captured["tool_name"] == "Bash"

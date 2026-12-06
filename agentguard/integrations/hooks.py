@@ -159,6 +159,7 @@ def _authorize(event: NormalizedHookEvent) -> None:
             "claude-code" if event.event_name == "PreToolUse" else "cursor"
         ),
         surface="coding",
+        correlation_id=event.session_id,
     )
     guard.guard_tool_call(
         event.tool_name,

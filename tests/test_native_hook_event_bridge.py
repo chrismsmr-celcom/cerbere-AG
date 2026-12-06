@@ -61,3 +61,21 @@ def test_bridge_requires_trusted_identity():
             org_id="org-1",
             agent_id="agent-1",
         )
+
+
+def test_native_session_is_used_as_default_correlation_id():
+    event = hook_payload_to_event(
+        {
+            "hook_event_name": "PreToolUse",
+            "session_id": "claude-session-42",
+            "tool_name": "Bash",
+            "tool_input": {"command": "pwd"},
+        },
+        "claude-code",
+        tenant_id="tenant-1",
+        org_id="org-1",
+        agent_id="agent-1",
+    )
+
+    assert event.session_id == "claude-session-42"
+    assert event.correlation_id == "claude-session-42"
