@@ -75,13 +75,15 @@ def test_enforce_propagates_policy_denial(monkeypatch: pytest.MonkeyPatch) -> No
     guard = Mock()
     guard.guard_tool_call.side_effect = RuntimeError("policy denied")
 
-    authorize = lambda **kwargs: guard
+    def factory(**kwargs):
+        return guard
+
     with pytest.raises(RuntimeError, match="policy denied"):
         authorize_native_event(
             _event(),
             integration_id="codex",
             default_agent_id="codex",
-            guard_factory=authorize,
+            guard_factory=factory,
         )
     assert guard.guard_tool_call.call_count == 1
 
