@@ -80,7 +80,7 @@ def _build_allowed_tools(raw: str | None = None) -> list[str]:
             raise ValueError("'*' cannot be combined with individual MCP tool names")
         sys.stderr.write(
             "[agentguard-mcp-gateway] WARNING: all upstream tools are explicitly allowed; "
-            "other AgentGuard policies remain active.\\n"
+            "other AgentGuard policies remain active.\n"
         )
         return [f"mcp:{SERVER_LABEL}:*"]
     return [f"mcp:{SERVER_LABEL}:{tool}" for tool in tools]
@@ -153,7 +153,7 @@ async def run_gateway(upstream_command: list[str]) -> None:
                 await loop.run_in_executor(_executor, _authorize, name, args)
             except Exception as exc:
                 sys.stderr.write(
-                    f"[agentguard-mcp-gateway] BLOCKED {name}: authorization failed: {exc}\\n"
+                    f"[agentguard-mcp-gateway] BLOCKED {name}: authorization failed: {exc}\n"
                 )
                 raise RuntimeError(
                     "Blocked by CerbereAG: authorization failed (fail-closed)"
