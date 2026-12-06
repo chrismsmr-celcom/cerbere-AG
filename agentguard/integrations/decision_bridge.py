@@ -60,7 +60,6 @@ def authorize_native_event(
 
         guard_factory = AgentGuard
 
-    try:
         reserved_options = {
             "collector_url",
             "api_key",
@@ -88,6 +87,7 @@ def authorize_native_event(
                 "correlation_id": getattr(event, "session_id", None),
             }
         )
+    try:
         guard = guard_factory(**guard_kwargs)
     except Exception:
         if mode == "observe" or not is_pre_tool:
