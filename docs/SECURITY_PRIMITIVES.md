@@ -19,6 +19,7 @@ not prove that every production request passes through it.
 | Signed decisions | `agentguard/signing.py` | Ed25519 signatures bind decisions to request/action fields when supplied; runtime verification requires expiry. Persistent signing key required outside explicit local development. | Decisions and audit evidence; key management is an operator deployment concern. |
 | Attestation bundles | `agentguard/attestation.py` | Canonical JSON digest and optional Ed25519 signature verification. | No dedicated attestation explorer is currently documented. |
 | MCP Gateway | `collector/mcp_gateway.py`, `mcp/` | Governs traffic routed through the configured gateway. Direct upstream connections bypass it. | Integrations/Connect plus received events and decisions. |
+| Secret Cloaking | Design: `docs/SECRET_CLOAKING_THREAT_MODEL.md`; existing building blocks: `agentguard/taint.py`, `agentguard/masking.py`, `agentguard/vault.py` | Not shipped as model-context tokenization or just-in-time secret reinjection. Span masking and incident recovery are separate controls. | No Secret Cloaking configuration surface is currently shipped. |
 | Native coding-agent hooks | `agentguard/integrations/hooks.py` | Claude Code and Cursor coverage is experimental and host-event dependent. | Connect snippets and resulting events; no claim of complete host coverage. |
 
 ## Important implementation boundaries
