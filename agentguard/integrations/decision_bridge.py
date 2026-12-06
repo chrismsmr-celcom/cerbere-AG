@@ -8,8 +8,7 @@ from __future__ import annotations
 
 import logging
 import os
-from collections.abc import Callable
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -73,7 +72,9 @@ def authorize_native_event(
             "correlation_id",
         }
         if guard_options and reserved_options.intersection(guard_options):
-            raise ValueError("guard_options cannot override decision bridge security settings")
+            raise ValueError(
+                "guard_options cannot override decision bridge security settings"
+            )
         guard_kwargs: dict[str, Any] = dict(guard_options or {})
         guard_kwargs.update(
             {

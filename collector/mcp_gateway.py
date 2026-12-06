@@ -65,7 +65,9 @@ SERVER_LABEL = os.environ.get("AGENTGUARD_MCP_SERVER_LABEL", "upstream")
 
 def _build_allowed_tools(raw: str | None = None) -> list[str]:
     """Build the required MCP tool allowlist without import-time process exits."""
-    configured = os.environ.get("AGENTGUARD_MCP_ALLOWED_TOOLS", "") if raw is None else raw
+    configured = (
+        os.environ.get("AGENTGUARD_MCP_ALLOWED_TOOLS", "") if raw is None else raw
+    )
     configured = configured.strip()
     if not configured:
         raise ValueError(

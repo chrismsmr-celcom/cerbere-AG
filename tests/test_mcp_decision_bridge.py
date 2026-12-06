@@ -101,7 +101,9 @@ def test_shared_bridge_passes_adapter_policy_options_to_guard(
         metadata={},
     )
     options = {
-        "policies": [{"type": "tool_whitelist", "allowed_tools": ["mcp:upstream:read_file"]}],
+        "policies": [
+            {"type": "tool_whitelist", "allowed_tools": ["mcp:upstream:read_file"]}
+        ],
         "max_budget": 3.0,
         "block_on_high": True,
     }
