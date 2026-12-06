@@ -61,16 +61,26 @@ def authorize_native_event(
 
         guard_factory = AgentGuard
 
-    guard = guard_factory(
-        collector_url=collector_url,
-        api_key=api_key,
-        agent_id=os.getenv("AGENTGUARD_AGENT_ID") or default_agent_id,
-        fail_open=False,
-        wait_for_approval=(mode == "enforce"),
-        integration_id=integration_id,
-        surface="coding",
-        correlation_id=getattr(event, "session_id", None),
-    )
+    try:
+        guard = guard_factory(
+            collector_url=collector_url,
+            api_key=api_key,
+            agent_id=os.getenv("AGENTGUARD_AGENT_ID") or default_agent_id,
+            fail_open=False,
+            wait_for_approval=(mode == "enforce"),
+            integration_id=integration_id,
+            surface="coding",
+            correlation_id=getattr(event, "session_id", None),
+        )
+    except Exception:
+        if mode == "observe" or not is_pre_tool:
+            logger.warning(
+                "Native decision bridge could not initialize AgentGuard",
+                exc_info=True,
+                extra={"integration_id": integration_id},
+            )
+            return
+        raise
 
     if is_pre_tool:
         try:
