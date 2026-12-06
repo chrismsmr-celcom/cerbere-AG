@@ -15,25 +15,26 @@ for item in list_integrations(kind="coding_agent"):
     print(item["id"], item["status"], item["events"])
 ~~~
 
-The registry is intentionally conservative: Claude Code and Cursor native hooks are experimental; Codex remains planned. MCP gateway coverage is listed separately because it only sees traffic routed through that gateway.
+Claude Code, Cursor and Codex native adapters are experimental. They share
+the same decision bridge; MCP gateway coverage is separate because it only
+sees traffic routed through that gateway.
 
 ## Current first-pass support
 
-| Host | Pre-execution event | Coverage in this adapter |
-|---|---|---|
-| Claude Code | PreToolUse | All matched tool calls, including MCP tools |
-| Cursor | preToolUse | Generic tool calls |
-| Cursor | beforeShellExecution | Shell commands |
-| Cursor | beforeMCPExecution | MCP tool calls |
+| Host | Native events handled | Enforced before execution | Telemetry only |
+|---|---|---|---|
+| Claude Code | PreToolUse, PostToolUse, PostToolUseFailure, SessionStart, SessionEnd, SubagentStart, SubagentStop | PreToolUse | Tool results and session/subagent lifecycle |
+| Cursor | preToolUse, beforeShellExecution, beforeMCPExecution | All three pre-execution hooks | No result or lifecycle hooks in this adapter |
+| Codex | PreToolUse, PermissionRequest, PostToolUse, SessionStart, SessionEnd, SubagentStart, SubagentStop | PreToolUse, PermissionRequest | Tool results and session/subagent lifecycle |
 
-This is an initial integration surface, not a claim that every event or every
-agent operation is covered. Post-tool results, file reads outside the host's
-pre-tool event, subagents, and other coding agents require separate adapters
-and conformance tests.
+The lifecycle hooks report bounded metadata; they do not grant, revoke or
+propagate subagent permissions. Cross-agent authority inheritance and complete
+delegation lineage remain separate work. A host event not emitted or not
+matched by its hook configuration is outside Cerbere's coverage.
 
 ## Requirements
 
-- Install the Cerbere SDK in the same Python environment used by the hook (`pip install -e .` from a source checkout, or the published package after the hook command is released).
+- Install the published SDK in the same Python environment used by the hook: `pip install cerbere-ag`. From a source checkout, use `pip install -e .`.
 - Set AGENTGUARD_COLLECTOR_URL.
 - Set AGENTGUARD_API_KEY to an agent-scoped key.
 - Set AGENTGUARD_AGENT_ID to the registered agent identity.
@@ -41,11 +42,14 @@ and conformance tests.
 - Configure the hook with a blocking timeout appropriate for your collector
   and approval workflow.
 
-The adapter always uses fail_open=False. Missing credentials, malformed
-input, authorization errors, and collector failures result in a denial.
-Human approval continues through Cerbere's existing approval workflow. A
-host hook may remain blocked while that workflow is pending; configure the
-host timeout accordingly.
+In `enforce` mode, missing credentials, malformed input, authorization
+errors and collector failures deny pre-execution events. In `observe` mode,
+the adapter records would-deny outcomes but allows the host action; if the
+collector is unavailable, the action was not evaluated. Result and lifecycle
+events are telemetry only and cannot retroactively deny a completed action.
+Human approval continues through Cerbere's existing approval workflow; the
+host hook may remain blocked while approval is pending. Configure its timeout
+accordingly. See [the shared decision bridge guide](native-decision-bridge.md).
 
 ## Claude Code
 
@@ -107,6 +111,19 @@ Add the following entries to .cursor/hooks.json, merging with existing hooks:
 
 Cursor's failClosed setting is important: a crashed hook must not silently
 allow a protected operation. The hook returns the host's permission response.
+
+## Codex
+
+Install the same SDK and configure the native command hook using the supplied
+[Codex hooks example](../examples/codex/hooks.json). Merge its `hooks` object
+into `~/.codex/hooks.json`; do not overwrite existing user configuration.
+Restart Codex, run `/hooks`, and trust the Cerbere hook definitions. The
+adapter command is `cerbere-codex-hook`.
+
+Codex enforces `PreToolUse` and `PermissionRequest`. `PostToolUse`,
+session and subagent lifecycle events are telemetry only. See the
+[detailed Codex hook guide](codex-native-hooks.md) for event coverage,
+response semantics and limitations.
 
 ## Tool naming
 
