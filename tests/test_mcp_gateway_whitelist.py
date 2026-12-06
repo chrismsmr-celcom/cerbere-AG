@@ -128,36 +128,37 @@ def _load_gateway_module(monkeypatch, allowed_tools, label="fs"):
 class TestBuildAllowedTools:
     def test_comma_separated_list(self, monkeypatch):
         mod = _load_gateway_module(monkeypatch, "read_file,write_file")
-        assert sorted(mod.ALLOWED_TOOLS) == [
+        assert sorted(mod._build_allowed_tools()) == [
             "mcp:fs:read_file",
             "mcp:fs:write_file",
         ]
 
     def test_star_expands_to_server_wildcard(self, monkeypatch):
         mod = _load_gateway_module(monkeypatch, "*", label="star")
-        assert mod.ALLOWED_TOOLS == ["mcp:star:*"]
+        assert mod._build_allowed_tools() == ["mcp:star:*"]
 
     def test_empty_refuses_to_start(self, monkeypatch):
-        with pytest.raises(SystemExit) as excinfo:
-            _load_gateway_module(monkeypatch, "")
-        assert excinfo.value.code == 2
+        mod = _load_gateway_module(monkeypatch, "")
+        with pytest.raises(ValueError, match="must explicitly list"):
+            mod._guard_options()
 
     def test_missing_env_refuses_to_start(self, monkeypatch):
         monkeypatch.delenv("AGENTGUARD_MCP_ALLOWED_TOOLS", raising=False)
-        with pytest.raises(SystemExit) as excinfo:
-            _load_gateway_module(monkeypatch, "")
-        assert excinfo.value.code == 2
+        mod = _load_gateway_module(monkeypatch, "")
+        with pytest.raises(ValueError, match="must explicitly list"):
+            mod._guard_options()
 
     def test_guard_uses_effective_whitelist(self, monkeypatch):
         mod = _load_gateway_module(monkeypatch, "read_file,write_file,delete_file")
-        assert sorted(mod.ALLOWED_TOOLS) == [
+        allowed = mod._build_allowed_tools()
+        assert sorted(allowed) == [
             "mcp:fs:delete_file",
             "mcp:fs:read_file",
             "mcp:fs:write_file",
         ]
-        # La policy envoyée à AgentGuard est bien la whitelist explicite
-        policies = mod.guard.policy_engine.policies
-        assert policies[0]["allowed_tools"] == mod.ALLOWED_TOOLS
+        # La policy transmise au bridge est la whitelist explicite.
+        policies = mod._guard_options()["policies"]
+        assert policies[0]["allowed_tools"] == allowed
 
 
 # ==============================================================
