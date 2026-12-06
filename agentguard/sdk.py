@@ -144,6 +144,7 @@ class AgentGuard:
         public_key_pem: str | None = None,
         integration_id: str = "python-sdk",
         surface: str = "python",
+        correlation_id: str | None = None,
     ):
         self.collector_url = (
             collector_url
@@ -160,6 +161,7 @@ class AgentGuard:
         )
         self.integration_id = str(integration_id)[:128]
         self.surface = str(surface)[:64]
+        self.correlation_id = str(correlation_id)[:128] if correlation_id else None
         self._event_sender: SpanSender | None = None
 
         self.max_budget = max(0.0, float(max_budget))
@@ -529,6 +531,7 @@ class AgentGuard:
             "kind": kind,
             "timestamp": time.time(),
             "session_id": self.trace_id,
+            "correlation_id": self.correlation_id,
             "integration_id": self.integration_id,
             "surface": self.surface,
             "tool_name": tool_name,
