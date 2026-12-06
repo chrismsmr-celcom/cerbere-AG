@@ -64,12 +64,12 @@ def authorize_native_event(
     try:
         guard_kwargs: dict[str, Any] = {
             "collector_url": collector_url,
-            api_key=api_key,
-            agent_id=os.getenv("AGENTGUARD_AGENT_ID") or default_agent_id,
-            fail_open=False,
-            wait_for_approval=(mode == "enforce"),
-            integration_id=integration_id,
-            surface="coding",
+            "api_key": api_key,
+            "agent_id": os.getenv("AGENTGUARD_AGENT_ID") or default_agent_id,
+            "fail_open": False,
+            "wait_for_approval": (mode == "enforce"),
+            "integration_id": integration_id,
+            "surface": "coding",
             "correlation_id": getattr(event, "session_id", None),
         }
         if guard_options:
