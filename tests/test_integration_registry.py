@@ -9,10 +9,14 @@ def test_registry_reports_native_coding_agent_coverage():
 
     assert integrations["claude-code"]["status"] == "experimental"
     assert integrations["claude-code"]["enforcement"] == ("tool.pre",)
+    assert "tool.result" in integrations["claude-code"]["events"]
+    assert "agent.delegate" in integrations["claude-code"]["events"]
     assert integrations["cursor"]["status"] == "experimental"
-    assert "shell.pre" in integrations["cursor"]["enforcement"]
+    assert integrations["cursor"]["events"] == ("tool.pre",)
+    assert integrations["cursor"]["enforcement"] == ("tool.pre",)
     assert integrations["codex"]["status"] == "experimental"
     assert integrations["codex"]["enforcement"] == ("tool.pre",)
+    assert "agent.delegate" in integrations["codex"]["events"]
 
 
 def test_registry_reports_mcp_gateway_separately():

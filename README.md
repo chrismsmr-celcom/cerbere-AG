@@ -191,7 +191,7 @@ Coding agents are our first focused integration surface because they can read so
 | Claude Code | `PreToolUse` for matched tool calls | Experimental |
 | Cursor | `preToolUse`, `beforeShellExecution`, `beforeMCPExecution` | Experimental |
 | MCP Gateway | Tool calls and inspected tool results routed through the gateway | Available |
-| Codex | Native lifecycle adapter | Planned |
+| Codex | `PreToolUse`, `PermissionRequest` enforcement; post-tool and session/subagent telemetry | Experimental |
 
 The native hooks delegate to the existing AgentGuard SDK and policy engine; they do not introduce a second security engine. Tool names and arguments are checked before the host executes the action.
 
@@ -451,8 +451,8 @@ Without Docker: `pip install -r requirements.txt && gunicorn wsgi:app --bind 0.0
 
 | Status | Item |
 |---|---|
-| ✅ Shipped | Three-layer detection · taint tracking · runtime risk and trajectory analysis · human approval queue · signed decisions · multi-tenant collector · MCP server and gateway · Claude Code and Cursor native hook adapters (first pass) · company SSO (OIDC) · public benchmark |
-| 🔨 Next | Integration registry and event conformance tests · post-tool result inspection · Codex native adapter · "Why was this blocked?" view · documentation site |
+| ✅ Shipped | Three-layer detection · taint tracking · runtime risk and trajectory analysis · human approval queue · signed decisions · multi-tenant collector · MCP server and gateway · Claude Code, Cursor and Codex native hook adapters (experimental; event coverage documented) · company SSO (OIDC) · public benchmark |
+| 🔨 Next | Scoped subagent authority propagation · deeper result-side inspection across native integrations · "Why was this blocked?" view · documentation site |
 | 🔭 Later | OpenTelemetry export · judge router across models · CLI · scoped agent-to-agent delegation · hierarchical revocation · cross-agent data lineage · finer-grained human RBAC |
 
 Roadmap items are subject to change.

@@ -27,9 +27,9 @@ This document is the integration coverage reference. It distinguishes a working 
 
 | Agent | Connection method | Status | Current coverage |
 |---|---|---|---|
-| Claude Code | Native `PreToolUse` hook; MCP also available | **Experimental** | Matched pre-tool events |
-| Cursor | Native hooks; MCP also available | **Experimental** | `preToolUse`, `beforeShellExecution`, `beforeMCPExecution` |
-| OpenAI Codex | Native lifecycle adapter | **Planned** | No native adapter shipped |
+| Claude Code | Native hooks; MCP also available | **Experimental** | `PreToolUse` enforces; `PostToolUse`, `PostToolUseFailure`, session and subagent lifecycle are telemetry |
+| Cursor | Native hooks; MCP also available | **Experimental** | `preToolUse`, `beforeShellExecution`, `beforeMCPExecution` enforce; no result/lifecycle hooks |
+| OpenAI Codex | Native command hooks | **Experimental** | `PreToolUse` and `PermissionRequest` enforce; `PostToolUse`, session and subagent lifecycle are telemetry |
 | Gemini CLI | MCP where supported by the client configuration | **Protocol-compatible** | MCP-routed calls only; no dedicated native hook adapter |
 | GitHub Copilot | MCP where supported by the client/product surface | **Protocol-compatible** | MCP-routed calls only; no dedicated native hook adapter |
 | OpenCode | MCP where supported by the client configuration | **Protocol-compatible** | MCP-routed calls only; no dedicated native hook adapter |
@@ -69,7 +69,7 @@ There are currently no dedicated vendor-specific adapters for business-agent pro
 
 1. **Only intercepted traffic is governed.** A gateway cannot inspect a direct connection to an upstream server that bypasses it. A hook cannot govern events the host does not emit or the configured hook does not match.
 2. **MCP is not a universal operating-system boundary.** MCP-only integration does not automatically intercept direct shell commands, filesystem access, browser actions, or other native tools.
-3. **Pre-execution and result inspection are different controls.** Native Claude Code and Cursor hooks currently provide initial pre-execution coverage; do not assume they inspect every tool result or lifecycle event.
+3. **Pre-execution and telemetry are different controls.** Claude Code and Codex expose post-tool and lifecycle events for telemetry; Cursor's current adapter covers pre-execution hooks only. Result/lifecycle telemetry cannot undo or deny an action that already ran.
 4. **No complete multi-agent delegation adapter is shipped.** Cross-agent delegation, scoped authority propagation, hierarchical revocation and complete cross-agent lineage remain roadmap work.
 5. **Fail-closed behavior is configuration- and integration-specific.** Review the relevant hook or gateway documentation and test collector outages, timeouts, malformed events and missing credentials before production use.
 6. **Defense in depth remains necessary.** Keep least-privilege host permissions, credential isolation, network controls and OS/container sandboxing. Cerbere is not an OS sandbox and does not guarantee detection of every attack.
@@ -77,6 +77,8 @@ There are currently no dedicated vendor-specific adapters for business-agent pro
 ## Setup documentation
 
 - [Native coding-agent hooks](docs/coding-agent-integrations.md)
+- [Codex native hooks](docs/codex-native-hooks.md)
+- [Shared native decision bridge](docs/native-decision-bridge.md)
 - [MCP server and gateway](mcp/README.md)
 - [Python SDK quick start](README.md#-quick-start)
 - [Self-hosting](docs/SELF_HOSTING.md)
