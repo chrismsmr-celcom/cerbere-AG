@@ -103,8 +103,8 @@ def test_codex_post_tool_failure_does_not_claim_to_undo_execution():
         authorize=lambda event: (_ for _ in ()).throw(RuntimeError("collector unavailable")),
     )
     assert not allowed
-    assert response["decision"] == "block"
-    assert "collector unavailable" in response["reason"]
+    assert "systemMessage" in response
+    assert "collector unavailable" in response["systemMessage"]
 
 
 def test_unsupported_codex_event_is_rejected():
