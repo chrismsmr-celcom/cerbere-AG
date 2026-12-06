@@ -41,7 +41,7 @@ export AGENTGUARD_ENFORCEMENT_MODE="enforce"
 python collector/mcp_gateway.py -- npx -y @modelcontextprotocol/server-filesystem /tmp
 ```
 
-Set `AGENTGUARD_MCP_ALLOWED_TOOLS=*` only when intentionally allowing every
+The gateway exits before opening the upstream process when the allowlist is missing, empty, malformed, or the budget is invalid.\n\nSet `AGENTGUARD_MCP_ALLOWED_TOOLS=*` only when intentionally allowing every
 upstream tool. The wildcard cannot be combined with individual tool names.
 
 Optional:
