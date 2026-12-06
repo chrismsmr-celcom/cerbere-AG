@@ -28,6 +28,8 @@ class NormalizedHookEvent:
     arguments: dict[str, Any]
     event_name: str
     session_id: str | None = None
+    event_kind: str = "tool.pre"
+    metadata: dict[str, Any] | None = None
 
 
 def _object(value: Any) -> dict[str, Any]:
@@ -58,23 +60,62 @@ def normalize_hook_event(
     agent = agent.strip().lower()
 
     if agent == "claude-code":
-        if event and event != "PreToolUse":
+        supported = {
+            "PreToolUse", "PostToolUse", "PostToolUseFailure",
+            "SessionStart", "SessionEnd", "SubagentStart", "SubagentStop",
+        }
+        if event and event not in supported:
             raise ValueError(f"Unsupported Claude Code event: {event}")
+        event = event or "PreToolUse"
         name = str(payload.get("tool_name") or "").strip()
-        if not name:
-            raise ValueError("Claude Code payload is missing tool_name")
-        args = _object(payload.get("tool_input"))
-        # Preserve the server/tool boundary rather than treating two MCP
-        # servers' identically named tools as the same capability.
-        if name.startswith("mcp__"):
-            parts = name.split("__", 2)
-            if len(parts) == 3 and parts[1] and parts[2]:
-                name = f"mcp:{parts[1]}:{parts[2]}"
+        metadata: dict[str, Any] = {"host_event_name": event}
+        event_kind = "tool.pre"
+        if event in {"PreToolUse", "PostToolUse", "PostToolUseFailure"}:
+            if not name:
+                raise ValueError(f"Claude Code {event} payload is missing tool_name")
+            args = _object(payload.get("tool_input"))
+            if event == "PostToolUse":
+                event_kind = "tool.result"
+                metadata["status"] = "completed"
+                response = payload.get("tool_response")
+                if response is not None:
+                    metadata["result_type"] = type(response).__name__
+            elif event == "PostToolUseFailure":
+                event_kind = "tool.result"
+                metadata["status"] = "failed"
+                error = payload.get("error")
+                if isinstance(error, str) and error:
+                    metadata["error_type"] = "ToolExecutionError"
+            # Preserve the server/tool boundary rather than treating two MCP
+            # servers' identically named tools as the same capability.
+            if name.startswith("mcp__"):
+                parts = name.split("__", 2)
+                if len(parts) == 3 and parts[1] and parts[2]:
+                    name = f"mcp:{parts[1]}:{parts[2]}"
+        else:
+            args = {}
+            name = "agent.lifecycle"
+            if event == "SessionStart":
+                event_kind = "agent.start"
+                metadata["source"] = str(payload.get("source") or "")[:128]
+            elif event == "SessionEnd":
+                event_kind = "agent.end"
+                metadata["reason"] = str(payload.get("reason") or "")[:128]
+            elif event == "SubagentStart":
+                event_kind = "agent.delegate"
+                metadata["subagent_id"] = str(payload.get("agent_id") or "")[:128]
+                metadata["subagent_type"] = str(payload.get("agent_type") or "")[:128]
+            elif event == "SubagentStop":
+                event_kind = "agent.end"
+                metadata["subagent_id"] = str(payload.get("agent_id") or "")[:128]
+                metadata["subagent_type"] = str(payload.get("agent_type") or "")[:128]
         return NormalizedHookEvent(
             tool_name=name,
             arguments=args,
-            event_name=event or "PreToolUse",
+            event_name=event,
             session_id=payload.get("session_id"),
+            event_kind=event_kind,
+            metadata=metadata,
         )
 
     if agent != "cursor":
@@ -161,11 +202,22 @@ def _authorize(event: NormalizedHookEvent) -> None:
         surface="coding",
         correlation_id=event.session_id,
     )
-    guard.guard_tool_call(
-        event.tool_name,
-        params=event.arguments,
-        func=lambda *args, **kwargs: None,
+    if event.event_kind == "tool.pre":
+        guard.guard_tool_call(
+            event.tool_name,
+            params=event.arguments,
+            func=lambda *args, **kwargs: None,
+        )
+        return
+
+    # Lifecycle and post-tool hooks are telemetry, not a second authorization
+    # point. Emit only bounded metadata; never forward raw tool output/errors.
+    guard._emit_agent_event(
+        event.event_kind,
+        tool_name=event.tool_name,
+        metadata=event.metadata or {},
     )
+    guard.flush()
 
 
 def run_hook(
