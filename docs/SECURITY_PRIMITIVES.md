@@ -12,6 +12,7 @@ not prove that every production request passes through it.
 | Canonical agent events | `agentguard/event_contract.py`, `agentguard/event_runtime.py` | Normalized event contract and runtime helpers. Enforcement depends on the adapter emitting the event. | Feed, traces, and event views where the collector receives the event. |
 | Unified decision engine | `agentguard/decision_engine.py`, `policy/` | Central policy evaluation. Each integration must call it; direct/unrouted host actions are outside coverage. | Policies, feed, approvals, decisions. |
 | Data taint and provenance | `agentguard/taint.py`, `agentguard/tool_contracts.py` | Labels and origin metadata can constrain tool use. Provenance must be supplied and propagated by the integration. | Flow and Agent Graph visualize recorded flows; they are not a substitute for configuring provenance. |
+| Telemetry masking and incident vault | `agentguard/masking.py`, `agentguard/vault.py` | Span masking redacts recognized values before collector transmission; IncidentVault seals values only during an explicitly opened incident. Neither prevents a raw secret from entering model context or provides general-purpose just-in-time credential resolution. | No general Secret Cloaking management surface is shipped. Incident reveal is a separate audited incident workflow. |
 | Tool contracts | `agentguard/tool_contracts.py` | Strict registry denies unknown tools; checks provenance, tenant/org boundary, data classes, and destination patterns. | No dedicated contract-management screen is currently documented. Do not imply contracts can be configured in the dashboard unless that UI is shipped. |
 | Delegation | `agentguard/delegation.py` | In-memory reference registry with scope, tenant, parent/child, expiry, and revocation checks. It is not durable or shared across processes. | No dedicated delegation-management screen is currently documented. |
 | Egress policy | `agentguard/egress.py` | Destination normalization and allow/deny evaluation. Not an OS firewall, DNS-rebinding defense, or network sandbox. | No dedicated egress-policy management screen is currently documented. |
@@ -36,6 +37,9 @@ not prove that every production request passes through it.
   not establish that the source events were truthful or complete.
 - Dashboard visualizations show evidence collected by Cerbere. They do not
   imply that every primitive has a dashboard configuration surface.
+- Secret Cloaking is a design target, not a shipped end-to-end guarantee. Do not
+  describe telemetry masking, taint tracking or incident capture as preventing
+  secrets from entering model context; see [the Secret Cloaking threat model](secret-cloaking.md).
 
 ## Required change checklist
 
