@@ -146,7 +146,11 @@ def test_native_hook_passes_host_session_as_correlation_id(monkeypatch):
         ("PostToolUseFailure", {"error": "secret-bearing raw error"}, "tool.result"),
         ("SessionStart", {"source": "startup"}, "agent.start"),
         ("SessionEnd", {"reason": "logout"}, "agent.end"),
-        ("SubagentStart", {"agent_id": "child-1", "agent_type": "Explore"}, "agent.delegate"),
+        (
+            "SubagentStart",
+            {"agent_id": "child-1", "agent_type": "Explore"},
+            "agent.delegate",
+        ),
         ("SubagentStop", {"agent_id": "child-1", "agent_type": "Explore"}, "agent.end"),
     ],
 )
@@ -168,8 +172,8 @@ def test_claude_lifecycle_events_normalize_without_raw_output(
 
 
 def test_claude_post_tool_failure_does_not_authorize_again(monkeypatch):
-    from agentguard.integrations.hooks import _authorize
     import agentguard
+    from agentguard.integrations.hooks import _authorize
 
     captured = {}
 

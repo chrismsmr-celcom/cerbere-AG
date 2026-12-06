@@ -61,8 +61,13 @@ def normalize_hook_event(
 
     if agent == "claude-code":
         supported = {
-            "PreToolUse", "PostToolUse", "PostToolUseFailure",
-            "SessionStart", "SessionEnd", "SubagentStart", "SubagentStop",
+            "PreToolUse",
+            "PostToolUse",
+            "PostToolUseFailure",
+            "SessionStart",
+            "SessionEnd",
+            "SubagentStart",
+            "SubagentStop",
         }
         if event and event not in supported:
             raise ValueError(f"Unsupported Claude Code event: {event}")
@@ -200,8 +205,13 @@ def _authorize(event: NormalizedHookEvent) -> None:
             "claude-code"
             if event.event_name
             in {
-                "PreToolUse", "PostToolUse", "PostToolUseFailure",
-                "SessionStart", "SessionEnd", "SubagentStart", "SubagentStop",
+                "PreToolUse",
+                "PostToolUse",
+                "PostToolUseFailure",
+                "SessionStart",
+                "SessionEnd",
+                "SubagentStart",
+                "SubagentStop",
             }
             else "cursor"
         ),
