@@ -54,6 +54,7 @@ class AgentEvent(BaseModel):
     org_id: str = Field(min_length=1, max_length=128)
     agent_id: str = Field(min_length=1, max_length=128)
     session_id: str | None = Field(default=None, max_length=128)
+    correlation_id: str | None = Field(default=None, max_length=128)
     parent_agent_id: str | None = Field(default=None, max_length=128)
     integration_id: str = Field(min_length=1, max_length=128)
     surface: str = Field(min_length=1, max_length=64)
@@ -80,6 +81,7 @@ class AgentEvent(BaseModel):
             "org_id": self.org_id,
             "agent_id": self.agent_id,
             "session_id": self.session_id,
+            "correlation_id": self.correlation_id,
             "parent_agent_id": self.parent_agent_id,
             "surface": self.surface,
             "integration_id": self.integration_id,
