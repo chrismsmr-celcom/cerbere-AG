@@ -61,5 +61,5 @@ required.
 
 ```bash
 pytest tests/test_decision_bridge.py tests/test_codex_hooks.py
-pytest tests/test_hooks.py
+pytest tests/test_coding_agent_hooks.py
 ```
