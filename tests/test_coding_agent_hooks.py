@@ -103,7 +103,6 @@ def test_non_object_payload_fails_closed():
         normalize_hook_event([], "claude-code")
 
 
-
 def test_native_hook_passes_host_session_as_correlation_id(monkeypatch):
     import agentguard
 

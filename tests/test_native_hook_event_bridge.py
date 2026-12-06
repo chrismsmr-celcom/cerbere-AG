@@ -63,7 +63,6 @@ def test_bridge_requires_trusted_identity():
         )
 
 
-
 def test_native_session_is_used_as_default_correlation_id():
     event = hook_payload_to_event(
         {
