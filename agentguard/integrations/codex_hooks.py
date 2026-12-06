@@ -6,6 +6,7 @@ PostToolUse and lifecycle events are telemetry only.
 """
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import sys
@@ -184,7 +185,9 @@ def run_codex_hook(
         return _codex_response(event_name, False, reason), False
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Cerbere Codex native hook adapter")
+    parser.parse_args(argv)
     try:
         payload = json.load(sys.stdin)
     except Exception as exc:
