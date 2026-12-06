@@ -190,10 +190,8 @@ def run_codex_hook(
         return _codex_response(event.event_name, True), True
     except Exception as exc:
         reason = f"Blocked by Cerbere: {str(exc).strip() or 'authorization failed'}"
-        # Only enforcement events can stop an action. Telemetry failures are
-        # surfaced as warnings; they cannot retroactively block completed work.
-        if event_name in _ENFORCEMENT_EVENTS:
-            return _codex_response(event_name, False, reason), False
+        # Enforcement events deny before execution. Telemetry failures only
+        # produce a warning because completed host actions cannot be undone.
         return _codex_response(event_name, False, reason), False
 
 
