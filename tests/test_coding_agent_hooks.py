@@ -167,7 +167,7 @@ def test_claude_lifecycle_events_normalize_without_raw_output(
     assert "secret-bearing raw error" not in str(event.metadata)
 
 
-def test_claude_post_tool_failure_does_not_authorize_again():
+def test_claude_post_tool_failure_does_not_authorize_again(monkeypatch):
     from agentguard.integrations.hooks import _authorize
     import agentguard
 
@@ -175,7 +175,7 @@ def test_claude_post_tool_failure_does_not_authorize_again():
 
     class FakeGuard:
         def __init__(self, **kwargs):
-            pass
+            captured["init"] = kwargs
 
         def _emit_agent_event(self, kind, **kwargs):
             captured["kind"] = kind
@@ -187,27 +187,20 @@ def test_claude_post_tool_failure_does_not_authorize_again():
         def guard_tool_call(self, *args, **kwargs):
             raise AssertionError("post-tool event must not authorize a second call")
 
-    import os
-    os.environ["AGENTGUARD_API_KEY"] = "test-key"
-    os.environ["AGENTGUARD_COLLECTOR_URL"] = "http://collector.test"
-    monkeypatch = pytest.MonkeyPatch()
+    monkeypatch.setenv("AGENTGUARD_API_KEY", "test-key")
+    monkeypatch.setenv("AGENTGUARD_COLLECTOR_URL", "http://collector.test")
     monkeypatch.setattr(agentguard, "AgentGuard", FakeGuard)
-    try:
-        event = normalize_hook_event(
-            {
-                "hook_event_name": "PostToolUseFailure",
-                "session_id": "session-2",
-                "tool_name": "Bash",
-                "tool_input": {"command": "false"},
-                "error": "private output must not be forwarded",
-            },
-            "claude-code",
-        )
-        _authorize(event)
-    finally:
-        monkeypatch.undo()
-        os.environ.pop("AGENTGUARD_API_KEY", None)
-        os.environ.pop("AGENTGUARD_COLLECTOR_URL", None)
+    event = normalize_hook_event(
+        {
+            "hook_event_name": "PostToolUseFailure",
+            "session_id": "session-2",
+            "tool_name": "Bash",
+            "tool_input": {"command": "false"},
+            "error": "private output must not be forwarded",
+        },
+        "claude-code",
+    )
+    _authorize(event)
 
     assert captured["kind"] == "tool.result"
     assert captured["metadata"]["status"] == "failed"
