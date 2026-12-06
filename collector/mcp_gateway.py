@@ -152,11 +152,13 @@ async def run_gateway(upstream_command: list[str]) -> None:
             try:
                 await loop.run_in_executor(_executor, _authorize, name, args)
             except Exception as exc:
+                approval_id = getattr(exc, "approval_id", None)
+                suffix = f" (approval_id={approval_id})" if approval_id else ""
                 sys.stderr.write(
-                    f"[agentguard-mcp-gateway] BLOCKED {name}: authorization failed: {exc}\n"
+                    f"[agentguard-mcp-gateway] BLOCKED {name}: authorization failed: {exc}{suffix}\n"
                 )
                 raise RuntimeError(
-                    "Blocked by CerbereAG: authorization failed (fail-closed)"
+                    f"Blocked by CerbereAG: authorization failed (fail-closed){suffix}"
                 ) from exc
 
             # 2. Seulement ici : transmission au serveur MCP réel.
