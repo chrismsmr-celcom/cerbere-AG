@@ -137,3 +137,76 @@ def test_native_hook_passes_host_session_as_correlation_id(monkeypatch):
     assert captured["correlation_id"] == "claude-session-42"
     assert captured["integration_id"] == "claude-code"
     assert captured["tool_name"] == "Bash"
+
+
+@pytest.mark.parametrize(
+    ("event_name", "payload_extra", "expected_kind"),
+    [
+        ("PostToolUse", {"tool_response": {"ok": True}}, "tool.result"),
+        ("PostToolUseFailure", {"error": "secret-bearing raw error"}, "tool.result"),
+        ("SessionStart", {"source": "startup"}, "agent.start"),
+        ("SessionEnd", {"reason": "logout"}, "agent.end"),
+        (
+            "SubagentStart",
+            {"agent_id": "child-1", "agent_type": "Explore"},
+            "agent.delegate",
+        ),
+        ("SubagentStop", {"agent_id": "child-1", "agent_type": "Explore"}, "agent.end"),
+    ],
+)
+def test_claude_lifecycle_events_normalize_without_raw_output(
+    event_name, payload_extra, expected_kind
+):
+    payload = {
+        "hook_event_name": event_name,
+        "session_id": "claude-session-99",
+        "tool_name": "Bash",
+        "tool_input": {"command": "pwd"},
+        **payload_extra,
+    }
+    event = normalize_hook_event(payload, "claude-code")
+    assert event.event_kind == expected_kind
+    assert event.session_id == "claude-session-99"
+    assert event.metadata["host_event_name"] == event_name
+    assert "secret-bearing raw error" not in str(event.metadata)
+
+
+def test_claude_post_tool_failure_does_not_authorize_again(monkeypatch):
+    import agentguard
+    from agentguard.integrations.hooks import _authorize
+
+    captured = {}
+
+    class FakeGuard:
+        def __init__(self, **kwargs):
+            captured["init"] = kwargs
+
+        def _emit_agent_event(self, kind, **kwargs):
+            captured["kind"] = kind
+            captured.update(kwargs)
+
+        def flush(self):
+            captured["flushed"] = True
+
+        def guard_tool_call(self, *args, **kwargs):
+            raise AssertionError("post-tool event must not authorize a second call")
+
+    monkeypatch.setenv("AGENTGUARD_API_KEY", "test-key")
+    monkeypatch.setenv("AGENTGUARD_COLLECTOR_URL", "http://collector.test")
+    monkeypatch.setattr(agentguard, "AgentGuard", FakeGuard)
+    event = normalize_hook_event(
+        {
+            "hook_event_name": "PostToolUseFailure",
+            "session_id": "session-2",
+            "tool_name": "Bash",
+            "tool_input": {"command": "false"},
+            "error": "private output must not be forwarded",
+        },
+        "claude-code",
+    )
+    _authorize(event)
+
+    assert captured["kind"] == "tool.result"
+    assert captured["metadata"]["status"] == "failed"
+    assert "private output" not in str(captured)
+    assert captured["flushed"] is True
