@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 import os
 from collections.abc import Callable
+from collections.abc import Mapping
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -31,6 +32,7 @@ def authorize_native_event(
     integration_id: str,
     default_agent_id: str,
     guard_factory: Callable[..., Any] | None = None,
+    guard_options: Mapping[str, Any] | None = None,
 ) -> None:
     """Evaluate a normalized native hook event through the shared AgentGuard SDK.
 
@@ -60,16 +62,19 @@ def authorize_native_event(
         guard_factory = AgentGuard
 
     try:
-        guard = guard_factory(
-            collector_url=collector_url,
+        guard_kwargs: dict[str, Any] = {
+            "collector_url": collector_url,
             api_key=api_key,
             agent_id=os.getenv("AGENTGUARD_AGENT_ID") or default_agent_id,
             fail_open=False,
             wait_for_approval=(mode == "enforce"),
             integration_id=integration_id,
             surface="coding",
-            correlation_id=getattr(event, "session_id", None),
-        )
+            "correlation_id": getattr(event, "session_id", None),
+        }
+        if guard_options:
+            guard_kwargs.update(guard_options)
+        guard = guard_factory(**guard_kwargs)
     except Exception:
         if mode == "observe" or not is_pre_tool:
             logger.warning(
