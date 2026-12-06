@@ -118,3 +118,30 @@ def test_shared_bridge_passes_adapter_policy_options_to_guard(
     assert captured["factory_kwargs"]["max_budget"] == 3.0
     assert captured["factory_kwargs"]["wait_for_approval"] is True
     assert captured["tool"] == "mcp:upstream:read_file"
+
+
+def test_adapter_options_cannot_override_bridge_enforcement(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from agentguard.integrations.decision_bridge import authorize_native_event
+
+    monkeypatch.setenv("AGENTGUARD_API_KEY", "ag-test")
+    monkeypatch.setenv("AGENTGUARD_COLLECTOR_URL", "http://collector.test")
+    monkeypatch.setenv("AGENTGUARD_ENFORCEMENT_MODE", "enforce")
+
+    event = SimpleNamespace(
+        event_kind="tool.pre",
+        event_name="tools/call",
+        tool_name="mcp:upstream:read_file",
+        arguments={},
+        session_id=None,
+        metadata={},
+    )
+    with pytest.raises(ValueError, match="cannot override"):
+        authorize_native_event(
+            event,
+            integration_id="mcp-gateway",
+            default_agent_id="mcp-client",
+            guard_factory=lambda **kwargs: object(),
+            guard_options={"wait_for_approval": False},
+        )
