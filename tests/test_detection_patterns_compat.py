@@ -7,7 +7,6 @@ module must remain a pure re-export so both entry points behave identically.
 from agentguard import patterns as sdk_patterns
 from collector import detection_patterns as collector_patterns
 
-
 EXPORTED_NAMES = (
     "DANGEROUS_COMMANDS_PATTERNS",
     "DIRECT_INJECTION_PATTERNS",
