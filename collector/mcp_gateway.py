@@ -188,6 +188,12 @@ def main() -> None:
         )
         sys.exit(2)
 
+    try:
+        _guard_options()
+    except (TypeError, ValueError) as exc:
+        sys.stderr.write(f"[agentguard-mcp-gateway] Invalid configuration: {exc}\\n")
+        sys.exit(2)
+
     upstream_command = argv[argv.index("--") + 1 :]
     asyncio.run(run_gateway(upstream_command))
 
