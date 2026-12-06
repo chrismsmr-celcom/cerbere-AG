@@ -159,7 +159,7 @@ def _codex_response(event_name: str, allowed: bool, reason: str = "") -> dict[st
             }
         }
     if event_name == "PostToolUse" and not allowed:
-        return {"decision": "block", "reason": reason}
+        return {"systemMessage": reason}
     if not allowed:
         return {"systemMessage": reason}
     return {}
