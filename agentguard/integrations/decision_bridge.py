@@ -55,38 +55,39 @@ def authorize_native_event(
         logger.warning("%s; event was not evaluated", message)
         return
 
+    reserved_options = {
+        "collector_url",
+        "api_key",
+        "agent_id",
+        "fail_open",
+        "wait_for_approval",
+        "integration_id",
+        "surface",
+        "correlation_id",
+    }
+    if guard_options and reserved_options.intersection(guard_options):
+        raise ValueError(
+            "guard_options cannot override decision bridge security settings"
+        )
+
+    guard_kwargs: dict[str, Any] = dict(guard_options or {})
+    guard_kwargs.update(
+        {
+            "collector_url": collector_url,
+            "api_key": api_key,
+            "agent_id": os.getenv("AGENTGUARD_AGENT_ID") or default_agent_id,
+            "fail_open": False,
+            "wait_for_approval": (mode == "enforce"),
+            "integration_id": integration_id,
+            "surface": "coding",
+            "correlation_id": getattr(event, "session_id", None),
+        }
+    )
+
     if guard_factory is None:
         from agentguard import AgentGuard
 
         guard_factory = AgentGuard
-
-        reserved_options = {
-            "collector_url",
-            "api_key",
-            "agent_id",
-            "fail_open",
-            "wait_for_approval",
-            "integration_id",
-            "surface",
-            "correlation_id",
-        }
-        if guard_options and reserved_options.intersection(guard_options):
-            raise ValueError(
-                "guard_options cannot override decision bridge security settings"
-            )
-        guard_kwargs: dict[str, Any] = dict(guard_options or {})
-        guard_kwargs.update(
-            {
-                "collector_url": collector_url,
-                "api_key": api_key,
-                "agent_id": os.getenv("AGENTGUARD_AGENT_ID") or default_agent_id,
-                "fail_open": False,
-                "wait_for_approval": (mode == "enforce"),
-                "integration_id": integration_id,
-                "surface": "coding",
-                "correlation_id": getattr(event, "session_id", None),
-            }
-        )
     try:
         guard = guard_factory(**guard_kwargs)
     except Exception:
