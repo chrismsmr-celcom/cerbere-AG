@@ -37,7 +37,7 @@ def hook_payload_to_event(
         org_id=org_id,
         agent_id=agent_id,
         session_id=normalized.session_id,
-        correlation_id=correlation_id,
+        correlation_id=correlation_id or normalized.session_id,
         integration_id=host,
         surface="coding",
         tool_name=normalized.tool_name,
