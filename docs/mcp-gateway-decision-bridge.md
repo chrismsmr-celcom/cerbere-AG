@@ -1,0 +1,72 @@
+# MCP Gateway Decision Bridge
+
+The stdio MCP gateway authorizes every `tools/call` through
+`agentguard.integrations.decision_bridge.authorize_native_event`, the same
+decision path used by the Claude Code, Cursor, and Codex native adapters.
+
+## Enforcement behavior
+
+- `AGENTGUARD_ENFORCEMENT_MODE=enforce` is the default. A denied decision,
+  approval requirement, missing credential, collector failure, or invalid
+  configuration prevents forwarding to the upstream MCP server.
+- `AGENTGUARD_ENFORCEMENT_MODE=observe` evaluates the call but never blocks
+  upstream execution. Policy failures and collector failures are logged by the
+  shared bridge. This mode is for rollout and measurement, not protection.
+- Invalid enforcement modes fail closed.
+- The gateway forwards `tools/list` unchanged. Only `tools/call` is an
+  authorization point.
+- Upstream execution happens only after the bridge returns successfully.
+  Upstream tool errors are returned as tool errors; they are not policy denials.
+
+The gateway keeps its MCP-specific tool allowlist, budget, and high-risk
+blocking settings as options passed into the shared bridge's AgentGuard
+factory. The shared bridge remains responsible for identity, integration
+metadata, approval waiting, and enforce/observe semantics.
+
+## Configuration
+
+Required:
+
+- `AGENTGUARD_API_KEY`
+- `AGENTGUARD_COLLECTOR_URL`
+- `AGENTGUARD_MCP_ALLOWED_TOOLS`
+
+Example:
+
+```bash
+export AGENTGUARD_API_KEY="ag_..."
+export AGENTGUARD_COLLECTOR_URL="https://collector.example"
+export AGENTGUARD_MCP_ALLOWED_TOOLS="read_file,write_file,list_directory"
+export AGENTGUARD_ENFORCEMENT_MODE="enforce"
+python collector/mcp_gateway.py -- npx -y @modelcontextprotocol/server-filesystem /tmp
+```
+
+Set `AGENTGUARD_MCP_ALLOWED_TOOLS=*` only when intentionally allowing every
+upstream tool. The wildcard cannot be combined with individual tool names.
+
+Optional:
+
+- `AGENTGUARD_MCP_SERVER_LABEL` (default: `upstream`)
+- `AGENTGUARD_MCP_WORKERS` (default: `4`)
+- `AGENTGUARD_MAX_BUDGET` (default: `5.0`)
+
+## Correlation and identity
+
+The gateway reports integration ID `mcp-gateway`, default agent ID
+`mcp-client`, and a namespaced tool name:
+`mcp:<server-label>:<tool-name>`. The current stdio gateway does not yet
+receive a stable MCP session identifier in its authorization callback, so
+`session_id` is currently unset. Do not treat separate gateway processes as
+one correlated session.
+
+## Security boundary
+
+The gateway controls whether a tool call is forwarded. It does not sandbox
+the upstream MCP server, validate the server's implementation, or prevent
+side effects initiated outside this gateway. Keep the upstream process and
+its filesystem/network permissions constrained independently.
+
+## Tests
+
+`tests/test_mcp_decision_bridge.py` covers allowlist parsing, normalized
+event construction, adapter policy forwarding, and denial propagation.
