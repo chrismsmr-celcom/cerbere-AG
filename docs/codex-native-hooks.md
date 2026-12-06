@@ -44,6 +44,18 @@ Restart Codex, run `/hooks`, and review/trust the Cerbere hook definitions. Code
 
 ## Decision semantics
 
+Codex, Claude Code and Cursor share the same native authorization bridge. Its
+mode is controlled by `AGENTGUARD_ENFORCEMENT_MODE` (`enforce` by default):
+
+- `enforce`: pre-tool decisions are applied and uncertainty fails closed.
+- `observe`: pre-tool decisions are evaluated and logged, but never prevent the
+  host action. Missing credentials or an unavailable collector means the
+  action was not evaluated; Cerbere warns and allows it.
+- Any other value is a configuration error and fails closed.
+
+See [the shared native decision bridge guide](native-decision-bridge.md) for
+approval and telemetry failure semantics.
+
 - A Cerbere denial during `PreToolUse` is returned using Codex's `permissionDecision: "deny"` response.
 - A Cerbere denial during `PermissionRequest` is returned using `decision.behavior: "deny"`.
 - If Cerbere cannot reach its collector or credentials are missing, enforcement events fail closed.
