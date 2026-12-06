@@ -1,0 +1,85 @@
+{
+  "description": "Cerbere AG runtime security hooks for Codex",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cerbere-codex-hook",
+            "timeout": 30,
+            "statusMessage": "Checking action with Cerbere"
+          }
+        ]
+      }
+    ],
+    "PermissionRequest": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cerbere-codex-hook",
+            "timeout": 30,
+            "statusMessage": "Checking approval with Cerbere"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cerbere-codex-hook",
+            "timeout": 10,
+            "statusMessage": "Recording action with Cerbere"
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cerbere-codex-hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cerbere-codex-hook",
+            "timeout": 3
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cerbere-codex-hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cerbere-codex-hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}
