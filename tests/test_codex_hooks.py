@@ -110,3 +110,76 @@ def test_codex_post_tool_failure_does_not_claim_to_undo_execution():
 def test_unsupported_codex_event_is_rejected():
     with pytest.raises(ValueError):
         normalize_codex_event({"hook_event_name": "UnknownEvent"})
+
+
+
+def test_codex_authorization_uses_shared_guard_and_host_correlation(monkeypatch):
+    import agentguard
+    from agentguard.integrations.codex_hooks import _authorize_codex
+
+    captured = {}
+
+    class FakeGuard:
+        def __init__(self, **kwargs):
+            captured["init"] = kwargs
+
+        def guard_tool_call(self, tool_name, params, func):
+            captured["tool_name"] = tool_name
+            captured["params"] = params
+            func()
+
+    monkeypatch.setenv("AGENTGUARD_API_KEY", "test-key")
+    monkeypatch.setenv("AGENTGUARD_COLLECTOR_URL", "http://collector.test")
+    monkeypatch.setattr(agentguard, "AgentGuard", FakeGuard)
+    event = normalize_codex_event({
+        "hook_event_name": "PreToolUse",
+        "session_id": "codex-session-42",
+        "tool_name": "Bash",
+        "tool_input": {"command": "pwd"},
+    })
+
+    _authorize_codex(event)
+
+    assert captured["init"]["integration_id"] == "codex"
+    assert captured["init"]["correlation_id"] == "codex-session-42"
+    assert captured["init"]["fail_open"] is False
+    assert captured["tool_name"] == "Bash"
+
+
+def test_codex_post_tool_authorization_only_emits_telemetry(monkeypatch):
+    import agentguard
+    from agentguard.integrations.codex_hooks import _authorize_codex
+
+    captured = {}
+
+    class FakeGuard:
+        def __init__(self, **kwargs):
+            captured["init"] = kwargs
+
+        def _emit_agent_event(self, kind, **kwargs):
+            captured["kind"] = kind
+            captured.update(kwargs)
+
+        def flush(self):
+            captured["flushed"] = True
+
+        def guard_tool_call(self, *args, **kwargs):
+            raise AssertionError("PostToolUse must not authorize a second time")
+
+    monkeypatch.setenv("AGENTGUARD_API_KEY", "test-key")
+    monkeypatch.setenv("AGENTGUARD_COLLECTOR_URL", "http://collector.test")
+    monkeypatch.setattr(agentguard, "AgentGuard", FakeGuard)
+    event = normalize_codex_event({
+        "hook_event_name": "PostToolUse",
+        "session_id": "codex-session-43",
+        "tool_name": "Bash",
+        "tool_input": {"command": "pwd"},
+        "tool_response": "must not be forwarded",
+    })
+
+    _authorize_codex(event)
+
+    assert captured["kind"] == "tool.result"
+    assert captured["metadata"]["status"] == "completed"
+    assert "must not be forwarded" not in str(captured)
+    assert captured["flushed"] is True
