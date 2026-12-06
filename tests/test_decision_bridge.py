@@ -64,9 +64,7 @@ def test_observe_allows_when_credentials_are_missing(
     monkeypatch.delenv("AGENTGUARD_API_KEY", raising=False)
     monkeypatch.delenv("AGENTGUARD_COLLECTOR_URL", raising=False)
 
-    authorize_native_event(
-        _event(), integration_id="codex", default_agent_id="codex"
-    )
+    authorize_native_event(_event(), integration_id="codex", default_agent_id="codex")
 
 
 def test_enforce_propagates_policy_denial(monkeypatch: pytest.MonkeyPatch) -> None:

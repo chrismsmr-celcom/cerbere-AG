@@ -21,9 +21,7 @@ def enforcement_mode() -> str:
     """Return the configured bridge mode; invalid values fail closed."""
     mode = os.getenv("AGENTGUARD_ENFORCEMENT_MODE", "enforce").strip().lower()
     if mode not in _ENFORCEMENT_MODES:
-        raise RuntimeError(
-            "AGENTGUARD_ENFORCEMENT_MODE must be 'observe' or 'enforce'"
-        )
+        raise RuntimeError("AGENTGUARD_ENFORCEMENT_MODE must be 'observe' or 'enforce'")
     return mode
 
 
