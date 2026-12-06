@@ -179,6 +179,7 @@ See [Works with](#-works-with) for Claude Code and Cursor.
 - [Framework and agent coverage](FRAMEWORK_COVERAGE.md)
 - [Agent operating skill](SKILL.md)
 - [Security primitive guarantees and limitations](docs/SECURITY_PRIMITIVES.md)
+- [Secret Cloaking threat model and data flow](docs/secret-cloaking.md) (design specification; not yet shipped)
 - [Project governance](GOVERNANCE.md)
 
 ## Coding agents
