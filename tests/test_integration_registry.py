@@ -11,7 +11,8 @@ def test_registry_reports_native_coding_agent_coverage():
     assert integrations["claude-code"]["enforcement"] == ("tool.pre",)
     assert integrations["cursor"]["status"] == "experimental"
     assert "shell.pre" in integrations["cursor"]["enforcement"]
-    assert integrations["codex"]["status"] == "planned"
+    assert integrations["codex"]["status"] == "experimental"
+    assert integrations["codex"]["enforcement"] == ("tool.pre",)
 
 
 def test_registry_reports_mcp_gateway_separately():
