@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -183,57 +182,28 @@ def _host_response(agent: str, allowed: bool, reason: str) -> dict[str, Any]:
 
 
 def _authorize(event: NormalizedHookEvent) -> None:
-    # The no-op is intentional: this hook authorizes the host's imminent call.
-    # The real tool remains owned and executed by Claude Code or Cursor.
-    from agentguard import AgentGuard
+    """Delegate native hook authorization to the shared decision bridge."""
+    from agentguard.integrations.decision_bridge import authorize_native_event
 
-    api_key = os.getenv("AGENTGUARD_API_KEY", "").strip()
-    collector_url = os.getenv("AGENTGUARD_COLLECTOR_URL", "").strip()
-    if not api_key or not collector_url:
-        raise RuntimeError(
-            "AGENTGUARD_API_KEY and AGENTGUARD_COLLECTOR_URL are required; "
-            "refusing unverified execution"
-        )
-
-    guard = AgentGuard(
-        collector_url=collector_url,
-        api_key=api_key,
-        agent_id=os.getenv("AGENTGUARD_AGENT_ID") or "coding-agent",
-        fail_open=False,
-        wait_for_approval=True,
-        integration_id=(
-            "claude-code"
-            if event.event_name
-            in {
-                "PreToolUse",
-                "PostToolUse",
-                "PostToolUseFailure",
-                "SessionStart",
-                "SessionEnd",
-                "SubagentStart",
-                "SubagentStop",
-            }
-            else "cursor"
-        ),
-        surface="coding",
-        correlation_id=event.session_id,
+    integration_id = (
+        "claude-code"
+        if event.event_name
+        in {
+            "PreToolUse",
+            "PostToolUse",
+            "PostToolUseFailure",
+            "SessionStart",
+            "SessionEnd",
+            "SubagentStart",
+            "SubagentStop",
+        }
+        else "cursor"
     )
-    if event.event_kind == "tool.pre":
-        guard.guard_tool_call(
-            event.tool_name,
-            params=event.arguments,
-            func=lambda *args, **kwargs: None,
-        )
-        return
-
-    # Lifecycle and post-tool hooks are telemetry, not a second authorization
-    # point. Emit only bounded metadata; never forward raw tool output/errors.
-    guard._emit_agent_event(
-        event.event_kind,
-        tool_name=event.tool_name,
-        metadata=event.metadata or {},
+    authorize_native_event(
+        event,
+        integration_id=integration_id,
+        default_agent_id="coding-agent",
     )
-    guard.flush()
 
 
 def run_hook(
