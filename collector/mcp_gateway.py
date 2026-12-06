@@ -6,7 +6,7 @@ Différence avec mcp_example.py :
   - mcp_gateway.py NE MODIFIE RIEN côté agent. Il s'agit d'un vrai serveur
     MCP qui se fait passer pour le serveur cible : l'agent s'y connecte
     normalement (stdio), la gateway forward tools/list tel quel, et
-    intercepte CHAQUE tools/call via AgentGuard avant de le transmettre au
+    intercepte CHAQUE tools/call via le bridge de décision partagé avant de le transmettre au
     serveur MCP réel en amont (lui-même lancé en subprocess stdio).
 
 Cas d'usage : plusieurs agents/équipes partagent les mêmes serveurs MCP
@@ -23,7 +23,7 @@ Topologie :
         ▼
     AgentGuard MCP Gateway (ce fichier)
         │  tools/list  -> forward tel quel
-        │  tools/call  -> guard.guard_tool_call() AVANT forward
+        │  tools/call  -> shared decision bridge AVANT forward
         ▼
     Serveur MCP réel (subprocess stdio, ex: @modelcontextprotocol/server-filesystem)
 
