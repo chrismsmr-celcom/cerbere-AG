@@ -51,18 +51,11 @@ WHITELIST DES OUTILS :
 import asyncio
 import os
 import sys
+from typing import Any
 
 sys.path.insert(0, os.path.dirname(__file__))
 
 from concurrent.futures import ThreadPoolExecutor
-
-from agentguard import SecurityException
-from agentguard.sdk import AgentGuard
-
-try:
-    from agentguard import ApprovalRequiredException
-except ImportError:  # SDK plus ancien : l'approbation remonte comme SecurityException
-    ApprovalRequiredException = SecurityException
 
 _executor = ThreadPoolExecutor(
     max_workers=int(os.environ.get("AGENTGUARD_MCP_WORKERS", "4"))
@@ -70,79 +63,57 @@ _executor = ThreadPoolExecutor(
 SERVER_LABEL = os.environ.get("AGENTGUARD_MCP_SERVER_LABEL", "upstream")
 
 
-def _build_allowed_tools() -> list[str]:
-    """Construit la whitelist d'outils depuis l'environnement.
-
-    Fail-closed : sans AGENTGUARD_MCP_ALLOWED_TOOLS défini, la gateway
-    refuse de démarrer avec un message explicite plutôt que de tourner
-    avec une whitelist symbolique qui ne protège rien.
-    """
-    raw = os.environ.get("AGENTGUARD_MCP_ALLOWED_TOOLS", "").strip()
-
-    if not raw:
-        sys.stderr.write(
-            "\n❌ AGENTGUARD_MCP_ALLOWED_TOOLS n'est pas défini.\n"
-            "   La gateway refuse de démarrer sans une whitelist explicite.\n\n"
-            "   Définis les outils du serveur MCP autorisés, séparés par virgules :\n"
-            '     export AGENTGUARD_MCP_ALLOWED_TOOLS="read_file,write_file,list_directory"\n\n'
-            "   Pour autoriser explicitement TOUS les outils du serveur (choix conscient) :\n"
-            '     export AGENTGUARD_MCP_ALLOWED_TOOLS="*"\n'
-            "   (dans ce cas, la protection repose sur les autres couches AgentGuard :\n"
-            "    budget, taint tracking, runtime risk — pas sur la whitelist d'outils)\n\n"
+def _build_allowed_tools(raw: str | None = None) -> list[str]:
+    """Build the required MCP tool allowlist without import-time process exits."""
+    configured = os.environ.get("AGENTGUARD_MCP_ALLOWED_TOOLS", "") if raw is None else raw
+    configured = configured.strip()
+    if not configured:
+        raise ValueError(
+            "AGENTGUARD_MCP_ALLOWED_TOOLS must explicitly list allowed tools "
+            "or be set to '*'"
         )
-        sys.exit(2)
-
-    tools = [t.strip() for t in raw.split(",") if t.strip()]
-
+    tools = [tool.strip() for tool in configured.split(",") if tool.strip()]
     if not tools:
-        sys.stderr.write("\n❌ AGENTGUARD_MCP_ALLOWED_TOOLS est vide ou mal formé.\n\n")
-        sys.exit(2)
-
+        raise ValueError("AGENTGUARD_MCP_ALLOWED_TOOLS is empty or malformed")
     if "*" in tools:
+        if len(tools) != 1:
+            raise ValueError("'*' cannot be combined with individual MCP tool names")
         sys.stderr.write(
-            "\n⚠️  AGENTGUARD_MCP_ALLOWED_TOOLS='*' : TOUS les outils du serveur amont "
-            "sont autorisés.\n"
-            "   La protection repose uniquement sur les autres couches AgentGuard "
-            "(budget, taint, runtime risk).\n"
-            "   Assure-toi que c'est un choix délibéré.\n\n"
+            "[agentguard-mcp-gateway] WARNING: all upstream tools are explicitly allowed; "
+            "other AgentGuard policies remain active.\\n"
         )
         return [f"mcp:{SERVER_LABEL}:*"]
-
-    # Préfixage : la gateway nomme les outils "mcp:<label>:<tool>"
-    return [f"mcp:{SERVER_LABEL}:{t}" for t in tools]
+    return [f"mcp:{SERVER_LABEL}:{tool}" for tool in tools]
 
 
-ALLOWED_TOOLS = _build_allowed_tools()
-
-guard = AgentGuard(
-    collector_url=os.environ.get("AGENTGUARD_COLLECTOR_URL", "http://localhost:8080"),
-    api_key=os.environ.get("AGENTGUARD_API_KEY"),
-    policies=[
-        {"type": "tool_whitelist", "allowed_tools": ALLOWED_TOOLS},
-    ],
-    max_budget=float(os.environ.get("AGENTGUARD_MAX_BUDGET", "5.0")),
-    block_on_high=True,
-)
-
-sys.stderr.write(
-    f"[agentguard-mcp-gateway] server='{SERVER_LABEL}' "
-    f"allowed_tools={ALLOWED_TOOLS} "
-    f"budget={os.environ.get('AGENTGUARD_MAX_BUDGET', '5.0')}\n"
-)
+def _guard_options() -> dict[str, Any]:
+    return {
+        "policies": [
+            {"type": "tool_whitelist", "allowed_tools": _build_allowed_tools()},
+        ],
+        "max_budget": float(os.environ.get("AGENTGUARD_MAX_BUDGET", "5.0")),
+        "block_on_high": True,
+    }
 
 
 def _authorize(tool_name: str, arguments: dict) -> None:
-    """Fait autoriser l'appel par AgentGuard. Lève une exception s'il est refusé.
+    """Authorize an MCP call through the shared native decision bridge."""
+    from agentguard.integrations.decision_bridge import authorize_native_event
+    from agentguard.integrations.hooks import NormalizedHookEvent
 
-    Synchrone (le SDK l'est) : la gateway l'exécute dans un thread.
-    La fonction passée à guard_tool_call est volontairement un no-op : le
-    VRAI appel amont est fait par la gateway, uniquement si cette fonction
-    revient sans exception.
-    """
-    guard.guard_tool_call(
-        f"mcp:{SERVER_LABEL}:{tool_name}",
-        params=arguments,
-        func=lambda *args, **kwargs: None,
+    event = NormalizedHookEvent(
+        tool_name=f"mcp:{SERVER_LABEL}:{tool_name}",
+        arguments=arguments,
+        event_name="tools/call",
+        session_id=None,
+        event_kind="tool.pre",
+        metadata={"mcp_server": SERVER_LABEL, "upstream_tool": tool_name},
+    )
+    authorize_native_event(
+        event,
+        integration_id="mcp-gateway",
+        default_agent_id="mcp-client",
+        guard_options=_guard_options(),
     )
 
 
@@ -180,17 +151,12 @@ async def run_gateway(upstream_command: list[str]) -> None:
             # 1. Autorisation AVANT tout forward. Fail-closed sur toute exception.
             try:
                 await loop.run_in_executor(_executor, _authorize, name, args)
-            except (ApprovalRequiredException, SecurityException) as exc:
-                approval_id = getattr(exc, "approval_id", None)
-                suffix = f" (approval_id={approval_id})" if approval_id else ""
-                sys.stderr.write(f"[agentguard-mcp-gateway] BLOCKED {name}: {exc}\n")
-                raise RuntimeError(f"Blocked by CerbereAG: {exc}{suffix}") from exc
             except Exception as exc:
                 sys.stderr.write(
-                    f"[agentguard-mcp-gateway] DENIED {name}: authorization error: {exc}\n"
+                    f"[agentguard-mcp-gateway] BLOCKED {name}: authorization failed: {exc}\\n"
                 )
                 raise RuntimeError(
-                    "Blocked by CerbereAG: authorization unavailable (fail-closed)"
+                    "Blocked by CerbereAG: authorization failed (fail-closed)"
                 ) from exc
 
             # 2. Seulement ici : transmission au serveur MCP réel.
