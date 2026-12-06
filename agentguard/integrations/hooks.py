@@ -197,7 +197,13 @@ def _authorize(event: NormalizedHookEvent) -> None:
         fail_open=False,
         wait_for_approval=True,
         integration_id=(
-            "claude-code" if event.event_name == "PreToolUse" else "cursor"
+            "claude-code"
+            if event.event_name
+            in {
+                "PreToolUse", "PostToolUse", "PostToolUseFailure",
+                "SessionStart", "SessionEnd", "SubagentStart", "SubagentStop",
+            }
+            else "cursor"
         ),
         surface="coding",
         correlation_id=event.session_id,
