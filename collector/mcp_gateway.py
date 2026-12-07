@@ -195,13 +195,18 @@ def _authorize(tool_name: str, arguments: dict) -> None:
     from agentguard.integrations.decision_bridge import authorize_native_event
     from agentguard.integrations.hooks import NormalizedHookEvent
 
+    authorization_attempt_id = f"mcp-authorization-{uuid4().hex}"
     event = NormalizedHookEvent(
         tool_name=f"mcp:{SERVER_LABEL}:{tool_name}",
         arguments=arguments,
         event_name="tools/call",
         session_id=None,
         event_kind="tool.pre",
-        metadata={"mcp_server": SERVER_LABEL, "upstream_tool": tool_name},
+        metadata={
+            "mcp_server": SERVER_LABEL,
+            "upstream_tool": tool_name,
+            "authorization_attempt_id": authorization_attempt_id,
+        },
     )
     authorize_native_event(
         event,
@@ -209,6 +214,7 @@ def _authorize(tool_name: str, arguments: dict) -> None:
         default_agent_id="mcp-client",
         guard_options=_guard_options(),
     )
+    return authorization_attempt_id
 
 
 def _validate_secret_arguments(secret_context, tool_name: str, arguments: dict):
@@ -227,13 +233,19 @@ def _validate_secret_arguments(secret_context, tool_name: str, arguments: dict):
     return cloaker
 
 
-def _resolve_secret_arguments(secret_context, tool_name: str, arguments: dict):
-    """Re-authorize and resolve registered references immediately before forwarding."""
+def _resolve_secret_arguments(
+    secret_context,
+    tool_name: str,
+    arguments: dict,
+    authorization_attempt_id: str,
+):
+    """Resolve only after the successful shared bridge check for this exact call."""
     from agentguard.integrations.mcp_secret_cloaking import MCPSecretCloaker
 
-    def reauthorize_secret_use(**_metadata):
-        _authorize(tool_name, arguments)
-        return True
+    def confirm_authorized_attempt(**metadata):
+        return (
+            metadata.get("authorization_attempt_id") == authorization_attempt_id
+        )
 
     cloaker = MCPSecretCloaker(
         secret_context["registry"],
@@ -241,11 +253,12 @@ def _resolve_secret_arguments(secret_context, tool_name: str, arguments: dict):
         org_id=secret_context["org_id"],
         agent_id=secret_context["agent_id"],
         session_id=secret_context["session_id"],
-        policy_authorizer=reauthorize_secret_use,
+        policy_authorizer=confirm_authorized_attempt,
     )
     resolved = cloaker.resolve_arguments(
         arguments,
         tool_name=f"mcp:{SERVER_LABEL}:{tool_name}",
+        authorization_attempt_id=authorization_attempt_id,
     )
     return cloaker, resolved
 
@@ -318,7 +331,9 @@ async def run_gateway(upstream_command: list[str]) -> None:
 
             # 2. Authorize before any upstream forwarding. Fail closed.
             try:
-                await loop.run_in_executor(_executor, _authorize, name, args)
+                authorization_attempt_id = await loop.run_in_executor(
+                    _executor, _authorize, name, args
+                )
             except Exception as exc:
                 approval_id = getattr(exc, "approval_id", None)
                 suffix = f" (approval_id={approval_id})" if approval_id else ""
@@ -338,6 +353,7 @@ async def run_gateway(upstream_command: list[str]) -> None:
                         secret_context,
                         name,
                         args,
+                        authorization_attempt_id,
                     )
                 except Exception as exc:
                     sys.stderr.write(
