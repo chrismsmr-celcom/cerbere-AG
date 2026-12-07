@@ -116,11 +116,22 @@ class GrantSigner:
         audience: str,
         ttl_seconds: int = 30,
     ) -> str:
-        if isinstance(secret_version, bool) or not isinstance(secret_version, int) or secret_version < 1:
+        if (
+            isinstance(secret_version, bool)
+            or not isinstance(secret_version, int)
+            or secret_version < 1
+        ):
             raise ValueError("Secret version must be a positive integer")
         required = (
-            reference_id, tenant_id, org_id, agent_id, tool_name,
-            argument_path, operation_hash, authorization_attempt_id, audience,
+            reference_id,
+            tenant_id,
+            org_id,
+            agent_id,
+            tool_name,
+            argument_path,
+            operation_hash,
+            authorization_attempt_id,
+            audience,
         )
         if not all(isinstance(item, str) and item.strip() for item in required):
             raise ValueError("All grant scope fields must be non-empty")
@@ -152,9 +163,7 @@ class GrantSigner:
             "expires_at": now + ttl_seconds,
         }
         encoded = _b64encode(_canonical_json(payload))
-        signature = self._private_key.sign(
-            _GRANT_PREFIX + encoded.encode("ascii")
-        )
+        signature = self._private_key.sign(_GRANT_PREFIX + encoded.encode("ascii"))
         return encoded + "." + _b64encode(signature)
 
 
@@ -193,7 +202,9 @@ class EncryptedSecretStore:
                 os.chmod(database_path, 0o600)
             except OSError:
                 self._db.close()
-                raise PermissionError("Unable to restrict Secret Store database permissions") from None
+                raise PermissionError(
+                    "Unable to restrict Secret Store database permissions"
+                ) from None
         self._db.execute("PRAGMA foreign_keys = ON")
         self._db.execute("PRAGMA journal_mode = WAL")
         self._initialize()
@@ -241,15 +252,15 @@ class EncryptedSecretStore:
                 raise RuntimeError("Unsupported Secret Store schema version")
 
     @staticmethod
-    def _aad(
-        reference_id: str, tenant_id: str, org_id: str, version: int
-    ) -> bytes:
-        return _AAD_PREFIX + _canonical_json({
-            "reference_id": reference_id,
-            "tenant_id": tenant_id,
-            "org_id": org_id,
-            "version": version,
-        })
+    def _aad(reference_id: str, tenant_id: str, org_id: str, version: int) -> bytes:
+        return _AAD_PREFIX + _canonical_json(
+            {
+                "reference_id": reference_id,
+                "tenant_id": tenant_id,
+                "org_id": org_id,
+                "version": version,
+            }
+        )
 
     def register(
         self,
@@ -295,9 +306,19 @@ class EncryptedSecretStore:
                     expires_at,nonce,ciphertext
                 ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (
-                    reference_id, tenant_id, org_id, agent_id, session_id,
-                    source_type, source_id, classification, version, now,
-                    expires_at, nonce, ciphertext,
+                    reference_id,
+                    tenant_id,
+                    org_id,
+                    agent_id,
+                    session_id,
+                    source_type,
+                    source_id,
+                    classification,
+                    version,
+                    now,
+                    expires_at,
+                    nonce,
+                    ciphertext,
                 ),
             )
         return StoredSecret(
@@ -343,9 +364,7 @@ class EncryptedSecretStore:
         encoded, encoded_signature = signed_grant.split(".", 1)
         try:
             signature = _b64decode(encoded_signature)
-            self._grant_key.verify(
-                signature, _GRANT_PREFIX + encoded.encode("ascii")
-            )
+            self._grant_key.verify(signature, _GRANT_PREFIX + encoded.encode("ascii"))
             payload = json.loads(_b64decode(encoded))
         except (ValueError, UnicodeError, json.JSONDecodeError, InvalidSignature):
             raise PermissionError("Invalid resolution grant") from None
@@ -396,14 +415,24 @@ class EncryptedSecretStore:
                 if row is None:
                     raise PermissionError("Secret reference is unavailable")
                 (
-                    stored_tenant, stored_org, stored_agent, stored_session,
-                    version, secret_expiry, revoked_at, nonce, ciphertext,
+                    stored_tenant,
+                    stored_org,
+                    stored_agent,
+                    stored_session,
+                    version,
+                    secret_expiry,
+                    revoked_at,
+                    nonce,
+                    ciphertext,
                 ) = row
                 if (
                     payload.get("secret_version") != version
-                    or stored_tenant != tenant_id or stored_org != org_id
-                    or stored_agent != agent_id or stored_session != session_id
-                    or revoked_at is not None or secret_expiry <= time.time()
+                    or stored_tenant != tenant_id
+                    or stored_org != org_id
+                    or stored_agent != agent_id
+                    or stored_session != session_id
+                    or revoked_at is not None
+                    or secret_expiry <= time.time()
                 ):
                     raise PermissionError("Secret reference is unavailable")
                 self._db.execute(
@@ -416,7 +445,9 @@ class EncryptedSecretStore:
                 return plaintext.decode("utf-8")
             except sqlite3.IntegrityError:
                 self._db.execute("ROLLBACK")
-                raise PermissionError("Resolution grant has already been consumed") from None
+                raise PermissionError(
+                    "Resolution grant has already been consumed"
+                ) from None
             except Exception:
                 if self._db.in_transaction:
                     self._db.execute("ROLLBACK")
