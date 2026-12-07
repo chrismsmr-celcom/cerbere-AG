@@ -234,6 +234,54 @@ def test_expired_grant_is_denied(tmp_path, monkeypatch):
     store.close()
 
 
+def test_secret_max_uses_is_enforced_across_distinct_signed_grants(tmp_path):
+    store, signer, _ = build_store(tmp_path / "secrets.sqlite3")
+    secret = store.register(
+        "synthetic-db-password-123",
+        tenant_id="tenant-a",
+        org_id="org-a",
+        agent_id="agent-a",
+        session_id="session-a",
+        source_type="environment",
+        source_id="DATABASE_PASSWORD",
+        ttl_seconds=300,
+        max_uses=1,
+    )
+    first_grant, first_digest, first_attempt, _ = make_grant(signer, secret)
+    second_grant, second_digest, second_attempt, _ = make_grant(signer, secret)
+
+    assert resolve(store, first_grant, first_digest, first_attempt) == "synthetic-db-password-123"
+    with pytest.raises(PermissionError, match="usage limit exhausted"):
+        resolve(store, second_grant, second_digest, second_attempt)
+    store.close()
+
+
+def test_schema_v1_is_migrated_with_safe_single_use_defaults(tmp_path):
+    db = tmp_path / "secrets.sqlite3"
+    store, _, _ = build_store(db)
+    store.close()
+    connection = sqlite3.connect(db)
+    connection.execute("ALTER TABLE secret_records DROP COLUMN max_uses")
+    connection.execute("ALTER TABLE secret_records DROP COLUMN uses")
+    connection.execute(
+        "UPDATE secret_store_meta SET value='1' WHERE key='schema_version'"
+    )
+    connection.commit()
+    connection.close()
+
+    migrated, _, _ = build_store(db)
+    columns = {
+        row[1]
+        for row in migrated._db.execute("PRAGMA table_info(secret_records)").fetchall()
+    }
+    version = migrated._db.execute(
+        "SELECT value FROM secret_store_meta WHERE key='schema_version'"
+    ).fetchone()[0]
+    assert {"max_uses", "uses"} <= columns
+    assert version == "2"
+    migrated.close()
+
+
 def test_ciphertext_tampering_fails_closed(tmp_path):
     db = tmp_path / "secrets.sqlite3"
     store, signer, _ = build_store(db)
