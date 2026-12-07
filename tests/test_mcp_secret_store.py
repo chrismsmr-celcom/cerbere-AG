@@ -160,21 +160,21 @@ def test_persistent_binding_keeps_quota_across_store_restart(tmp_path):
     private_key = Ed25519PrivateKey.generate()
     signer = GrantSigner(private_key)
     database = tmp_path / "restart.sqlite3"
-    kwargs = dict(
-        encryption_key=b"R" * 32,
-        grant_public_key=signer.public_key_bytes,
-        audience="mcp-gateway:db",
-    )
-    scope = dict(
-        binding_id="stable-binding-id",
-        tenant_id="tenant-a",
-        org_id="org-a",
-        agent_id="agent-a",
-        source_type="environment",
-        source_id="DATABASE_PASSWORD",
-        ttl_seconds=300,
-        max_uses=2,
-    )
+    kwargs = {
+        "encryption_key": b"R" * 32,
+        "grant_public_key": signer.public_key_bytes,
+        "audience": "mcp-gateway:db",
+    }
+    scope = {
+        "binding_id": "stable-binding-id",
+        "tenant_id": "tenant-a",
+        "org_id": "org-a",
+        "agent_id": "agent-a",
+        "source_type": "environment",
+        "source_id": "DATABASE_PASSWORD",
+        "ttl_seconds": 300,
+        "max_uses": 2,
+    }
     first_store = EncryptedSecretStore(database, **kwargs)
     first = first_store.register_binding("restart-secret-value", **scope)
     assert first.session_id is None
@@ -229,14 +229,14 @@ def test_persistent_binding_rejects_revocation_and_rotates_changed_value(tmp_pat
         grant_public_key=signer.public_key_bytes,
         audience="mcp-gateway:db",
     )
-    scope = dict(
-        binding_id="binding-revocation",
-        tenant_id="tenant-a",
-        org_id="org-a",
-        agent_id="agent-a",
-        source_type="environment",
-        source_id="DATABASE_PASSWORD",
-    )
+    scope = {
+        "binding_id": "binding-revocation",
+        "tenant_id": "tenant-a",
+        "org_id": "org-a",
+        "agent_id": "agent-a",
+        "source_type": "environment",
+        "source_id": "DATABASE_PASSWORD",
+    }
     original = store.register_binding("original-secret-value", **scope)
     rotated = store.register_binding("rotated-secret-value", **scope)
     assert rotated.reference_id != original.reference_id
