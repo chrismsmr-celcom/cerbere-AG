@@ -75,12 +75,14 @@ def test_explicit_environment_secret_binding_cloaks_result_and_resolves_at_tool_
 
     def authorize(tool_name, arguments):
         authorizations.append((tool_name, arguments))
+        return "attempt-123"
 
     monkeypatch.setattr(mod, "_authorize", authorize)
     cloaker, forwarded = mod._resolve_secret_arguments(
         context,
         "query",
         {"credentials": {"password": placeholder}},
+        "attempt-123",
     )
 
     assert forwarded == {"credentials": {"password": "db-password-test-value"}}
