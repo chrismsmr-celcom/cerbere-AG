@@ -178,9 +178,11 @@ It registers explicitly named environment variables in the gateway process,
 removes those variables from the upstream subprocess environment, replaces
 matching values in MCP text results with random opaque references, and resolves
 a reference only when it occupies the exact configured tool argument path.
-Resolution happens after the normal tool-call authorization and triggers a
-second evaluation through the shared decision bridge. A denied or failed
-resolution blocks forwarding.
+Resolution happens only after the normal tool-call authorization succeeds and
+is bound to that successful authorization-attempt ID. Registered plaintext
+arguments are rejected before policy evaluation or telemetry. A denied or
+failed resolution blocks forwarding; only one reference is currently allowed
+per tool call to avoid partial multi-reference consumption.
 
 Example configuration:
 
@@ -203,8 +205,8 @@ registered source variable is removed from its inherited environment.
   per gateway process.
 - The registry and values are process-local and unencrypted; restart loses all
   registrations. There is no durable rotation/revocation service.
-- The second bridge evaluation is not yet a signed, persisted resolution grant
-  with a stable policy decision ID.
+- The authorization-attempt ID is local correlation, not a signed or persisted
+  policy decision grant.
 - Only MCP text result blocks are cloaked. Images, binary/resource results,
   direct shell/filesystem/provider calls and paths bypassing this gateway are
   not covered.
