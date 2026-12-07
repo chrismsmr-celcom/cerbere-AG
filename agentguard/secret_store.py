@@ -417,7 +417,8 @@ class EncryptedSecretStore:
                     if hmac.compare_digest(previous_fingerprint, fingerprint):
                         row = self._db.execute(
                             """SELECT reference_id,tenant_id,org_id,agent_id,source_type,
-                                      source_id,classification,version,created_at,expires_at,revoked_at
+                                      source_id,classification,version,created_at,expires_at,revoked_at,
+                                      max_uses
                                FROM secret_records WHERE reference_id=?""",
                             (reference_id,),
                         ).fetchone()
