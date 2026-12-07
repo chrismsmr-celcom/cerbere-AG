@@ -12,6 +12,7 @@ import sys
 import pytest
 
 from agentguard import SecurityException
+from agentguard.secret_registry import SecretRegistry
 
 
 def _load_gateway(monkeypatch, allowed_tools="read_file", label="fs"):
@@ -235,11 +236,7 @@ def test_mcp_text_content_is_copied_with_registered_secret_cloaked(monkeypatch):
     mod = _load_gateway(monkeypatch, allowed_tools="query", label="db")
     from mcp.types import TextContent
 
-    context = {
-        "registry": __import__(
-            "agentguard.secret_registry", fromlist=["SecretRegistry"]
-        ).SecretRegistry()
-    }
+    context = {"registry": SecretRegistry()}
     reference = context["registry"].register(
         "db-password-test-value",
         tenant_id="tenant-a",
