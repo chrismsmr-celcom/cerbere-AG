@@ -28,7 +28,7 @@ def build_store(path, private_key=None, encryption_key=None):
     return store, signer, encryption_key
 
 
-def register(store):
+def register(store, **kwargs):
     return store.register(
         "synthetic-db-password-123",
         tenant_id="tenant-a",
@@ -38,6 +38,7 @@ def register(store):
         source_type="environment",
         source_id="DATABASE_PASSWORD",
         ttl_seconds=300,
+        **kwargs,
     )
 
 
