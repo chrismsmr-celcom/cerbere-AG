@@ -243,9 +243,7 @@ def _resolve_secret_arguments(
     from agentguard.integrations.mcp_secret_cloaking import MCPSecretCloaker
 
     def confirm_authorized_attempt(**metadata):
-        return (
-            metadata.get("authorization_attempt_id") == authorization_attempt_id
-        )
+        return metadata.get("authorization_attempt_id") == authorization_attempt_id
 
     cloaker = MCPSecretCloaker(
         secret_context["registry"],
