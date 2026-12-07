@@ -125,6 +125,7 @@ def _build_secret_cloaking_context():
     from agentguard.secret_registry import SecretRegistry
 
     registry = SecretRegistry()
+    source_env_names = set()
     for binding in bindings:
         if not isinstance(binding, dict):
             raise ValueError("Each MCP secret binding must be a JSON object")
@@ -138,6 +139,11 @@ def _build_secret_cloaking_context():
             raise ValueError(
                 "Each MCP secret binding requires non-empty env, tool and argument_path"
             )
+        if env_name in source_env_names:
+            raise ValueError(
+                f"Each secret environment variable must have one binding: {env_name}"
+            )
+        source_env_names.add(env_name)
         secret_value = os.environ.get(env_name)
         if not secret_value:
             raise ValueError(f"Configured secret environment variable is missing: {env_name}")
@@ -162,7 +168,19 @@ def _build_secret_cloaking_context():
         "org_id": org_id,
         "agent_id": agent_id,
         "session_id": _SECRET_SESSION_ID,
+        "source_env_names": source_env_names,
     }
+
+
+def _build_upstream_environment(secret_context):
+    """Prevent the upstream MCP process from reading registered source variables."""
+    if secret_context is None:
+        return None
+    upstream_env = os.environ.copy()
+    for env_name in secret_context["source_env_names"]:
+        upstream_env.pop(env_name, None)
+    upstream_env.pop("AGENTGUARD_MCP_SECRET_BINDINGS", None)
+    return upstream_env
 
 
 _SECRET_SESSION_ID = uuid4().hex
@@ -244,6 +262,7 @@ async def run_gateway(upstream_command: list[str]) -> None:
     upstream_params = StdioServerParameters(
         command=upstream_command[0],
         args=upstream_command[1:],
+        env=_build_upstream_environment(secret_context),
     )
 
     gateway = Server(f"agentguard-mcp-gateway::{SERVER_LABEL}")
