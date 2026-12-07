@@ -77,7 +77,7 @@ from collector import mcp_gateway
 # Keep this test focused on the gateway transport and grant lifecycle.
 # Decision Bridge authorization is exercised by dedicated unit/contract tests.
 mcp_gateway._authorize = lambda _tool, _args: f"stdio-e2e-{uuid.uuid4().hex}"
-asyncio.run(mcp_gateway.run_gateway(sys.argv[1:]))
+asyncio.run(mcp_gateway.run_gateway(sys.argv[0:]))
 """
 
 
