@@ -28,7 +28,7 @@ def build_store(path, private_key=None, encryption_key=None):
     return store, signer, encryption_key
 
 
-def register(store):
+def register(store, **kwargs):
     return store.register(
         "synthetic-db-password-123",
         tenant_id="tenant-a",
@@ -38,6 +38,7 @@ def register(store):
         source_type="environment",
         source_id="DATABASE_PASSWORD",
         ttl_seconds=300,
+        **kwargs,
     )
 
 
@@ -121,6 +122,28 @@ def test_grant_nonce_can_only_be_consumed_once_under_concurrency(tmp_path):
 
     with ThreadPoolExecutor(max_workers=8) as pool:
         results = list(pool.map(attempt_resolution, range(8)))
+
+    assert results.count("synthetic-db-password-123") == 1
+    assert results.count("denied") == 7
+    store.close()
+
+
+def test_distinct_grants_cannot_exceed_persistent_use_limit_concurrently(
+    tmp_path,
+):
+    store, signer, _ = build_store(tmp_path / "secrets.sqlite3")
+    secret = register(store, max_uses=1)
+    grants = [make_grant(signer, secret) for _ in range(8)]
+
+    def attempt_resolution(grant_data):
+        grant, digest, attempt, _ = grant_data
+        try:
+            return resolve(store, grant, digest, attempt)
+        except PermissionError:
+            return "denied"
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        results = list(pool.map(attempt_resolution, grants))
 
     assert results.count("synthetic-db-password-123") == 1
     assert results.count("denied") == 7
