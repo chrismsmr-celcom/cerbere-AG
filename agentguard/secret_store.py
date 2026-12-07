@@ -184,9 +184,16 @@ class EncryptedSecretStore:
         self._grant_key = Ed25519PublicKey.from_public_bytes(grant_public_key)
         self._audience = audience
         self._lock = RLock()
+        database_path = str(database)
         self._db = sqlite3.connect(
-            str(database), timeout=10, isolation_level=None, check_same_thread=False
+            database_path, timeout=10, isolation_level=None, check_same_thread=False
         )
+        if database_path != ":memory:":
+            try:
+                os.chmod(database_path, 0o600)
+            except OSError:
+                self._db.close()
+                raise PermissionError("Unable to restrict Secret Store database permissions") from None
         self._db.execute("PRAGMA foreign_keys = ON")
         self._db.execute("PRAGMA journal_mode = WAL")
         self._initialize()
@@ -366,6 +373,9 @@ class EncryptedSecretStore:
             or not isinstance(payload.get("reference_id"), str)
             or not isinstance(payload.get("issued_at"), int)
             or not isinstance(payload.get("expires_at"), int)
+            or isinstance(payload.get("secret_version"), bool)
+            or not isinstance(payload.get("secret_version"), int)
+            or payload.get("secret_version") < 1
             or payload["issued_at"] > now + 5
             or payload["expires_at"] <= now
             or payload["expires_at"] <= payload["issued_at"]
