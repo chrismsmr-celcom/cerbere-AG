@@ -82,8 +82,9 @@ asyncio.run(mcp_gateway.run_gateway(sys.argv[1:]))
 
 
 def test_secret_cloaking_survives_a_real_mcp_stdio_round_trip(tmp_path):
-    from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
+
+    from mcp import ClientSession, StdioServerParameters
 
     secret = "stdio-e2e-database-password"
     env = os.environ.copy()
@@ -96,9 +97,9 @@ def test_secret_cloaking_survives_a_real_mcp_stdio_round_trip(tmp_path):
             "AGENTGUARD_ORG_ID": "org-stdio-e2e",
             "AGENTGUARD_AGENT_ID": "agent-stdio-e2e",
             "AGENTGUARD_SECRET_STORE_PATH": str(tmp_path / "stdio-e2e.sqlite3"),
-            "AGENTGUARD_SECRET_STORE_KEY_B64": base64.b64encode(
-                b"E" * 32
-            ).decode("ascii"),
+            "AGENTGUARD_SECRET_STORE_KEY_B64": base64.b64encode(b"E" * 32).decode(
+                "ascii"
+            ),
             "AGENTGUARD_SECRET_GRANT_PRIVATE_KEY_B64": base64.b64encode(
                 b"G" * 32
             ).decode("ascii"),
