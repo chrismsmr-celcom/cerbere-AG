@@ -49,3 +49,76 @@ def test_tool_from_another_server_label_is_refused(monkeypatch):
     monkeypatch.setattr(decision_bridge, "authorize_native_event", deny_unlisted)
     with pytest.raises(SecurityException, match="not allowlisted"):
         mod._authorize("mcp:github:create_issue", {})
+
+
+def test_explicit_environment_secret_binding_cloaks_result_and_resolves_at_tool_boundary(
+    monkeypatch,
+):
+    mod = _load_gateway(monkeypatch, allowed_tools="query", label="db")
+    monkeypatch.setenv("AGENTGUARD_TENANT_ID", "tenant-a")
+    monkeypatch.setenv("AGENTGUARD_ORG_ID", "org-a")
+    monkeypatch.setenv("AGENTGUARD_AGENT_ID", "agent-a")
+    monkeypatch.setenv("DATABASE_PASSWORD", "db-password-test-value")
+    monkeypatch.setenv(
+        "AGENTGUARD_MCP_SECRET_BINDINGS",
+        '[{"env":"DATABASE_PASSWORD","tool":"query",'
+        '"argument_path":"credentials.password","max_uses":2}]',
+    )
+
+    context = mod._build_secret_cloaking_context()
+    placeholder = context["registry"].cloak_text("db-password-test-value")
+
+    assert placeholder.startswith("[[CERBERE_SECRET:")
+    assert "db-password-test-value" not in placeholder
+
+    authorizations = []
+
+    def authorize(tool_name, arguments):
+        authorizations.append((tool_name, arguments))
+
+    monkeypatch.setattr(mod, "_authorize", authorize)
+    cloaker, forwarded = mod._resolve_secret_arguments(
+        context,
+        "query",
+        {"credentials": {"password": placeholder}},
+    )
+
+    assert forwarded == {
+        "credentials": {"password": "db-password-test-value"}
+    }
+    assert authorizations == [
+        ("query", {"credentials": {"password": placeholder}})
+    ]
+    assert cloaker.cloak_text("returned db-password-test-value") == (
+        f"returned {placeholder}"
+    )
+
+
+def test_secret_cloaking_requires_trusted_tenant_and_org(monkeypatch):
+    mod = _load_gateway(monkeypatch)
+    monkeypatch.delenv("AGENTGUARD_TENANT_ID", raising=False)
+    monkeypatch.delenv("AGENTGUARD_ORG_ID", raising=False)
+    monkeypatch.setenv("DATABASE_PASSWORD", "db-password-test-value")
+    monkeypatch.setenv(
+        "AGENTGUARD_MCP_SECRET_BINDINGS",
+        '[{"env":"DATABASE_PASSWORD","tool":"query",'
+        '"argument_path":"credentials.password"}]',
+    )
+
+    with pytest.raises(ValueError, match="AGENTGUARD_TENANT_ID"):
+        mod._build_secret_cloaking_context()
+
+
+def test_secret_cloaking_rejects_missing_source_environment_variable(monkeypatch):
+    mod = _load_gateway(monkeypatch)
+    monkeypatch.setenv("AGENTGUARD_TENANT_ID", "tenant-a")
+    monkeypatch.setenv("AGENTGUARD_ORG_ID", "org-a")
+    monkeypatch.delenv("MISSING_DATABASE_PASSWORD", raising=False)
+    monkeypatch.setenv(
+        "AGENTGUARD_MCP_SECRET_BINDINGS",
+        '[{"env":"MISSING_DATABASE_PASSWORD","tool":"query",'
+        '"argument_path":"credentials.password"}]',
+    )
+
+    with pytest.raises(ValueError, match="MISSING_DATABASE_PASSWORD"):
+        mod._build_secret_cloaking_context()
