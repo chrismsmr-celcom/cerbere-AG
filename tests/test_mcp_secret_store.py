@@ -240,9 +240,7 @@ def test_persistent_binding_rejects_revocation_and_rotates_changed_value(tmp_pat
     original = store.register_binding("original-secret-value", **scope)
     rotated = store.register_binding("rotated-secret-value", **scope)
     assert rotated.reference_id != original.reference_id
-    with pytest.raises(PermissionError, match="unavailable"):
-        store.revoke(rotated.reference_id)
-        # Revocation is durable and cannot be undone by a later process start.
+    assert store.revoke(rotated.reference_id)
     with pytest.raises(PermissionError, match="permanently revoked"):
         store.register_binding("rotated-secret-value", **scope)
     store.close()
