@@ -76,7 +76,9 @@ event construction, adapter policy forwarding, and denial propagation.
 
 The stdio gateway has an opt-in, process-local Secret Cloaking prototype for
 explicit environment-variable bindings. It is disabled unless
-`AGENTGUARD_MCP_SECRET_BINDINGS` is set.
+`AGENTGUARD_MCP_SECRET_BINDINGS` is set, and it requires
+`AGENTGUARD_ENFORCEMENT_MODE=enforce`. Observe mode is rejected because it
+cannot provide an authorization guarantee for secret resolution.
 
 Example (JSON value shown as a shell-quoted string):
 
