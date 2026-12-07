@@ -56,6 +56,29 @@ class MCPSecretCloaker:
         """Replace registered plaintext values before MCP text reaches the model."""
         return self.registry.cloak_text(text)
 
+    def reject_raw_secrets(self, value: Any) -> None:
+        """Reject registered plaintext before arguments reach policy or telemetry."""
+        def inspect(item: Any) -> None:
+            if isinstance(item, str):
+                if self.registry.cloak_text(item) != item:
+                    raise PermissionError(
+                        "Raw registered secret values are not accepted in MCP arguments"
+                    )
+                return
+            if isinstance(item, Mapping):
+                for key, child in item.items():
+                    if isinstance(key, str) and self.registry.cloak_text(key) != key:
+                        raise PermissionError(
+                            "Raw registered secret values are not accepted in MCP argument keys"
+                        )
+                    inspect(child)
+                return
+            if isinstance(item, (list, tuple)):
+                for child in item:
+                    inspect(child)
+
+        inspect(value)
+
     def resolve_arguments(
         self,
         arguments: Mapping[str, Any],
@@ -73,8 +96,40 @@ class MCPSecretCloaker:
         if not isinstance(tool_name, str) or not tool_name.strip():
             raise ValueError("A canonical MCP tool name is required")
 
+        self.reject_raw_secrets(arguments)
+
+        reference_count = 0
+
+        def count_references(value: Any) -> None:
+            nonlocal reference_count
+            if isinstance(value, str):
+                if _PLACEHOLDER_MARKER in value:
+                    if not _PLACEHOLDER_PATTERN.fullmatch(value):
+                        raise PermissionError(
+                            "Secret references must occupy an entire MCP argument value"
+                        )
+                    reference_count += 1
+                return
+            if isinstance(value, Mapping):
+                for key, child in value.items():
+                    if isinstance(key, str) and _PLACEHOLDER_MARKER in key:
+                        raise PermissionError(
+                            "Secret references are not allowed in argument keys"
+                        )
+                    count_references(child)
+                return
+            if isinstance(value, (list, tuple)):
+                for child in value:
+                    count_references(child)
+
+        count_references(arguments)
+        if reference_count > 1:
+            raise PermissionError(
+                "MCP Secret Cloaking currently permits one reference per tool call"
+            )
+
         request_id = f"mcp-{uuid4().hex}"
-        authorization_attempt_id = f"mcp-policy-recheck-{uuid4().hex}"
+        authorization_attempt_id = f"mcp-authorization-attempt-{uuid4().hex}"
 
         def walk(value: Any, path: str) -> Any:
             if isinstance(value, str):
