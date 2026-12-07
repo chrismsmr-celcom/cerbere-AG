@@ -88,7 +88,7 @@ class GrantSigner:
         self._private_key = private_key
 
     @classmethod
-    def generate(cls) -> "GrantSigner":
+    def generate(cls) -> GrantSigner:
         return cls(Ed25519PrivateKey.generate())
 
     @property
