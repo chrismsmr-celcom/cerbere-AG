@@ -79,6 +79,21 @@ def test_resolution_requires_external_policy_and_returns_secret_only_after_allow
     assert secret not in repr(observed)
 
 
+def test_missing_policy_authorizer_fails_closed():
+    registry = SecretRegistry()
+    reference = register(registry)
+
+    with pytest.raises(PermissionError, match="requires policy authorization"):
+        resolve(registry, reference.placeholder, policy_authorizer=None)
+
+
+def test_malformed_placeholder_is_rejected():
+    registry = SecretRegistry()
+
+    with pytest.raises(PermissionError, match="Invalid secret reference"):
+        resolve(registry, "[[CERBERE_SECRET:not-a-reference]]")
+
+
 def test_policy_denial_and_policy_exception_fail_closed():
     registry = SecretRegistry()
     reference = register(registry)
