@@ -49,9 +49,11 @@ WHITELIST DES OUTILS :
 """
 
 import asyncio
+import json
 import os
 import sys
 from typing import Any
+from uuid import uuid4
 
 sys.path.insert(0, os.path.dirname(__file__))
 
@@ -98,6 +100,74 @@ def _guard_options() -> dict[str, Any]:
     }
 
 
+def _build_secret_cloaking_context():
+    """Load explicitly configured environment-secret bindings for this gateway."""
+    raw = os.environ.get("AGENTGUARD_MCP_SECRET_BINDINGS", "").strip()
+    if not raw:
+        return None
+
+    try:
+        bindings = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise ValueError("AGENTGUARD_MCP_SECRET_BINDINGS must be valid JSON") from exc
+    if not isinstance(bindings, list) or not bindings:
+        raise ValueError("AGENTGUARD_MCP_SECRET_BINDINGS must be a non-empty JSON array")
+
+    tenant_id = os.environ.get("AGENTGUARD_TENANT_ID", "").strip()
+    org_id = os.environ.get("AGENTGUARD_ORG_ID", "").strip()
+    agent_id = os.environ.get("AGENTGUARD_AGENT_ID", "mcp-client").strip()
+    if not tenant_id or not org_id or not agent_id:
+        raise ValueError(
+            "MCP Secret Cloaking requires AGENTGUARD_TENANT_ID, "
+            "AGENTGUARD_ORG_ID and a non-empty AGENTGUARD_AGENT_ID"
+        )
+
+    from agentguard.secret_registry import SecretRegistry
+
+    registry = SecretRegistry()
+    for binding in bindings:
+        if not isinstance(binding, dict):
+            raise ValueError("Each MCP secret binding must be a JSON object")
+        env_name = binding.get("env")
+        tool = binding.get("tool")
+        argument_path = binding.get("argument_path")
+        if not all(
+            isinstance(value, str) and value.strip()
+            for value in (env_name, tool, argument_path)
+        ):
+            raise ValueError(
+                "Each MCP secret binding requires non-empty env, tool and argument_path"
+            )
+        secret_value = os.environ.get(env_name)
+        if not secret_value:
+            raise ValueError(f"Configured secret environment variable is missing: {env_name}")
+        registry.register(
+            secret_value,
+            tenant_id=tenant_id,
+            org_id=org_id,
+            agent_id=agent_id,
+            session_id=_SECRET_SESSION_ID,
+            source_type="environment",
+            source_id=env_name,
+            allowed_tools={f"mcp:{SERVER_LABEL}:{tool}"},
+            allowed_argument_paths={argument_path},
+            ttl_seconds=binding.get("ttl_seconds", 300),
+            max_uses=binding.get("max_uses", 1),
+            classification="SECRET",
+        )
+
+    return {
+        "registry": registry,
+        "tenant_id": tenant_id,
+        "org_id": org_id,
+        "agent_id": agent_id,
+        "session_id": _SECRET_SESSION_ID,
+    }
+
+
+_SECRET_SESSION_ID = uuid4().hex
+
+
 def _authorize(tool_name: str, arguments: dict) -> None:
     """Authorize an MCP call through the shared native decision bridge."""
     from agentguard.integrations.decision_bridge import authorize_native_event
@@ -127,6 +197,7 @@ async def run_gateway(upstream_command: list[str]) -> None:
 
     from mcp import ClientSession, StdioServerParameters
 
+    secret_context = _build_secret_cloaking_context()
     upstream_params = StdioServerParameters(
         command=upstream_command[0],
         args=upstream_command[1:],
@@ -163,14 +234,74 @@ async def run_gateway(upstream_command: list[str]) -> None:
                     f"Blocked by CerbereAG: authorization failed (fail-closed){suffix}"
                 ) from exc
 
-            # 2. Seulement ici : transmission au serveur MCP réel.
-            result = await upstream.call_tool(name, args)
+            # 2. Resolve only exact placeholders, after the first authorization.
+            forwarded_args = args
+            cloaker = None
+            if secret_context is not None:
+                from agentguard.integrations.mcp_secret_cloaking import (
+                    MCPSecretCloaker,
+                )
+
+                def reauthorize_secret_use(**_metadata):
+                    # Re-run the shared policy bridge against the placeholder-
+                    # containing request. Plaintext is not part of policy input.
+                    _authorize(name, args)
+                    return True
+
+                cloaker = MCPSecretCloaker(
+                    secret_context["registry"],
+                    tenant_id=secret_context["tenant_id"],
+                    org_id=secret_context["org_id"],
+                    agent_id=secret_context["agent_id"],
+                    session_id=secret_context["session_id"],
+                    policy_authorizer=reauthorize_secret_use,
+                )
+                try:
+                    forwarded_args = cloaker.resolve_arguments(
+                        args,
+                        tool_name=f"mcp:{SERVER_LABEL}:{name}",
+                    )
+                except Exception as exc:
+                    sys.stderr.write(
+                        f"[agentguard-mcp-gateway] BLOCKED {name}: "
+                        f"secret resolution failed: {type(exc).__name__}\\n"
+                    )
+                    raise RuntimeError(
+                        "Blocked by CerbereAG: secret resolution failed (fail-closed)"
+                    ) from exc
+
+            # 3. Only now does the call reach the upstream MCP server.
+            result = await upstream.call_tool(name, forwarded_args)
 
             if result.isError:
-                text = " ".join(getattr(c, "text", "") for c in result.content).strip()
-                raise RuntimeError(text or "Upstream tool error")
+                error_text = " ".join(
+                    getattr(item, "text", "") for item in result.content
+                ).strip()
+                if cloaker is not None:
+                    error_text = cloaker.cloak_text(error_text)
+                raise RuntimeError(error_text or "Upstream tool error")
 
-            return list(result.content)
+            content = list(result.content)
+            if cloaker is not None:
+                protected_content = []
+                for item in content:
+                    item_text = getattr(item, "text", None)
+                    if isinstance(item_text, str):
+                        masked_text = cloaker.cloak_text(item_text)
+                        if masked_text != item_text:
+                            if hasattr(item, "model_copy"):
+                                item = item.model_copy(update={"text": masked_text})
+                            elif hasattr(item, "copy"):
+                                item = item.copy(update={"text": masked_text})
+                            else:
+                                raise RuntimeError(
+                                    "Unsupported MCP text content type for safe cloaking"
+                                )
+                    protected_content.append(item)
+
+                content = protected_content
+
+            return content
 
         # 3. Le transport vers l'agent démarre une fois les handlers en place.
         async with stdio_server() as (read, write):
