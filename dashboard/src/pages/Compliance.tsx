@@ -77,8 +77,8 @@ export default function Compliance() {
             {[
               ['At-rest protection', 'AES-256-GCM encrypted SQLite storage'],
               ['Execution authority', 'Ed25519-signed, short-lived, one-use grants'],
-              ['Scope binding', 'Tenant, organization, agent, session, tool and argument path'],
-              ['Use limits', 'Atomic persistent limits per stored reference'],
+              ['Scope binding', 'Persistent tenant, organization, agent, source, tool and argument binding; session-bound grants'],
+              ['Use limits', 'Atomic per-binding quotas preserved across gateway restarts'],
             ].map(([label, value]) => (
               <div key={label} className="rounded-md border border-line bg-ink p-3">
                 <div className="text-[12px] text-faint">{label}</div>
@@ -87,7 +87,7 @@ export default function Compliance() {
             ))}
           </div>
           <p className="text-[12px] text-faint">
-            Availability boundary: opt-in on the collector's stdio MCP gateway. One secret reference per tool call; exact argument-leaf replacement; text results and error strings only. Use limits persist for a stored reference, but gateway startup currently creates fresh references, so quota continuity across restarts is not yet guaranteed. This panel describes supported scope and is not a live indication that a gateway instance has enabled it.
+            Availability boundary: opt-in on the collector's stdio MCP gateway. One secret reference per tool call; exact argument-leaf replacement; text results and error strings only. Stable bindings reuse encrypted references across restarts, preserving atomic use quotas. Changed source values rotate to a new reference; revoked bindings remain revoked; expired bindings fail closed and require explicit rotation. Signed grants remain short-lived and session-bound. This panel describes supported scope and is not a live indication that a gateway instance has enabled it.
           </p>
         </div>
       </Panel>
