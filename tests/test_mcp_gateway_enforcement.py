@@ -83,12 +83,8 @@ def test_explicit_environment_secret_binding_cloaks_result_and_resolves_at_tool_
         {"credentials": {"password": placeholder}},
     )
 
-    assert forwarded == {
-        "credentials": {"password": "db-password-test-value"}
-    }
-    assert authorizations == [
-        ("query", {"credentials": {"password": placeholder}})
-    ]
+    assert forwarded == {"credentials": {"password": "db-password-test-value"}}
+    assert authorizations == [("query", {"credentials": {"password": placeholder}})]
     assert cloaker.cloak_text("returned db-password-test-value") == (
         f"returned {placeholder}"
     )
@@ -122,7 +118,6 @@ def test_secret_cloaking_rejects_missing_source_environment_variable(monkeypatch
 
     with pytest.raises(ValueError, match="MISSING_DATABASE_PASSWORD"):
         mod._build_secret_cloaking_context()
-
 
 
 def test_bound_secret_is_removed_from_upstream_process_environment(monkeypatch):

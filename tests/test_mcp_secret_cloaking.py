@@ -4,7 +4,9 @@ from agentguard.integrations.mcp_secret_cloaking import MCPSecretCloaker
 from agentguard.secret_registry import SecretRegistry
 
 
-def make_cloaker(*, allowed_path="credentials.password", allowed_tool="mcp:db:query", authorizer=None):
+def make_cloaker(
+    *, allowed_path="credentials.password", allowed_tool="mcp:db:query", authorizer=None
+):
     registry = SecretRegistry()
     reference = registry.register(
         "db-password-test-value",
@@ -99,9 +101,7 @@ def test_embedded_placeholder_is_rejected_not_forwarded():
 
 
 def test_nested_array_argument_paths_are_exact():
-    cloaker, reference, _ = make_cloaker(
-        allowed_path="credentials.items[0].password"
-    )
+    cloaker, reference, _ = make_cloaker(allowed_path="credentials.items[0].password")
 
     result = cloaker.resolve_arguments(
         {"credentials": {"items": [{"password": reference.placeholder}]}},
@@ -116,6 +116,10 @@ def test_unknown_placeholder_is_not_forwarded():
 
     with pytest.raises(PermissionError, match="Unknown secret reference"):
         cloaker.resolve_arguments(
-            {"credentials": {"password": "[[CERBERE_SECRET:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA]]"}},
+            {
+                "credentials": {
+                    "password": "[[CERBERE_SECRET:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA]]"
+                }
+            },
             tool_name="mcp:db:query",
         )

@@ -36,8 +36,12 @@ class MCPSecretCloaker:
             "agent_id": agent_id,
             "session_id": session_id,
         }
-        if not all(isinstance(value, str) and value.strip() for value in required.values()):
-            raise ValueError("MCP Secret Cloaking requires a complete trusted identity scope")
+        if not all(
+            isinstance(value, str) and value.strip() for value in required.values()
+        ):
+            raise ValueError(
+                "MCP Secret Cloaking requires a complete trusted identity scope"
+            )
         if not callable(policy_authorizer):
             raise ValueError("MCP Secret Cloaking requires a policy authorizer")
 
@@ -98,12 +102,16 @@ class MCPSecretCloaker:
                     if not isinstance(key, str):
                         raise TypeError("MCP argument object keys must be strings")
                     if _PLACEHOLDER_MARKER in key:
-                        raise PermissionError("Secret references are not allowed in argument keys")
+                        raise PermissionError(
+                            "Secret references are not allowed in argument keys"
+                        )
                     child_path = f"{path}.{key}" if path else key
                     resolved[key] = walk(child, child_path)
                 return resolved
             if isinstance(value, list):
-                return [walk(child, f"{path}[{index}]") for index, child in enumerate(value)]
+                return [
+                    walk(child, f"{path}[{index}]") for index, child in enumerate(value)
+                ]
             if isinstance(value, tuple):
                 return tuple(
                     walk(child, f"{path}[{index}]") for index, child in enumerate(value)

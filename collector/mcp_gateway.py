@@ -111,7 +111,9 @@ def _build_secret_cloaking_context():
     except json.JSONDecodeError as exc:
         raise ValueError("AGENTGUARD_MCP_SECRET_BINDINGS must be valid JSON") from exc
     if not isinstance(bindings, list) or not bindings:
-        raise ValueError("AGENTGUARD_MCP_SECRET_BINDINGS must be a non-empty JSON array")
+        raise ValueError(
+            "AGENTGUARD_MCP_SECRET_BINDINGS must be a non-empty JSON array"
+        )
 
     tenant_id = os.environ.get("AGENTGUARD_TENANT_ID", "").strip()
     org_id = os.environ.get("AGENTGUARD_ORG_ID", "").strip()
@@ -146,7 +148,9 @@ def _build_secret_cloaking_context():
         source_env_names.add(env_name)
         secret_value = os.environ.get(env_name)
         if not secret_value:
-            raise ValueError(f"Configured secret environment variable is missing: {env_name}")
+            raise ValueError(
+                f"Configured secret environment variable is missing: {env_name}"
+            )
         registry.register(
             secret_value,
             tenant_id=tenant_id,
