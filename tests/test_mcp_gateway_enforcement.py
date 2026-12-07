@@ -5,6 +5,7 @@ Ces tests vérifient le contrat d'adaptation; les tests du bridge couvrent
 les décisions AgentGuard et leur comportement fail-closed.
 """
 
+import base64
 import importlib
 import os
 import sys
@@ -24,6 +25,19 @@ def _load_gateway(monkeypatch, allowed_tools="read_file", label="fs"):
     from collector import mcp_gateway
 
     return importlib.reload(mcp_gateway)
+
+
+def _set_durable_secret_keys(monkeypatch, tmp_path):
+    monkeypatch.setenv(
+        "AGENTGUARD_SECRET_STORE_PATH", str(tmp_path / "secret-store.sqlite3")
+    )
+    monkeypatch.setenv(
+        "AGENTGUARD_SECRET_STORE_KEY_B64", base64.b64encode(b"K" * 32).decode("ascii")
+    )
+    monkeypatch.setenv(
+        "AGENTGUARD_SECRET_GRANT_PRIVATE_KEY_B64",
+        base64.b64encode(b"S" * 32).decode("ascii"),
+    )
 
 
 def test_unlisted_tool_is_refused_before_any_forward(monkeypatch):
@@ -53,12 +67,13 @@ def test_tool_from_another_server_label_is_refused(monkeypatch):
 
 
 def test_explicit_environment_secret_binding_cloaks_result_and_resolves_at_tool_boundary(
-    monkeypatch,
+    monkeypatch, tmp_path
 ):
     mod = _load_gateway(monkeypatch, allowed_tools="query", label="db")
     monkeypatch.setenv("AGENTGUARD_TENANT_ID", "tenant-a")
     monkeypatch.setenv("AGENTGUARD_ORG_ID", "org-a")
     monkeypatch.setenv("AGENTGUARD_AGENT_ID", "agent-a")
+    _set_durable_secret_keys(monkeypatch, tmp_path)
     monkeypatch.setenv("DATABASE_PASSWORD", "db-password-test-value")
     monkeypatch.setenv(
         "AGENTGUARD_MCP_SECRET_BINDINGS",
@@ -67,7 +82,7 @@ def test_explicit_environment_secret_binding_cloaks_result_and_resolves_at_tool_
     )
 
     context = mod._build_secret_cloaking_context()
-    placeholder = context["registry"].cloak_text("db-password-test-value")
+    placeholder = next(iter(context["references"]))
 
     assert placeholder.startswith("[[CERBERE_SECRET:")
     assert "db-password-test-value" not in placeholder
@@ -110,10 +125,13 @@ def test_secret_cloaking_requires_trusted_tenant_and_org(monkeypatch):
         mod._build_secret_cloaking_context()
 
 
-def test_secret_cloaking_rejects_missing_source_environment_variable(monkeypatch):
+def test_secret_cloaking_rejects_missing_source_environment_variable(
+    monkeypatch, tmp_path
+):
     mod = _load_gateway(monkeypatch)
     monkeypatch.setenv("AGENTGUARD_TENANT_ID", "tenant-a")
     monkeypatch.setenv("AGENTGUARD_ORG_ID", "org-a")
+    _set_durable_secret_keys(monkeypatch, tmp_path)
     monkeypatch.delenv("MISSING_DATABASE_PASSWORD", raising=False)
     monkeypatch.setenv(
         "AGENTGUARD_MCP_SECRET_BINDINGS",
@@ -125,10 +143,13 @@ def test_secret_cloaking_rejects_missing_source_environment_variable(monkeypatch
         mod._build_secret_cloaking_context()
 
 
-def test_bound_secret_is_removed_from_upstream_process_environment(monkeypatch):
+def test_bound_secret_is_removed_from_upstream_process_environment(
+    monkeypatch, tmp_path
+):
     mod = _load_gateway(monkeypatch)
     monkeypatch.setenv("AGENTGUARD_TENANT_ID", "tenant-a")
     monkeypatch.setenv("AGENTGUARD_ORG_ID", "org-a")
+    _set_durable_secret_keys(monkeypatch, tmp_path)
     monkeypatch.setenv("DATABASE_PASSWORD", "db-password-test-value")
     monkeypatch.setenv("KEEP_NON_SECRET_SETTING", "safe-value")
     monkeypatch.setenv(
@@ -142,13 +163,16 @@ def test_bound_secret_is_removed_from_upstream_process_environment(monkeypatch):
 
     assert "DATABASE_PASSWORD" not in upstream_env
     assert "AGENTGUARD_MCP_SECRET_BINDINGS" not in upstream_env
+    assert "AGENTGUARD_SECRET_STORE_KEY_B64" not in upstream_env
+    assert "AGENTGUARD_SECRET_GRANT_PRIVATE_KEY_B64" not in upstream_env
     assert upstream_env["KEEP_NON_SECRET_SETTING"] == "safe-value"
 
 
-def test_duplicate_secret_source_binding_is_rejected(monkeypatch):
+def test_duplicate_secret_source_binding_is_rejected(monkeypatch, tmp_path):
     mod = _load_gateway(monkeypatch)
     monkeypatch.setenv("AGENTGUARD_TENANT_ID", "tenant-a")
     monkeypatch.setenv("AGENTGUARD_ORG_ID", "org-a")
+    _set_durable_secret_keys(monkeypatch, tmp_path)
     monkeypatch.setenv("DATABASE_PASSWORD", "db-password-test-value")
     monkeypatch.setenv(
         "AGENTGUARD_MCP_SECRET_BINDINGS",
@@ -162,10 +186,11 @@ def test_duplicate_secret_source_binding_is_rejected(monkeypatch):
         mod._build_secret_cloaking_context()
 
 
-def test_raw_secret_is_rejected_before_shared_policy_bridge(monkeypatch):
+def test_raw_secret_is_rejected_before_shared_policy_bridge(monkeypatch, tmp_path):
     mod = _load_gateway(monkeypatch, allowed_tools="query", label="db")
     monkeypatch.setenv("AGENTGUARD_TENANT_ID", "tenant-a")
     monkeypatch.setenv("AGENTGUARD_ORG_ID", "org-a")
+    _set_durable_secret_keys(monkeypatch, tmp_path)
     monkeypatch.setenv("DATABASE_PASSWORD", "db-password-test-value")
     monkeypatch.setenv(
         "AGENTGUARD_MCP_SECRET_BINDINGS",

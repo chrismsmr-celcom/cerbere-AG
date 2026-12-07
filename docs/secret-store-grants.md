@@ -1,44 +1,99 @@
-# Persistent Secret Store and Signed Resolution Grants
+# Persistent Secret Cloaking and Signed MCP Grants
 
-**Status:** isolated security primitive; not yet wired into the MCP gateway.
+**Status:** encrypted storage and signed one-use grants are integrated into the collector's stdio MCP gateway. The integration is opt-in and requires explicit operator configuration.
 
-This implementation is the next step after the process-local prototype merged in PR #138. It is intentionally separate from the gateway until its storage and authorization contract has been tested.
+## What the gateway does
 
-## Storage
+When `AGENTGUARD_MCP_SECRET_BINDINGS` is configured:
 
-- SQLite stores reference metadata, an AES-256-GCM nonce and ciphertext. Secret plaintext is never inserted into a database column.
-- The AES-256 key is supplied by the operator as 32 bytes. It is not generated, persisted or recoverable from the database.
-- Authenticated additional data binds ciphertext to the reference ID, tenant, organization and secret version.
-- Database file permissions are restricted to the current user on platforms that support POSIX permissions.
-- Schema versioning rejects unknown versions rather than guessing a migration.
-- Revocation is persisted in the record.
-- Use a protected local volume. SQLite WAL files and backups contain ciphertext and must receive the same access controls as the database.
+1. The gateway reads each explicitly bound secret from its named environment variable.
+2. It stores the value in SQLite using AES-256-GCM. The database contains ciphertext and scope metadata, not plaintext.
+3. The model-facing MCP argument uses an opaque reference. Registered plaintext values are rejected if an agent sends them directly.
+4. The source secret variables and key material are removed from the environment inherited by the upstream MCP process.
+5. The shared Decision Bridge authorizes the exact tool call first. Only after it returns successfully does the gateway issue an Ed25519-signed grant.
+6. The grant binds the reference/version, tenant, organization, agent, session, exact tool, argument path, canonical request digest, authorization-attempt ID, audience, expiry and nonce.
+7. The resolver atomically consumes the grant and the secret's persistent use allowance in SQLite before decrypting. Replaying a grant or exceeding `max_uses` fails closed.
+8. Text results and upstream error strings are cloaked before returning to the agent.
 
-## Signed grants
+The current gateway permits one secret reference per tool call and exact argument-leaf replacement only.
 
-GrantSigner issues versioned Ed25519-signed grants. The grant binds:
+## Configuration
 
-- reference ID and secret version;
-- tenant, organization, agent and session;
-- exact tool and argument path;
-- SHA-256 digest of the canonical tool request, including the opaque placeholder;
-- successful authorization-attempt correlation ID;
-- audience, issue/expiry timestamps and a random nonce.
+Install the signing extra:
 
-The resolver receives only the Ed25519 public key. It verifies the signature and every expected scope field, checks expiry, then consumes the nonce and decrypts the secret inside a SQLite BEGIN IMMEDIATE transaction. A second use of the same grant is rejected, including concurrent attempts.
+```bash
+pip install "cerbere-ag[signing]"
+```
 
-The private signing key and AES key must be stored separately from the SQLite database, ideally in a secret manager or protected runtime mount. Do not put either key in source control, the database, ordinary logs or model context. Rotate keys using an explicit operational procedure; this primitive does not yet implement key rotation or multi-key migration.
+Configure these environment variables in the gateway process:
 
-## Important boundaries
+| Variable | Required | Purpose |
+|---|---:|---|
+| `AGENTGUARD_MCP_SECRET_BINDINGS` | Yes, to enable | JSON array mapping environment variables to exact upstream tools and argument paths |
+| `AGENTGUARD_TENANT_ID` | Yes | Trusted tenant scope |
+| `AGENTGUARD_ORG_ID` | Yes | Trusted organization scope |
+| `AGENTGUARD_AGENT_ID` | Yes | Trusted agent scope |
+| `AGENTGUARD_SECRET_STORE_PATH` | Yes | SQLite database path on a protected persistent volume |
+| `AGENTGUARD_SECRET_STORE_KEY_B64` | Yes | Base64-encoded 32-byte AES-256 key |
+| `AGENTGUARD_SECRET_GRANT_PRIVATE_KEY_B64` | Yes | Base64-encoded 32-byte Ed25519 private key |
+| `AGENTGUARD_SECRET_GRANT_AUDIENCE` | No | Grant audience; defaults to `mcp-gateway:<server-label>` |
+| `AGENTGUARD_ENFORCEMENT_MODE` | Yes | Must be `enforce`; observe mode is rejected |
 
-- Grant issuance must happen only after the shared policy engine has allowed the exact operation. GrantSigner.issue is a low-level primitive and does not make policy decisions.
-- The caller must compute the operation digest from the exact canonical request that will be executed. Any argument mutation after grant issuance must invalidate the grant.
-- The grant is audience-bound. Each execution boundary must use its own configured audience.
-- SQLite serializes nonce consumption for a single database. This is not a distributed coordination mechanism for multiple independent database copies.
-- The current store does not yet implement secret rotation, version migration, retention cleanup, backup encryption, KMS integration, or gateway integration.
-- A host compromise can expose the runtime encryption key or plaintext while a secret is in use.
-- Do not use production credentials until the MCP integration and end-to-end leakage tests are complete.
+Generate independent keys locally and store them in a secret manager or protected runtime mount. Never commit them or pass them to the upstream process:
 
-## Validation targets
+```python
+import base64
+import secrets
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from cryptography.hazmat.primitives import serialization
 
-Tests cover ciphertext-at-rest, restart persistence, wrong-key failure, ciphertext tampering, schema-version rejection, signature tampering, wrong signing key, scope/digest mismatch, revocation, expiry, replay and concurrent replay. These are unit-level guarantees; they do not prove that model transcripts, provider requests, gateway logs or all execution paths are free of plaintext.
+aes_key = secrets.token_bytes(32)
+signing_key = Ed25519PrivateKey.generate().private_bytes(
+    serialization.Encoding.Raw,
+    serialization.PrivateFormat.Raw,
+    serialization.NoEncryption(),
+)
+print("AGENTGUARD_SECRET_STORE_KEY_B64=" + base64.b64encode(aes_key).decode())
+print(
+    "AGENTGUARD_SECRET_GRANT_PRIVATE_KEY_B64=" + base64.b64encode(signing_key).decode()
+)
+```
+
+Example binding:
+
+```json
+[
+  {
+    "env": "DATABASE_PASSWORD",
+    "tool": "query",
+    "argument_path": "credentials.password",
+    "ttl_seconds": 300,
+    "max_uses": 1
+  }
+]
+```
+
+The tool name is the upstream tool name without the server label. The gateway binds it internally to `mcp:<server-label>:<tool>`. Argument paths are exact and case-sensitive.
+
+## Storage and operational guarantees
+
+- AES-256-GCM protects secret values at rest. Associated data binds ciphertext to the reference, tenant, organization and secret version.
+- The AES key and Ed25519 private key are external to SQLite. The resolver verifies grants using the derived public key.
+- SQLite schema v2 persists `max_uses` and the use counter. Existing schema v1 databases are migrated with a safe default of one use per secret.
+- Grant nonce consumption and use-counter updates occur in a `BEGIN IMMEDIATE` transaction. This protects concurrent use against a single shared SQLite database.
+- The database file is restricted to owner permissions where POSIX permissions are supported. Protect the SQLite WAL file, backups and persistent volume to the same standard.
+- The upstream process does not inherit the source secret environment variables or the AES/signing key variables.
+
+## Boundaries still open
+
+- This integration currently covers the collector's stdio MCP gateway only. Other MCP transports, SDK integrations, shell/filesystem paths and direct provider calls are not covered by this adapter.
+- Only one opaque reference per tool call is supported. The reference must occupy the complete value at one configured argument path.
+- Output cloaking covers MCP text blocks and error strings. It does not yet transform images, embedded binary data or arbitrary structured content.
+- SQLite replay/use accounting is local to one shared database file; independent database replicas do not coordinate.
+- Key rotation, multi-key migration, KMS integration, retention cleanup, backup encryption and secret-version rotation are not implemented.
+- The process necessarily holds plaintext in memory while resolving and forwarding the authorized call. A compromised host or process can expose it.
+- This is not an end-to-end proof that all logs, transcripts, provider requests and alternate execution paths are free of plaintext. Run the full leakage test suite before production use.
+
+## Validation
+
+Unit tests cover encrypted-at-rest persistence, restart recovery, wrong-key and ciphertext-tamper failures, schema migration, grant signature/scope/digest checks, expiry, revocation, replay, concurrent replay, persistent use limits and MCP adapter boundaries. Gateway-level tests verify configuration, upstream environment scrubbing, pre-authorization plaintext rejection and post-authorization resolution.
