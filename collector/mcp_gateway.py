@@ -189,6 +189,49 @@ def _authorize(tool_name: str, arguments: dict) -> None:
     )
 
 
+def _resolve_secret_arguments(secret_context, tool_name: str, arguments: dict):
+    """Re-authorize and resolve registered references immediately before forwarding."""
+    from agentguard.integrations.mcp_secret_cloaking import MCPSecretCloaker
+
+    def reauthorize_secret_use(**_metadata):
+        _authorize(tool_name, arguments)
+        return True
+
+    cloaker = MCPSecretCloaker(
+        secret_context["registry"],
+        tenant_id=secret_context["tenant_id"],
+        org_id=secret_context["org_id"],
+        agent_id=secret_context["agent_id"],
+        session_id=secret_context["session_id"],
+        policy_authorizer=reauthorize_secret_use,
+    )
+    resolved = cloaker.resolve_arguments(
+        arguments,
+        tool_name=f"mcp:{SERVER_LABEL}:{tool_name}",
+    )
+    return cloaker, resolved
+
+
+def _cloak_mcp_content(content, cloaker):
+    """Return MCP content with registered plaintext removed from text blocks."""
+    protected_content = []
+    for item in content:
+        item_text = getattr(item, "text", None)
+        if isinstance(item_text, str):
+            masked_text = cloaker.cloak_text(item_text)
+            if masked_text != item_text:
+                if hasattr(item, "model_copy"):
+                    item = item.model_copy(update={"text": masked_text})
+                elif hasattr(item, "copy"):
+                    item = item.copy(update={"text": masked_text})
+                else:
+                    raise RuntimeError(
+                        "Unsupported MCP text content type for safe cloaking"
+                    )
+        protected_content.append(item)
+    return protected_content
+
+
 async def run_gateway(upstream_command: list[str]) -> None:
     from mcp.client.stdio import stdio_client
     from mcp.server import Server
@@ -238,28 +281,11 @@ async def run_gateway(upstream_command: list[str]) -> None:
             forwarded_args = args
             cloaker = None
             if secret_context is not None:
-                from agentguard.integrations.mcp_secret_cloaking import (
-                    MCPSecretCloaker,
-                )
-
-                def reauthorize_secret_use(**_metadata):
-                    # Re-run the shared policy bridge against the placeholder-
-                    # containing request. Plaintext is not part of policy input.
-                    _authorize(name, args)
-                    return True
-
-                cloaker = MCPSecretCloaker(
-                    secret_context["registry"],
-                    tenant_id=secret_context["tenant_id"],
-                    org_id=secret_context["org_id"],
-                    agent_id=secret_context["agent_id"],
-                    session_id=secret_context["session_id"],
-                    policy_authorizer=reauthorize_secret_use,
-                )
                 try:
-                    forwarded_args = cloaker.resolve_arguments(
+                    cloaker, forwarded_args = _resolve_secret_arguments(
+                        secret_context,
+                        name,
                         args,
-                        tool_name=f"mcp:{SERVER_LABEL}:{name}",
                     )
                 except Exception as exc:
                     sys.stderr.write(
@@ -271,7 +297,13 @@ async def run_gateway(upstream_command: list[str]) -> None:
                     ) from exc
 
             # 3. Only now does the call reach the upstream MCP server.
-            result = await upstream.call_tool(name, forwarded_args)
+            try:
+                result = await upstream.call_tool(name, forwarded_args)
+            except Exception as exc:
+                safe_error = str(exc)
+                if cloaker is not None:
+                    safe_error = cloaker.cloak_text(safe_error)
+                raise RuntimeError(safe_error or "Upstream tool call failed") from None
 
             if result.isError:
                 error_text = " ".join(
@@ -283,23 +315,7 @@ async def run_gateway(upstream_command: list[str]) -> None:
 
             content = list(result.content)
             if cloaker is not None:
-                protected_content = []
-                for item in content:
-                    item_text = getattr(item, "text", None)
-                    if isinstance(item_text, str):
-                        masked_text = cloaker.cloak_text(item_text)
-                        if masked_text != item_text:
-                            if hasattr(item, "model_copy"):
-                                item = item.model_copy(update={"text": masked_text})
-                            elif hasattr(item, "copy"):
-                                item = item.copy(update={"text": masked_text})
-                            else:
-                                raise RuntimeError(
-                                    "Unsupported MCP text content type for safe cloaking"
-                                )
-                    protected_content.append(item)
-
-                content = protected_content
+                content = _cloak_mcp_content(content, cloaker)
 
             return content
 
