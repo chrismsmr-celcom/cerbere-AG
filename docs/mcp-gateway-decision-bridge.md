@@ -86,6 +86,7 @@ Example (JSON value shown as a shell-quoted string):
 export AGENTGUARD_TENANT_ID="tenant-a"
 export AGENTGUARD_ORG_ID="org-a"
 export AGENTGUARD_AGENT_ID="database-agent"
+export AGENTGUARD_ENFORCEMENT_MODE="enforce"
 export DATABASE_PASSWORD="replace-me"
 export AGENTGUARD_MCP_SECRET_BINDINGS='[{"env":"DATABASE_PASSWORD","tool":"query","argument_path":"credentials.password","ttl_seconds":300,"max_uses":1}]'
 ```
