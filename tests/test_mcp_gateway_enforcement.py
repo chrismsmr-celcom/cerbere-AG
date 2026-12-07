@@ -177,19 +177,28 @@ def test_raw_secret_is_rejected_before_shared_policy_bridge(monkeypatch):
 
     monkeypatch.setattr(mod, "_authorize", authorize)
 
-    from agentguard.integrations.mcp_secret_cloaking import MCPSecretCloaker
-
-    cloaker = MCPSecretCloaker(
-        context["registry"],
-        tenant_id=context["tenant_id"],
-        org_id=context["org_id"],
-        agent_id=context["agent_id"],
-        session_id=context["session_id"],
-        policy_authorizer=lambda **_: True,
-    )
     with pytest.raises(PermissionError, match="Raw registered secret"):
-        cloaker.reject_raw_secrets(
-            {"credentials": {"password": "db-password-test-value"}}
+        mod._validate_secret_arguments(
+            context,
+            "query",
+            {"credentials": {"password": "db-password-test-value"}},
         )
 
     assert bridge_calls == []
+
+
+
+def test_authorize_returns_local_attempt_id_and_attaches_it_to_event(monkeypatch):
+    mod = _load_gateway(monkeypatch, allowed_tools="query", label="db")
+    from agentguard.integrations import decision_bridge
+
+    captured = {}
+
+    def allow(event, **kwargs):
+        captured["event"] = event
+
+    monkeypatch.setattr(decision_bridge, "authorize_native_event", allow)
+    attempt_id = mod._authorize("query", {"credentials": {"password": "[[CERBERE_SECRET:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA]]"}})
+
+    assert attempt_id.startswith("mcp-authorization-")
+    assert captured["event"].metadata["authorization_attempt_id"] == attempt_id
