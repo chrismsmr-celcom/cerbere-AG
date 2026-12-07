@@ -1,6 +1,10 @@
 # Secret Cloaking: threat model and data-flow design
 
-**Status: design proposal — not a shipped capability.**
+**Status: prototype building block — not a shipped capability.**
+
+The current branch adds a process-local reference registry in `agentguard/secret_registry.py`. It supports explicit registration, exact-text replacement, tenant/org/agent/session/tool/argument-path scoping, expiry, revocation, bounded use counts and mandatory external policy authorization. It is intentionally narrow.
+
+**Prototype limitations:** values remain in process memory and are not encrypted at rest; state is not shared across workers or restarts; registration is explicit rather than automatically discovered; no native hook, MCP, filesystem or environment adapter currently invokes it; and no production model-context boundary is established. The registry helper alone must not be described as complete Secret Cloaking or used as a production secret store.
 
 This document defines the security boundary and implementation requirements for Secret Cloaking in Cerbere AG. The objective is to let an agent work with a protected resource without placing the underlying credential or secret value in the model-visible context.
 
@@ -185,7 +189,7 @@ Tests must exercise real adapter paths, not only the registry helper in isolatio
 ## 9. Delivery sequence
 
 1. **Contract and threat model:** define source adapters, placeholder format, registry schema, trust boundaries and resolution contract.
-2. **Local prototype:** support one controlled source and one controlled tool path; keep the registry local and encrypted.
+2. **Local prototype:** begin with a process-local reference registry and exact tool/argument scope. Add encrypted storage and a controlled source/tool adapter before treating the prototype as a protected runtime boundary.
 3. **Policy integration:** bind resolution to agent identity, tenant, tool, argument path, approval and signed decision.
 4. **Adapter coverage:** integrate one host/tool path at a time; document exactly which reads and writes are intercepted.
 5. **Adversarial validation:** test prompt injection, replay, cross-scope access, encoding, output leakage, concurrency and failure modes.
