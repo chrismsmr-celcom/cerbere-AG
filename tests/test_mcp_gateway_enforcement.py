@@ -28,9 +28,16 @@ def _load_gateway(monkeypatch, allowed_tools="read_file", label="fs"):
 
 
 def _set_durable_secret_keys(monkeypatch, tmp_path):
-    monkeypatch.setenv("AGENTGUARD_SECRET_STORE_PATH", str(tmp_path / "secret-store.sqlite3"))
-    monkeypatch.setenv("AGENTGUARD_SECRET_STORE_KEY_B64", base64.b64encode(b"K" * 32).decode("ascii"))
-    monkeypatch.setenv("AGENTGUARD_SECRET_GRANT_PRIVATE_KEY_B64", base64.b64encode(b"S" * 32).decode("ascii"))
+    monkeypatch.setenv(
+        "AGENTGUARD_SECRET_STORE_PATH", str(tmp_path / "secret-store.sqlite3")
+    )
+    monkeypatch.setenv(
+        "AGENTGUARD_SECRET_STORE_KEY_B64", base64.b64encode(b"K" * 32).decode("ascii")
+    )
+    monkeypatch.setenv(
+        "AGENTGUARD_SECRET_GRANT_PRIVATE_KEY_B64",
+        base64.b64encode(b"S" * 32).decode("ascii"),
+    )
 
 
 def test_unlisted_tool_is_refused_before_any_forward(monkeypatch):
@@ -118,7 +125,9 @@ def test_secret_cloaking_requires_trusted_tenant_and_org(monkeypatch):
         mod._build_secret_cloaking_context()
 
 
-def test_secret_cloaking_rejects_missing_source_environment_variable(monkeypatch, tmp_path):
+def test_secret_cloaking_rejects_missing_source_environment_variable(
+    monkeypatch, tmp_path
+):
     mod = _load_gateway(monkeypatch)
     monkeypatch.setenv("AGENTGUARD_TENANT_ID", "tenant-a")
     monkeypatch.setenv("AGENTGUARD_ORG_ID", "org-a")
@@ -134,7 +143,9 @@ def test_secret_cloaking_rejects_missing_source_environment_variable(monkeypatch
         mod._build_secret_cloaking_context()
 
 
-def test_bound_secret_is_removed_from_upstream_process_environment(monkeypatch, tmp_path):
+def test_bound_secret_is_removed_from_upstream_process_environment(
+    monkeypatch, tmp_path
+):
     mod = _load_gateway(monkeypatch)
     monkeypatch.setenv("AGENTGUARD_TENANT_ID", "tenant-a")
     monkeypatch.setenv("AGENTGUARD_ORG_ID", "org-a")
