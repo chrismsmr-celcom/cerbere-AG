@@ -72,9 +72,7 @@ def test_durable_cloaker_resolves_only_after_authorized_attempt(tmp_path):
 
 
 def test_durable_cloaker_rejects_unapproved_attempt(tmp_path):
-    cloaker, stored, _, store = make_cloaker(
-        tmp_path, authorizer=lambda **_: False
-    )
+    cloaker, stored, _, store = make_cloaker(tmp_path, authorizer=lambda **_: False)
 
     with pytest.raises(PermissionError, match="successful policy authorization"):
         cloaker.resolve_arguments(
@@ -112,11 +110,14 @@ def test_durable_cloaker_preserves_secret_use_limit_across_new_grants(tmp_path):
     cloaker, stored, _, store = make_cloaker(tmp_path, max_uses=1)
     args = {"credentials": {"password": stored.placeholder}}
 
-    assert cloaker.resolve_arguments(
-        args,
-        tool_name="mcp:db:query",
-        authorization_attempt_id="attempt-one",
-    )["credentials"]["password"] == "synthetic-mcp-secret-value"
+    assert (
+        cloaker.resolve_arguments(
+            args,
+            tool_name="mcp:db:query",
+            authorization_attempt_id="attempt-one",
+        )["credentials"]["password"]
+        == "synthetic-mcp-secret-value"
+    )
 
     with pytest.raises(PermissionError, match="usage limit exhausted"):
         cloaker.resolve_arguments(
