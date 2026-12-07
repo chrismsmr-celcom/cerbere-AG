@@ -8,6 +8,7 @@ authorizer; possession of a placeholder is never sufficient authorization.
 
 from __future__ import annotations
 
+import math
 import re
 import secrets
 import time
