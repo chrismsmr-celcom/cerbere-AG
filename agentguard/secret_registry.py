@@ -210,7 +210,7 @@ class SecretRegistry:
         tool_name: str,
         argument_path: str,
         request_id: str,
-        policy_decision_id: str,
+        authorization_attempt_id: str,
         policy_authorizer: PolicyAuthorizer,
     ) -> str:
         """Resolve only after exact scope checks and an external policy decision.
@@ -227,7 +227,7 @@ class SecretRegistry:
             tool_name=tool_name,
             argument_path=argument_path,
             request_id=request_id,
-            policy_decision_id=policy_decision_id,
+            authorization_attempt_id=authorization_attempt_id,
         )
         if not callable(policy_authorizer):
             raise PermissionError("Secret resolution requires policy authorization")
@@ -266,7 +266,7 @@ class SecretRegistry:
                     source_type=ref.source_type,
                     source_id=ref.source_id,
                     request_id=request_id,
-                    policy_decision_id=policy_decision_id,
+                    authorization_attempt_id=authorization_attempt_id,
                 )
             except Exception:
                 raise PermissionError("Secret resolution denied by policy") from None

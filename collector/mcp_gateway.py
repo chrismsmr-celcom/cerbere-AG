@@ -49,9 +49,11 @@ WHITELIST DES OUTILS :
 """
 
 import asyncio
+import json
 import os
 import sys
 from typing import Any
+from uuid import uuid4
 
 sys.path.insert(0, os.path.dirname(__file__))
 
@@ -98,18 +100,120 @@ def _guard_options() -> dict[str, Any]:
     }
 
 
-def _authorize(tool_name: str, arguments: dict) -> None:
+def _build_secret_cloaking_context():
+    """Load explicitly configured environment-secret bindings for this gateway."""
+    raw = os.environ.get("AGENTGUARD_MCP_SECRET_BINDINGS", "").strip()
+    if not raw:
+        return None
+
+    try:
+        bindings = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise ValueError("AGENTGUARD_MCP_SECRET_BINDINGS must be valid JSON") from exc
+    if not isinstance(bindings, list) or not bindings:
+        raise ValueError(
+            "AGENTGUARD_MCP_SECRET_BINDINGS must be a non-empty JSON array"
+        )
+
+    from agentguard.integrations.decision_bridge import enforcement_mode
+
+    if enforcement_mode() != "enforce":
+        raise ValueError(
+            "MCP Secret Cloaking requires AGENTGUARD_ENFORCEMENT_MODE=enforce"
+        )
+
+    tenant_id = os.environ.get("AGENTGUARD_TENANT_ID", "").strip()
+    org_id = os.environ.get("AGENTGUARD_ORG_ID", "").strip()
+    agent_id = os.environ.get("AGENTGUARD_AGENT_ID", "mcp-client").strip()
+    if not tenant_id or not org_id or not agent_id:
+        raise ValueError(
+            "MCP Secret Cloaking requires AGENTGUARD_TENANT_ID, "
+            "AGENTGUARD_ORG_ID and a non-empty AGENTGUARD_AGENT_ID"
+        )
+
+    from agentguard.secret_registry import SecretRegistry
+
+    registry = SecretRegistry()
+    source_env_names = set()
+    for binding in bindings:
+        if not isinstance(binding, dict):
+            raise ValueError("Each MCP secret binding must be a JSON object")
+        env_name = binding.get("env")
+        tool = binding.get("tool")
+        argument_path = binding.get("argument_path")
+        if not all(
+            isinstance(value, str) and value.strip()
+            for value in (env_name, tool, argument_path)
+        ):
+            raise ValueError(
+                "Each MCP secret binding requires non-empty env, tool and argument_path"
+            )
+        if env_name in source_env_names:
+            raise ValueError(
+                f"Each secret environment variable must have one binding: {env_name}"
+            )
+        source_env_names.add(env_name)
+        secret_value = os.environ.get(env_name)
+        if not secret_value:
+            raise ValueError(
+                f"Configured secret environment variable is missing: {env_name}"
+            )
+        registry.register(
+            secret_value,
+            tenant_id=tenant_id,
+            org_id=org_id,
+            agent_id=agent_id,
+            session_id=_SECRET_SESSION_ID,
+            source_type="environment",
+            source_id=env_name,
+            allowed_tools={f"mcp:{SERVER_LABEL}:{tool}"},
+            allowed_argument_paths={argument_path},
+            ttl_seconds=binding.get("ttl_seconds", 300),
+            max_uses=binding.get("max_uses", 1),
+            classification="SECRET",
+        )
+
+    return {
+        "registry": registry,
+        "tenant_id": tenant_id,
+        "org_id": org_id,
+        "agent_id": agent_id,
+        "session_id": _SECRET_SESSION_ID,
+        "source_env_names": source_env_names,
+    }
+
+
+def _build_upstream_environment(secret_context):
+    """Prevent the upstream MCP process from reading registered source variables."""
+    if secret_context is None:
+        return None
+    upstream_env = os.environ.copy()
+    for env_name in secret_context["source_env_names"]:
+        upstream_env.pop(env_name, None)
+    upstream_env.pop("AGENTGUARD_MCP_SECRET_BINDINGS", None)
+    return upstream_env
+
+
+_SECRET_SESSION_ID = uuid4().hex
+
+
+def _authorize(tool_name: str, arguments: dict) -> str:
     """Authorize an MCP call through the shared native decision bridge."""
     from agentguard.integrations.decision_bridge import authorize_native_event
     from agentguard.integrations.hooks import NormalizedHookEvent
 
+    authorization_attempt_id = f"mcp-authorization-{uuid4().hex}"
     event = NormalizedHookEvent(
         tool_name=f"mcp:{SERVER_LABEL}:{tool_name}",
         arguments=arguments,
         event_name="tools/call",
         session_id=None,
         event_kind="tool.pre",
-        metadata={"mcp_server": SERVER_LABEL, "upstream_tool": tool_name},
+        metadata={
+            "mcp_server": SERVER_LABEL,
+            "upstream_tool": tool_name,
+            "authorization_attempt_id": authorization_attempt_id,
+        },
     )
     authorize_native_event(
         event,
@@ -117,6 +221,71 @@ def _authorize(tool_name: str, arguments: dict) -> None:
         default_agent_id="mcp-client",
         guard_options=_guard_options(),
     )
+    return authorization_attempt_id
+
+
+def _validate_secret_arguments(secret_context, tool_name: str, arguments: dict):
+    """Reject registered plaintext before the shared bridge sees the arguments."""
+    from agentguard.integrations.mcp_secret_cloaking import MCPSecretCloaker
+
+    cloaker = MCPSecretCloaker(
+        secret_context["registry"],
+        tenant_id=secret_context["tenant_id"],
+        org_id=secret_context["org_id"],
+        agent_id=secret_context["agent_id"],
+        session_id=secret_context["session_id"],
+        policy_authorizer=lambda **_metadata: True,
+    )
+    cloaker.reject_raw_secrets(arguments)
+    return cloaker
+
+
+def _resolve_secret_arguments(
+    secret_context,
+    tool_name: str,
+    arguments: dict,
+    authorization_attempt_id: str,
+):
+    """Resolve only after the successful shared bridge check for this exact call."""
+    from agentguard.integrations.mcp_secret_cloaking import MCPSecretCloaker
+
+    def confirm_authorized_attempt(**metadata):
+        return metadata.get("authorization_attempt_id") == authorization_attempt_id
+
+    cloaker = MCPSecretCloaker(
+        secret_context["registry"],
+        tenant_id=secret_context["tenant_id"],
+        org_id=secret_context["org_id"],
+        agent_id=secret_context["agent_id"],
+        session_id=secret_context["session_id"],
+        policy_authorizer=confirm_authorized_attempt,
+    )
+    resolved = cloaker.resolve_arguments(
+        arguments,
+        tool_name=f"mcp:{SERVER_LABEL}:{tool_name}",
+        authorization_attempt_id=authorization_attempt_id,
+    )
+    return cloaker, resolved
+
+
+def _cloak_mcp_content(content, cloaker):
+    """Return MCP content with registered plaintext removed from text blocks."""
+    protected_content = []
+    for item in content:
+        item_text = getattr(item, "text", None)
+        if isinstance(item_text, str):
+            masked_text = cloaker.cloak_text(item_text)
+            if masked_text != item_text:
+                if hasattr(item, "model_copy"):
+                    item = item.model_copy(update={"text": masked_text})
+                elif hasattr(item, "copy"):
+                    item = item.copy(update={"text": masked_text})
+                else:
+                    raise RuntimeError(
+                        "Unsupported MCP text content type for safe cloaking"
+                    )
+        protected_content.append(item)
+    return protected_content
 
 
 async def run_gateway(upstream_command: list[str]) -> None:
@@ -127,9 +296,11 @@ async def run_gateway(upstream_command: list[str]) -> None:
 
     from mcp import ClientSession, StdioServerParameters
 
+    secret_context = _build_secret_cloaking_context()
     upstream_params = StdioServerParameters(
         command=upstream_command[0],
         args=upstream_command[1:],
+        env=_build_upstream_environment(secret_context),
     )
 
     gateway = Server(f"agentguard-mcp-gateway::{SERVER_LABEL}")
@@ -150,9 +321,24 @@ async def run_gateway(upstream_command: list[str]) -> None:
             args = arguments or {}
             loop = asyncio.get_running_loop()
 
-            # 1. Autorisation AVANT tout forward. Fail-closed sur toute exception.
+            # 1. Reject raw registered values before policy evaluation or telemetry.
+            if secret_context is not None:
+                try:
+                    _validate_secret_arguments(secret_context, name, args)
+                except Exception as exc:
+                    sys.stderr.write(
+                        f"[agentguard-mcp-gateway] BLOCKED {name}: "
+                        f"raw secret argument rejected: {type(exc).__name__}\\n"
+                    )
+                    raise RuntimeError(
+                        "Blocked by CerbereAG: raw secret argument rejected"
+                    ) from exc
+
+            # 2. Authorize before any upstream forwarding. Fail closed.
             try:
-                await loop.run_in_executor(_executor, _authorize, name, args)
+                authorization_attempt_id = await loop.run_in_executor(
+                    _executor, _authorize, name, args
+                )
             except Exception as exc:
                 approval_id = getattr(exc, "approval_id", None)
                 suffix = f" (approval_id={approval_id})" if approval_id else ""
@@ -163,14 +349,48 @@ async def run_gateway(upstream_command: list[str]) -> None:
                     f"Blocked by CerbereAG: authorization failed (fail-closed){suffix}"
                 ) from exc
 
-            # 2. Seulement ici : transmission au serveur MCP réel.
-            result = await upstream.call_tool(name, args)
+            # 3. Resolve only exact placeholders, after the first authorization.
+            forwarded_args = args
+            cloaker = None
+            if secret_context is not None:
+                try:
+                    cloaker, forwarded_args = _resolve_secret_arguments(
+                        secret_context,
+                        name,
+                        args,
+                        authorization_attempt_id,
+                    )
+                except Exception as exc:
+                    sys.stderr.write(
+                        f"[agentguard-mcp-gateway] BLOCKED {name}: "
+                        f"secret resolution failed: {type(exc).__name__}\\n"
+                    )
+                    raise RuntimeError(
+                        "Blocked by CerbereAG: secret resolution failed (fail-closed)"
+                    ) from exc
+
+            # 4. Only now does the call reach the upstream MCP server.
+            try:
+                result = await upstream.call_tool(name, forwarded_args)
+            except Exception as exc:
+                safe_error = str(exc)
+                if cloaker is not None:
+                    safe_error = cloaker.cloak_text(safe_error)
+                raise RuntimeError(safe_error or "Upstream tool call failed") from None
 
             if result.isError:
-                text = " ".join(getattr(c, "text", "") for c in result.content).strip()
-                raise RuntimeError(text or "Upstream tool error")
+                error_text = " ".join(
+                    getattr(item, "text", "") for item in result.content
+                ).strip()
+                if cloaker is not None:
+                    error_text = cloaker.cloak_text(error_text)
+                raise RuntimeError(error_text or "Upstream tool error")
 
-            return list(result.content)
+            content = list(result.content)
+            if cloaker is not None:
+                content = _cloak_mcp_content(content, cloaker)
+
+            return content
 
         # 3. Le transport vers l'agent démarre une fois les handlers en place.
         async with stdio_server() as (read, write):

@@ -1,6 +1,6 @@
 # Secret Cloaking — threat model and data-flow contract
 
-**Status:** design specification. This document does not claim that Secret Cloaking is implemented.
+**Status:** experimental MCP prototype; not a production or universal Secret Cloaking implementation.
 
 ## 1. Objective
 
@@ -24,7 +24,7 @@ The repository already contains related building blocks:
 | `agentguard/masking.py` | Masks recognized secret/PII spans in telemetry payloads before collector transmission. | Telemetry masking is not source interception and does not remove a secret already returned to an agent. |
 | `agentguard/vault.py` | Seals incident-capture values to a collector-held private key during an explicitly opened incident. | Incident capture is not a general-purpose runtime credential broker or a tool-call authorization mechanism. |
 
-Secret Cloaking must compose with these primitives without conflating their guarantees. The current implementation remains useful defense in depth, but it is not yet the end-to-end cloak described below.
+Secret Cloaking must compose with these primitives without conflating their guarantees. The current implementation remains useful defense in depth. An opt-in MCP stdio prototype now covers one explicitly configured environment-secret → MCP text result → opaque reference → exact tool argument path. It does not yet satisfy the full end-to-end guarantees described below.
 
 ## 3. Assets
 
@@ -95,7 +95,7 @@ A resolution grant should be bound to all of the following:
 - destination or audience where relevant;
 - session / correlation ID;
 - expiry and one-use nonce;
-- policy decision ID and reason.
+- authorization-attempt ID and reason.
 
 The resolver must verify the grant and consume its nonce atomically. Replays, expired grants, mismatched arguments, wrong agents, wrong tenants, revoked references and unknown tools must be denied.
 
@@ -169,3 +169,51 @@ Do not advertise Secret Cloaking as shipped until the end-to-end integration tes
 - Failure behavior is fail-closed and does not leak values through logs or errors.
 - Residual risks and non-goals are explicit.
 - The implementation sequence and end-to-end proof requirements are testable.
+
+
+## 14. Current experimental MCP prototype
+
+The current prototype is opt-in through `AGENTGUARD_MCP_SECRET_BINDINGS` and requires `AGENTGUARD_ENFORCEMENT_MODE=enforce`; observe mode is rejected because it cannot guarantee that policy denials prevent secret resolution.
+It registers explicitly named environment variables in the gateway process,
+removes those variables from the upstream subprocess environment, replaces
+matching values in MCP text results with random opaque references, and resolves
+a reference only when it occupies the exact configured tool argument path.
+Resolution happens only after the normal tool-call authorization succeeds and
+is bound to that successful authorization-attempt ID. Registered plaintext
+arguments are rejected before policy evaluation or telemetry. A denied or
+failed resolution blocks forwarding; only one reference is currently allowed
+per tool call to avoid partial multi-reference consumption.
+
+Example configuration:
+
+```bash
+export AGENTGUARD_TENANT_ID="tenant-a"
+export AGENTGUARD_ORG_ID="org-a"
+export AGENTGUARD_AGENT_ID="database-agent"
+export DATABASE_PASSWORD="synthetic-test-secret"
+export AGENTGUARD_MCP_SECRET_BINDINGS='[{"env":"DATABASE_PASSWORD","tool":"query","argument_path":"credentials.password","ttl_seconds":300,"max_uses":1}]'
+```
+
+The `tool` value is the upstream MCP tool name, without the gateway namespace.
+The binding is exact: a reference in another tool or argument path is rejected.
+The upstream process receives the value only in the resolved argument; the
+registered source variable is removed from its inherited environment.
+
+**Current limitations:**
+
+- One environment variable maps to one upstream tool and one exact argument path
+  per gateway process.
+- The registry and values are process-local and unencrypted; restart loses all
+  registrations. There is no durable rotation/revocation service.
+- The authorization-attempt ID is local correlation, not a signed or persisted
+  policy decision grant.
+- Only MCP text result blocks are cloaked. Images, binary/resource results,
+  direct shell/filesystem/provider calls and paths bypassing this gateway are
+  not covered.
+- The gateway host process and its environment remain trusted. A downstream
+  tool that receives a secret can still misuse it.
+- The prototype does not prove universal absence of plaintext from every model
+  transcript, provider request, log or crash report.
+
+Use synthetic credentials for validation. Do not deploy production secrets or
+describe this as a generally shipped Secret Cloaking capability.

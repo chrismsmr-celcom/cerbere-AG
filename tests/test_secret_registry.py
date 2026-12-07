@@ -32,7 +32,7 @@ def resolve(registry, placeholder, **overrides):
         "tool_name": "database.query",
         "argument_path": "credentials.password",
         "request_id": "request-1",
-        "policy_decision_id": "decision-1",
+        "authorization_attempt_id": "decision-1",
         "policy_authorizer": lambda **metadata: True,
     }
     kwargs.update(overrides)

@@ -70,3 +70,63 @@ its filesystem/network permissions constrained independently.
 
 `tests/test_mcp_decision_bridge.py` covers allowlist parsing, normalized
 event construction, adapter policy forwarding, and denial propagation.
+
+
+## Experimental Secret Cloaking boundary
+
+The stdio gateway has an opt-in, process-local Secret Cloaking prototype for
+explicit environment-variable bindings. It is disabled unless
+`AGENTGUARD_MCP_SECRET_BINDINGS` is set, and it requires
+`AGENTGUARD_ENFORCEMENT_MODE=enforce`. Observe mode is rejected because it
+cannot provide an authorization guarantee for secret resolution.
+
+Example (JSON value shown as a shell-quoted string):
+
+```bash
+export AGENTGUARD_TENANT_ID="tenant-a"
+export AGENTGUARD_ORG_ID="org-a"
+export AGENTGUARD_AGENT_ID="database-agent"
+export AGENTGUARD_ENFORCEMENT_MODE="enforce"
+export DATABASE_PASSWORD="replace-me"
+export AGENTGUARD_MCP_SECRET_BINDINGS='[{"env":"DATABASE_PASSWORD","tool":"query","argument_path":"credentials.password","ttl_seconds":300,"max_uses":1}]'
+```
+
+In this example, `tool` is the upstream tool name without the gateway's
+`mcp:<server-label>:` prefix. The gateway registers the source value, removes
+the configured source variable from the upstream subprocess environment,
+replaces matching plaintext in MCP text results with an opaque reference,
+and resolves that reference only when it occupies the exact configured
+argument path. The gateway authorizes the placeholder-bearing call once. The successful call
+returns a local authorization-attempt ID; resolution is bound to that exact ID
+and does not create a second approval flow. Registered plaintext supplied
+directly in arguments is rejected before policy evaluation or telemetry. A
+failed resolution prevents upstream execution. The adapter currently permits
+one reference per tool call to avoid partial multi-reference consumption. Upstream error text and text content
+blocks are also checked against registered values before returning to the
+agent.
+
+The tenant and organization scope values in this example are
+operator-supplied local configuration. They are not independently authenticated
+by the MCP gateway as a replacement for the collector API key or server-side
+identity checks; deploy them only in a trusted gateway configuration.
+
+This is a narrow prototype, not a production secret broker:
+
+- One explicit environment variable maps to one upstream tool and one exact
+  argument path per gateway process.
+- Values and reference mappings remain in process memory; there is no
+  encryption at rest, persistence, rotation service or cross-worker sharing.
+- The authorization-attempt ID is local correlation, not a signed or
+  persisted policy decision grant. It does not replace a durable signed grant.
+- Only MCP text content is cloaked. Images, binary resources, direct
+  filesystem/shell/provider access, and traffic bypassing this gateway are
+  outside this adapter's coverage.
+- The upstream server receives the secret only in the resolved tool argument;
+  configured source environment variables are removed from its inherited
+  environment. The gateway host process remains trusted and can access them.
+- A tool that stores or exfiltrates a secret after receiving it remains a
+  downstream risk.
+
+Do not enable this for production credentials or describe it as universal
+Secret Cloaking. Keep the upstream server trusted and least-privileged, and
+use synthetic credentials for testing.
