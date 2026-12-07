@@ -173,7 +173,7 @@ Do not advertise Secret Cloaking as shipped until the end-to-end integration tes
 
 ## 14. Current experimental MCP prototype
 
-The current prototype is opt-in through `AGENTGUARD_MCP_SECRET_BINDINGS`.
+The current prototype is opt-in through `AGENTGUARD_MCP_SECRET_BINDINGS` and requires `AGENTGUARD_ENFORCEMENT_MODE=enforce`; observe mode is rejected because it cannot guarantee that policy denials prevent secret resolution.
 It registers explicitly named environment variables in the gateway process,
 removes those variables from the upstream subprocess environment, replaces
 matching values in MCP text results with random opaque references, and resolves
