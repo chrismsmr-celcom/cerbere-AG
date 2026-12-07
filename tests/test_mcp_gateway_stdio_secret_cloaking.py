@@ -77,13 +77,13 @@ from collector import mcp_gateway
 # Keep this test focused on the gateway transport and grant lifecycle.
 # Decision Bridge authorization is exercised by dedicated unit/contract tests.
 mcp_gateway._authorize = lambda _tool, _args: f"stdio-e2e-{uuid.uuid4().hex}"
-asyncio.run(mcp_gateway.run_gateway(sys.argv[0:]))
+asyncio.run(mcp_gateway.run_gateway(sys.argv[1:]))
 """
 
 
 def test_secret_cloaking_survives_a_real_mcp_stdio_round_trip(tmp_path):
-    from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
+    from mcp import ClientSession, StdioServerParameters
 
     secret = "stdio-e2e-database-password"
     env = os.environ.copy()
@@ -129,24 +129,26 @@ def test_secret_cloaking_survives_a_real_mcp_stdio_round_trip(tmp_path):
             ],
             env=env,
         )
-        async with stdio_client(params) as (read, write):
-            async with ClientSession(read, write) as client:
-                await client.initialize()
+        async with (
+            stdio_client(params) as (read, write),
+            ClientSession(read, write) as client,
+        ):
+            await client.initialize()
 
-                discovered = await client.call_tool("read_credential", {})
-                assert not discovered.isError
-                assert len(discovered.content) == 1
-                placeholder = discovered.content[0].text
-                assert placeholder.startswith("[[CERBERE_SECRET:")
-                assert placeholder.endswith("]]")
-                assert secret not in placeholder
+            discovered = await client.call_tool("read_credential", {})
+            assert not discovered.isError
+            assert len(discovered.content) == 1
+            placeholder = discovered.content[0].text
+            assert placeholder.startswith("[[CERBERE_SECRET:")
+            assert placeholder.endswith("]]")
+            assert secret not in placeholder
 
-                authenticated = await client.call_tool(
-                    "query",
-                    {"credentials": {"password": placeholder}},
-                )
-                assert not authenticated.isError
-                assert "authenticated" in authenticated.content[0].text
-                assert secret not in authenticated.content[0].text
+            authenticated = await client.call_tool(
+                "query",
+                {"credentials": {"password": placeholder}},
+            )
+            assert not authenticated.isError
+            assert "authenticated" in authenticated.content[0].text
+            assert secret not in authenticated.content[0].text
 
     asyncio.run(exercise())
