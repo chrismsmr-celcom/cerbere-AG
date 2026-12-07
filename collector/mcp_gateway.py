@@ -115,6 +115,13 @@ def _build_secret_cloaking_context():
             "AGENTGUARD_MCP_SECRET_BINDINGS must be a non-empty JSON array"
         )
 
+    from agentguard.integrations.decision_bridge import enforcement_mode
+
+    if enforcement_mode() != "enforce":
+        raise ValueError(
+            "MCP Secret Cloaking requires AGENTGUARD_ENFORCEMENT_MODE=enforce"
+        )
+
     tenant_id = os.environ.get("AGENTGUARD_TENANT_ID", "").strip()
     org_id = os.environ.get("AGENTGUARD_ORG_ID", "").strip()
     agent_id = os.environ.get("AGENTGUARD_AGENT_ID", "mcp-client").strip()
