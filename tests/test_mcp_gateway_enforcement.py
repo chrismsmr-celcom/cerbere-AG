@@ -161,6 +161,7 @@ def test_duplicate_secret_source_binding_is_rejected(monkeypatch, tmp_path):
     mod = _load_gateway(monkeypatch)
     monkeypatch.setenv("AGENTGUARD_TENANT_ID", "tenant-a")
     monkeypatch.setenv("AGENTGUARD_ORG_ID", "org-a")
+    _set_durable_secret_keys(monkeypatch, tmp_path)
     monkeypatch.setenv("DATABASE_PASSWORD", "db-password-test-value")
     monkeypatch.setenv(
         "AGENTGUARD_MCP_SECRET_BINDINGS",
@@ -178,6 +179,7 @@ def test_raw_secret_is_rejected_before_shared_policy_bridge(monkeypatch, tmp_pat
     mod = _load_gateway(monkeypatch, allowed_tools="query", label="db")
     monkeypatch.setenv("AGENTGUARD_TENANT_ID", "tenant-a")
     monkeypatch.setenv("AGENTGUARD_ORG_ID", "org-a")
+    _set_durable_secret_keys(monkeypatch, tmp_path)
     monkeypatch.setenv("DATABASE_PASSWORD", "db-password-test-value")
     monkeypatch.setenv(
         "AGENTGUARD_MCP_SECRET_BINDINGS",
