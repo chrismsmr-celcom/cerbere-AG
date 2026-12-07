@@ -127,6 +127,26 @@ def test_grant_nonce_can_only_be_consumed_once_under_concurrency(tmp_path):
     store.close()
 
 
+
+def test_distinct_grants_cannot_exceed_persistent_use_limit_concurrently(tmp_path):
+    store, signer, _ = build_store(tmp_path / "secrets.sqlite3")
+    secret = register(store, max_uses=1)
+    grants = [make_grant(signer, secret) for _ in range(8)]
+
+    def attempt_resolution(grant_data):
+        grant, digest, attempt, _ = grant_data
+        try:
+            return resolve(store, grant, digest, attempt)
+        except PermissionError:
+            return "denied"
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        results = list(pool.map(attempt_resolution, grants))
+
+    assert results.count("synthetic-db-password-123") == 1
+    assert results.count("denied") == 7
+    store.close()
+
 def test_grant_scope_and_operation_digest_are_bound(tmp_path):
     store, signer, _ = build_store(tmp_path / "secrets.sqlite3")
     secret = register(store)
