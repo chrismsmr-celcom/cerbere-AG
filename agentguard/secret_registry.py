@@ -11,10 +11,9 @@ from __future__ import annotations
 import re
 import secrets
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from threading import RLock
-from typing import Callable
-
 
 _PLACEHOLDER_PREFIX = "[[CERBERE_SECRET:"
 _PLACEHOLDER_RE = re.compile(r"\[\[CERBERE_SECRET:([A-Za-z0-9_-]{32})\]\]")
@@ -65,7 +64,9 @@ class SecretRegistry:
 
     @staticmethod
     def _validate_identity(**values: str) -> None:
-        if not all(isinstance(value, str) and value.strip() for value in values.values()):
+        if not all(
+            isinstance(value, str) and value.strip() for value in values.values()
+        ):
             raise ValueError("A complete non-empty secret scope is required")
 
     @staticmethod
@@ -99,13 +100,19 @@ class SecretRegistry:
             source_type=source_type,
             source_id=source_id,
         )
-        if session_id is not None and (not isinstance(session_id, str) or not session_id.strip()):
+        if session_id is not None and (
+            not isinstance(session_id, str) or not session_id.strip()
+        ):
             raise ValueError("session_id must be non-empty or None")
         if not isinstance(value, str) or not value:
             raise ValueError("Secret value must be a non-empty string")
         if _PLACEHOLDER_RE.fullmatch(value):
-            raise ValueError("A secret value cannot use the reserved placeholder format")
-        if not allowed_tools or not all(isinstance(item, str) and item.strip() for item in allowed_tools):
+            raise ValueError(
+                "A secret value cannot use the reserved placeholder format"
+            )
+        if not allowed_tools or not all(
+            isinstance(item, str) and item.strip() for item in allowed_tools
+        ):
             raise ValueError("At least one exact allowed tool is required")
         if not allowed_argument_paths or not all(
             isinstance(item, str) and item.strip() for item in allowed_argument_paths
@@ -137,7 +144,10 @@ class SecretRegistry:
         )
 
         with self._lock:
-            if any(entry.value == value and entry.revoked_at is None for entry in self._entries.values()):
+            if any(
+                entry.value == value and entry.revoked_at is None
+                for entry in self._entries.values()
+            ):
                 raise ValueError("This value is already registered in this process")
             self._entries[reference_id] = _SecretEntry(reference=reference, value=value)
         return reference
@@ -221,7 +231,9 @@ class SecretRegistry:
                 or tool_name not in ref.allowed_tools
                 or argument_path not in ref.allowed_argument_paths
             ):
-                raise PermissionError("Secret reference is expired, revoked, exhausted, or out of scope")
+                raise PermissionError(
+                    "Secret reference is expired, revoked, exhausted, or out of scope"
+                )
 
             try:
                 allowed = policy_authorizer(
