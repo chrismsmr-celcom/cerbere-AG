@@ -190,7 +190,7 @@ def _build_upstream_environment(secret_context):
 _SECRET_SESSION_ID = uuid4().hex
 
 
-def _authorize(tool_name: str, arguments: dict) -> None:
+def _authorize(tool_name: str, arguments: dict) -> str:
     """Authorize an MCP call through the shared native decision bridge."""
     from agentguard.integrations.decision_bridge import authorize_native_event
     from agentguard.integrations.hooks import NormalizedHookEvent
