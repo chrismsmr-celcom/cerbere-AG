@@ -104,6 +104,7 @@ class GrantSigner:
         self,
         *,
         reference_id: str,
+        secret_version: int,
         tenant_id: str,
         org_id: str,
         agent_id: str,
@@ -115,6 +116,8 @@ class GrantSigner:
         audience: str,
         ttl_seconds: int = 30,
     ) -> str:
+        if isinstance(secret_version, bool) or not isinstance(secret_version, int) or secret_version < 1:
+            raise ValueError("Secret version must be a positive integer")
         required = (
             reference_id, tenant_id, org_id, agent_id, tool_name,
             argument_path, operation_hash, authorization_attempt_id, audience,
@@ -134,6 +137,7 @@ class GrantSigner:
         payload = {
             "v": _GRANT_VERSION,
             "reference_id": reference_id,
+            "secret_version": secret_version,
             "tenant_id": tenant_id,
             "org_id": org_id,
             "agent_id": agent_id,
@@ -386,7 +390,8 @@ class EncryptedSecretStore:
                     version, secret_expiry, revoked_at, nonce, ciphertext,
                 ) = row
                 if (
-                    stored_tenant != tenant_id or stored_org != org_id
+                    payload.get("secret_version") != version
+                    or stored_tenant != tenant_id or stored_org != org_id
                     or stored_agent != agent_id or stored_session != session_id
                     or revoked_at is not None or secret_expiry <= time.time()
                 ):
