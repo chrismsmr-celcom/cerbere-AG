@@ -153,3 +153,99 @@ def test_durable_cloaker_rejects_multiple_references(tmp_path):
             authorization_attempt_id="authorized-attempt",
         )
     store.close()
+
+
+def test_persistent_binding_keeps_quota_across_store_restart(tmp_path):
+    private_key = Ed25519PrivateKey.generate()
+    signer = GrantSigner(private_key)
+    database = tmp_path / "restart.sqlite3"
+    kwargs = {
+        "encryption_key": b"R" * 32,
+        "grant_public_key": signer.public_key_bytes,
+        "audience": "mcp-gateway:db",
+    }
+    scope = {
+        "binding_id": "stable-binding-id",
+        "tenant_id": "tenant-a",
+        "org_id": "org-a",
+        "agent_id": "agent-a",
+        "source_type": "environment",
+        "source_id": "DATABASE_PASSWORD",
+        "ttl_seconds": 300,
+        "max_uses": 2,
+    }
+    first_store = EncryptedSecretStore(database, **kwargs)
+    first = first_store.register_binding("restart-secret-value", **scope)
+    assert first.session_id is None
+
+    def resolve(store, stored, session_id, attempt):
+        operation = {"credentials": {"password": stored.placeholder}}
+        operation_hash = __import__(
+            "agentguard.secret_store", fromlist=["operation_digest"]
+        ).operation_digest("mcp:db:query", operation)
+        grant = signer.issue(
+            reference_id=stored.reference_id,
+            secret_version=stored.version,
+            tenant_id="tenant-a",
+            org_id="org-a",
+            agent_id="agent-a",
+            session_id=session_id,
+            tool_name="mcp:db:query",
+            argument_path="credentials.password",
+            operation_hash=operation_hash,
+            authorization_attempt_id=attempt,
+            audience="mcp-gateway:db",
+        )
+        return store.resolve_with_grant(
+            grant,
+            tenant_id="tenant-a",
+            org_id="org-a",
+            agent_id="agent-a",
+            session_id=session_id,
+            tool_name="mcp:db:query",
+            argument_path="credentials.password",
+            operation_hash=operation_hash,
+            authorization_attempt_id=attempt,
+        )
+
+    assert (
+        resolve(first_store, first, "gateway-session-one", "attempt-one")
+        == "restart-secret-value"
+    )
+    first_store.close()
+
+    second_store = EncryptedSecretStore(database, **kwargs)
+    second = second_store.register_binding("restart-secret-value", **scope)
+    assert second.reference_id == first.reference_id
+    assert (
+        resolve(second_store, second, "gateway-session-two", "attempt-two")
+        == "restart-secret-value"
+    )
+    with pytest.raises(PermissionError, match="usage limit exhausted"):
+        resolve(second_store, second, "gateway-session-two", "attempt-three")
+    second_store.close()
+
+
+def test_persistent_binding_rejects_revocation_and_rotates_changed_value(tmp_path):
+    signer = GrantSigner.generate()
+    store = EncryptedSecretStore(
+        tmp_path / "bindings.sqlite3",
+        encryption_key=b"B" * 32,
+        grant_public_key=signer.public_key_bytes,
+        audience="mcp-gateway:db",
+    )
+    scope = {
+        "binding_id": "binding-revocation",
+        "tenant_id": "tenant-a",
+        "org_id": "org-a",
+        "agent_id": "agent-a",
+        "source_type": "environment",
+        "source_id": "DATABASE_PASSWORD",
+    }
+    original = store.register_binding("original-secret-value", **scope)
+    rotated = store.register_binding("rotated-secret-value", **scope)
+    assert rotated.reference_id != original.reference_id
+    assert store.revoke(rotated.reference_id)
+    with pytest.raises(PermissionError, match="permanently revoked"):
+        store.register_binding("rotated-secret-value", **scope)
+    store.close()
