@@ -122,3 +122,41 @@ def test_secret_cloaking_rejects_missing_source_environment_variable(monkeypatch
 
     with pytest.raises(ValueError, match="MISSING_DATABASE_PASSWORD"):
         mod._build_secret_cloaking_context()
+
+
+
+def test_bound_secret_is_removed_from_upstream_process_environment(monkeypatch):
+    mod = _load_gateway(monkeypatch)
+    monkeypatch.setenv("AGENTGUARD_TENANT_ID", "tenant-a")
+    monkeypatch.setenv("AGENTGUARD_ORG_ID", "org-a")
+    monkeypatch.setenv("DATABASE_PASSWORD", "db-password-test-value")
+    monkeypatch.setenv("KEEP_NON_SECRET_SETTING", "safe-value")
+    monkeypatch.setenv(
+        "AGENTGUARD_MCP_SECRET_BINDINGS",
+        '[{"env":"DATABASE_PASSWORD","tool":"query",'
+        '"argument_path":"credentials.password"}]',
+    )
+
+    context = mod._build_secret_cloaking_context()
+    upstream_env = mod._build_upstream_environment(context)
+
+    assert "DATABASE_PASSWORD" not in upstream_env
+    assert "AGENTGUARD_MCP_SECRET_BINDINGS" not in upstream_env
+    assert upstream_env["KEEP_NON_SECRET_SETTING"] == "safe-value"
+
+
+def test_duplicate_secret_source_binding_is_rejected(monkeypatch):
+    mod = _load_gateway(monkeypatch)
+    monkeypatch.setenv("AGENTGUARD_TENANT_ID", "tenant-a")
+    monkeypatch.setenv("AGENTGUARD_ORG_ID", "org-a")
+    monkeypatch.setenv("DATABASE_PASSWORD", "db-password-test-value")
+    monkeypatch.setenv(
+        "AGENTGUARD_MCP_SECRET_BINDINGS",
+        '[{"env":"DATABASE_PASSWORD","tool":"query",'
+        '"argument_path":"credentials.password"},'
+        '{"env":"DATABASE_PASSWORD","tool":"admin",'
+        '"argument_path":"credentials.password"}]',
+    )
+
+    with pytest.raises(ValueError, match="one binding"):
+        mod._build_secret_cloaking_context()
