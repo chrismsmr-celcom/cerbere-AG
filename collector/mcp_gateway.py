@@ -101,7 +101,7 @@ def _guard_options() -> dict[str, Any]:
 
 
 def _build_secret_cloaking_context():
-    """Load explicitly configured environment-secret bindings for this gateway."""
+    """Load durable, encrypted environment-secret bindings for this gateway."""
     raw = os.environ.get("AGENTGUARD_MCP_SECRET_BINDINGS", "").strip()
     if not raw:
         return None
@@ -131,9 +131,47 @@ def _build_secret_cloaking_context():
             "AGENTGUARD_ORG_ID and a non-empty AGENTGUARD_AGENT_ID"
         )
 
-    from agentguard.secret_registry import SecretRegistry
+    database_path = os.environ.get("AGENTGUARD_SECRET_STORE_PATH", "").strip()
+    encryption_key_raw = os.environ.get("AGENTGUARD_SECRET_STORE_KEY_B64", "").strip()
+    signing_key_raw = os.environ.get(
+        "AGENTGUARD_SECRET_GRANT_PRIVATE_KEY_B64", ""
+    ).strip()
+    if not database_path or not encryption_key_raw or not signing_key_raw:
+        raise ValueError(
+            "Durable MCP Secret Cloaking requires "
+            "AGENTGUARD_SECRET_STORE_PATH, AGENTGUARD_SECRET_STORE_KEY_B64 "
+            "and AGENTGUARD_SECRET_GRANT_PRIVATE_KEY_B64"
+        )
 
-    registry = SecretRegistry()
+    import base64
+    import binascii
+    import atexit
+
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from agentguard.secret_store import EncryptedSecretStore, GrantSigner
+
+    try:
+        encryption_key = base64.b64decode(encryption_key_raw, validate=True)
+        signing_key = base64.b64decode(signing_key_raw, validate=True)
+    except (binascii.Error, ValueError):
+        raise ValueError("Secret Cloaking keys must be valid base64") from None
+    if len(encryption_key) != 32 or len(signing_key) != 32:
+        raise ValueError("Secret Cloaking AES and Ed25519 keys must decode to 32 bytes")
+
+    audience = os.environ.get(
+        "AGENTGUARD_SECRET_GRANT_AUDIENCE", f"mcp-gateway:{SERVER_LABEL}"
+    ).strip()
+    signer = GrantSigner(Ed25519PrivateKey.from_private_bytes(signing_key))
+    store = EncryptedSecretStore(
+        database_path,
+        encryption_key=encryption_key,
+        grant_public_key=signer.public_key_bytes,
+        audience=audience,
+    )
+    atexit.register(store.close)
+
+    references = {}
+    secrets_by_value = {}
     source_env_names = set()
     for binding in bindings:
         if not isinstance(binding, dict):
@@ -158,7 +196,9 @@ def _build_secret_cloaking_context():
             raise ValueError(
                 f"Configured secret environment variable is missing: {env_name}"
             )
-        registry.register(
+        if secret_value in secrets_by_value:
+            raise ValueError("The same plaintext secret cannot have multiple bindings")
+        stored = store.register(
             secret_value,
             tenant_id=tenant_id,
             org_id=org_id,
@@ -166,22 +206,29 @@ def _build_secret_cloaking_context():
             session_id=_SECRET_SESSION_ID,
             source_type="environment",
             source_id=env_name,
-            allowed_tools={f"mcp:{SERVER_LABEL}:{tool}"},
-            allowed_argument_paths={argument_path},
             ttl_seconds=binding.get("ttl_seconds", 300),
             max_uses=binding.get("max_uses", 1),
             classification="SECRET",
         )
+        references[stored.placeholder] = {
+            "stored": stored,
+            "tool_name": f"mcp:{SERVER_LABEL}:{tool}",
+            "argument_path": argument_path,
+        }
+        secrets_by_value[secret_value] = stored.placeholder
 
     return {
-        "registry": registry,
+        "store": store,
+        "signer": signer,
+        "audience": audience,
+        "references": references,
+        "secrets_by_value": secrets_by_value,
         "tenant_id": tenant_id,
         "org_id": org_id,
         "agent_id": agent_id,
         "session_id": _SECRET_SESSION_ID,
         "source_env_names": source_env_names,
     }
-
 
 def _build_upstream_environment(secret_context):
     """Prevent the upstream MCP process from reading registered source variables."""
@@ -190,7 +237,12 @@ def _build_upstream_environment(secret_context):
     upstream_env = os.environ.copy()
     for env_name in secret_context["source_env_names"]:
         upstream_env.pop(env_name, None)
-    upstream_env.pop("AGENTGUARD_MCP_SECRET_BINDINGS", None)
+    for key in (
+        "AGENTGUARD_MCP_SECRET_BINDINGS",
+        "AGENTGUARD_SECRET_STORE_KEY_B64",
+        "AGENTGUARD_SECRET_GRANT_PRIVATE_KEY_B64",
+    ):
+        upstream_env.pop(key, None)
     return upstream_env
 
 
@@ -224,17 +276,27 @@ def _authorize(tool_name: str, arguments: dict) -> str:
     return authorization_attempt_id
 
 
-def _validate_secret_arguments(secret_context, tool_name: str, arguments: dict):
-    """Reject registered plaintext before the shared bridge sees the arguments."""
-    from agentguard.integrations.mcp_secret_cloaking import MCPSecretCloaker
+def _build_secret_store_cloaker(secret_context, authorization_check):
+    from agentguard.integrations.mcp_secret_store import MCPSecretStoreCloaker
 
-    cloaker = MCPSecretCloaker(
-        secret_context["registry"],
+    return MCPSecretStoreCloaker(
+        secret_context["store"],
+        secret_context["signer"],
+        secret_context["references"],
+        secret_context["secrets_by_value"],
         tenant_id=secret_context["tenant_id"],
         org_id=secret_context["org_id"],
         agent_id=secret_context["agent_id"],
         session_id=secret_context["session_id"],
-        policy_authorizer=lambda **_metadata: True,
+        audience=secret_context["audience"],
+        authorization_check=authorization_check,
+    )
+
+
+def _validate_secret_arguments(secret_context, tool_name: str, arguments: dict):
+    """Reject registered plaintext before the shared bridge sees the arguments."""
+    cloaker = _build_secret_store_cloaker(
+        secret_context, authorization_check=lambda **_metadata: True
     )
     cloaker.reject_raw_secrets(arguments)
     return cloaker
@@ -246,19 +308,12 @@ def _resolve_secret_arguments(
     arguments: dict,
     authorization_attempt_id: str,
 ):
-    """Resolve only after the successful shared bridge check for this exact call."""
-    from agentguard.integrations.mcp_secret_cloaking import MCPSecretCloaker
-
+    """Resolve with a signed one-use grant after the shared bridge allows the call."""
     def confirm_authorized_attempt(**metadata):
         return metadata.get("authorization_attempt_id") == authorization_attempt_id
 
-    cloaker = MCPSecretCloaker(
-        secret_context["registry"],
-        tenant_id=secret_context["tenant_id"],
-        org_id=secret_context["org_id"],
-        agent_id=secret_context["agent_id"],
-        session_id=secret_context["session_id"],
-        policy_authorizer=confirm_authorized_attempt,
+    cloaker = _build_secret_store_cloaker(
+        secret_context, authorization_check=confirm_authorized_attempt
     )
     resolved = cloaker.resolve_arguments(
         arguments,
@@ -266,7 +321,6 @@ def _resolve_secret_arguments(
         authorization_attempt_id=authorization_attempt_id,
     )
     return cloaker, resolved
-
 
 def _cloak_mcp_content(content, cloaker):
     """Return MCP content with registered plaintext removed from text blocks."""
