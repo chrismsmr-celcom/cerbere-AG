@@ -211,6 +211,22 @@ def _authorize(tool_name: str, arguments: dict) -> None:
     )
 
 
+def _validate_secret_arguments(secret_context, tool_name: str, arguments: dict):
+    """Reject registered plaintext before the shared bridge sees the arguments."""
+    from agentguard.integrations.mcp_secret_cloaking import MCPSecretCloaker
+
+    cloaker = MCPSecretCloaker(
+        secret_context["registry"],
+        tenant_id=secret_context["tenant_id"],
+        org_id=secret_context["org_id"],
+        agent_id=secret_context["agent_id"],
+        session_id=secret_context["session_id"],
+        policy_authorizer=lambda **_metadata: True,
+    )
+    cloaker.reject_raw_secrets(arguments)
+    return cloaker
+
+
 def _resolve_secret_arguments(secret_context, tool_name: str, arguments: dict):
     """Re-authorize and resolve registered references immediately before forwarding."""
     from agentguard.integrations.mcp_secret_cloaking import MCPSecretCloaker
@@ -287,7 +303,20 @@ async def run_gateway(upstream_command: list[str]) -> None:
             args = arguments or {}
             loop = asyncio.get_running_loop()
 
-            # 1. Autorisation AVANT tout forward. Fail-closed sur toute exception.
+            # 1. Reject raw registered values before policy evaluation or telemetry.
+            if secret_context is not None:
+                try:
+                    _validate_secret_arguments(secret_context, name, args)
+                except Exception as exc:
+                    sys.stderr.write(
+                        f"[agentguard-mcp-gateway] BLOCKED {name}: "
+                        f"raw secret argument rejected: {type(exc).__name__}\\n"
+                    )
+                    raise RuntimeError(
+                        "Blocked by CerbereAG: raw secret argument rejected"
+                    ) from exc
+
+            # 2. Authorize before any upstream forwarding. Fail closed.
             try:
                 await loop.run_in_executor(_executor, _authorize, name, args)
             except Exception as exc:
@@ -300,7 +329,7 @@ async def run_gateway(upstream_command: list[str]) -> None:
                     f"Blocked by CerbereAG: authorization failed (fail-closed){suffix}"
                 ) from exc
 
-            # 2. Resolve only exact placeholders, after the first authorization.
+            # 3. Resolve only exact placeholders, after the first authorization.
             forwarded_args = args
             cloaker = None
             if secret_context is not None:
@@ -319,7 +348,7 @@ async def run_gateway(upstream_command: list[str]) -> None:
                         "Blocked by CerbereAG: secret resolution failed (fail-closed)"
                     ) from exc
 
-            # 3. Only now does the call reach the upstream MCP server.
+            # 4. Only now does the call reach the upstream MCP server.
             try:
                 result = await upstream.call_tool(name, forwarded_args)
             except Exception as exc:
