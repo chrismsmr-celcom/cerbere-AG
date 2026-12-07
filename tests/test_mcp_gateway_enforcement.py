@@ -210,3 +210,20 @@ def test_authorize_returns_local_attempt_id_and_attaches_it_to_event(monkeypatch
 
     assert attempt_id.startswith("mcp-authorization-")
     assert captured["event"].metadata["authorization_attempt_id"] == attempt_id
+
+
+
+def test_secret_cloaking_refuses_observe_mode(monkeypatch):
+    mod = _load_gateway(monkeypatch)
+    monkeypatch.setenv("AGENTGUARD_ENFORCEMENT_MODE", "observe")
+    monkeypatch.setenv("AGENTGUARD_TENANT_ID", "tenant-a")
+    monkeypatch.setenv("AGENTGUARD_ORG_ID", "org-a")
+    monkeypatch.setenv("DATABASE_PASSWORD", "db-password-test-value")
+    monkeypatch.setenv(
+        "AGENTGUARD_MCP_SECRET_BINDINGS",
+        '[{"env":"DATABASE_PASSWORD","tool":"query",'
+        '"argument_path":"credentials.password"}]',
+    )
+
+    with pytest.raises(ValueError, match="requires AGENTGUARD_ENFORCEMENT_MODE=enforce"):
+        mod._build_secret_cloaking_context()
