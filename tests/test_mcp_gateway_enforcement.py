@@ -228,3 +228,42 @@ def test_secret_cloaking_refuses_observe_mode(monkeypatch):
         ValueError, match="requires AGENTGUARD_ENFORCEMENT_MODE=enforce"
     ):
         mod._build_secret_cloaking_context()
+
+
+
+def test_mcp_text_content_is_copied_with_registered_secret_cloaked(monkeypatch):
+    mod = _load_gateway(monkeypatch, allowed_tools="query", label="db")
+    from mcp.types import TextContent
+
+    context = {
+        "registry": __import__(
+            "agentguard.secret_registry", fromlist=["SecretRegistry"]
+        ).SecretRegistry()
+    }
+    reference = context["registry"].register(
+        "db-password-test-value",
+        tenant_id="tenant-a",
+        org_id="org-a",
+        agent_id="agent-a",
+        session_id="session-a",
+        source_type="environment",
+        source_id="DATABASE_PASSWORD",
+        allowed_tools={"mcp:db:query"},
+        allowed_argument_paths={"credentials.password"},
+    )
+    from agentguard.integrations.mcp_secret_cloaking import MCPSecretCloaker
+
+    cloaker = MCPSecretCloaker(
+        context["registry"],
+        tenant_id="tenant-a",
+        org_id="org-a",
+        agent_id="agent-a",
+        session_id="session-a",
+        policy_authorizer=lambda **_: True,
+    )
+    original = TextContent(type="text", text="connected with db-password-test-value")
+
+    protected = mod._cloak_mcp_content([original], cloaker)
+
+    assert protected[0].text == f"connected with {reference.placeholder}"
+    assert original.text == "connected with db-password-test-value"
