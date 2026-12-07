@@ -68,6 +68,30 @@ export default function Compliance() {
         ))}
       </div>
 
+      <Panel title="Secret Cloaking">
+        <div className="space-y-4 px-4 pb-4">
+          <p className="max-w-3xl text-[13px] text-dim">
+            An opt-in MCP gateway control that keeps configured credentials out of model-visible arguments and releases them only after the shared policy decision allows the exact operation.
+          </p>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            {[
+              ['At-rest protection', 'AES-256-GCM encrypted SQLite storage'],
+              ['Execution authority', 'Ed25519-signed, short-lived, one-use grants'],
+              ['Scope binding', 'Tenant, organization, agent, session, tool and argument path'],
+              ['Use limits', 'Persistent per-secret limits with atomic consumption'],
+            ].map(([label, value]) => (
+              <div key={label} className="rounded-md border border-line bg-ink p-3">
+                <div className="text-[12px] text-faint">{label}</div>
+                <div className="mt-1 text-[13px] text-paper">{value}</div>
+              </div>
+            ))}
+          </div>
+          <p className="text-[12px] text-faint">
+            Availability boundary: opt-in on the collector's stdio MCP gateway. One secret reference per tool call; exact argument-leaf replacement; text results and error strings only. This panel describes the control's supported scope and is not a live indication that a gateway instance has enabled it.
+          </p>
+        </div>
+      </Panel>
+
       <Panel title="Audit trail integrity">
         <div className="flex flex-wrap items-center gap-4 px-4 pb-4">
           <Button onClick={() => verify.mutate()} disabled={verify.isPending}>
