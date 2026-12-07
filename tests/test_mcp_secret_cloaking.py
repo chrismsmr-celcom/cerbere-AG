@@ -125,7 +125,6 @@ def test_unknown_placeholder_is_not_forwarded():
         )
 
 
-
 def test_raw_registered_secret_is_rejected_before_policy_authorizer():
     cloaker, _, decisions = make_cloaker()
 
@@ -182,15 +181,18 @@ def test_multiple_secret_references_fail_before_any_resolution():
         )
 
     assert len(registry) == 2
-    assert registry.resolve(
-        first.placeholder,
-        tenant_id="tenant-a",
-        org_id="org-a",
-        agent_id="agent-a",
-        session_id="session-a",
-        tool_name="mcp:db:query",
-        argument_path="credentials.first",
-        request_id="verification",
-        authorization_attempt_id="verification",
-        policy_authorizer=lambda **_: True,
-    ) == "first-secret-value"
+    assert (
+        registry.resolve(
+            first.placeholder,
+            tenant_id="tenant-a",
+            org_id="org-a",
+            agent_id="agent-a",
+            session_id="session-a",
+            tool_name="mcp:db:query",
+            argument_path="credentials.first",
+            request_id="verification",
+            authorization_attempt_id="verification",
+            policy_authorizer=lambda **_: True,
+        )
+        == "first-secret-value"
+    )

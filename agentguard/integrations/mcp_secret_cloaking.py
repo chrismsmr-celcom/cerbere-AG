@@ -58,6 +58,7 @@ class MCPSecretCloaker:
 
     def reject_raw_secrets(self, value: Any) -> None:
         """Reject registered plaintext before arguments reach policy or telemetry."""
+
         def inspect(item: Any) -> None:
             if isinstance(item, str):
                 if self.registry.cloak_text(item) != item:
