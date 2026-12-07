@@ -191,6 +191,18 @@ def test_invalid_or_broad_registration_is_rejected():
     with pytest.raises(ValueError):
         register(registry, max_uses=0)
 
+    with pytest.raises(ValueError):
+        register(registry, ttl_seconds=float("nan"))
+
+    with pytest.raises(ValueError):
+        register(registry, ttl_seconds=float("inf"))
+
+    with pytest.raises(ValueError):
+        register(registry, max_uses=True)
+
+    with pytest.raises(ValueError):
+        register(registry, allowed_tools="database.query")
+
 
 def test_placeholder_is_not_accepted_as_a_secret_value():
     registry = SecretRegistry()
