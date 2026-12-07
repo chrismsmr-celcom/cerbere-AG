@@ -137,7 +137,7 @@ A resolution request should bind at least:
 - authenticated tenant, organization, agent and session;
 - reference ID and reference version;
 - exact tool identity and argument path;
-- action/request ID and policy decision ID;
+- action/request ID and authorization-attempt ID;
 - expiry and one-time or bounded-use semantics where appropriate.
 
 The execution adapter must:
