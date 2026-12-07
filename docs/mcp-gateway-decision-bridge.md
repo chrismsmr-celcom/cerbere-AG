@@ -106,7 +106,7 @@ This is a narrow prototype, not a production secret broker:
 - Values and reference mappings remain in process memory; there is no
   encryption at rest, persistence, rotation service or cross-worker sharing.
 - The local re-authorization is a second bridge evaluation, not yet a
-  persisted, signed, one-use policy grant with a stable decision ID.
+  persisted, signed, one-use policy grant with a stable policy decision ID.
 - Only MCP text content is cloaked. Images, binary resources, direct
   filesystem/shell/provider access, and traffic bypassing this gateway are
   outside this adapter's coverage.
