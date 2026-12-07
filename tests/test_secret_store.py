@@ -304,7 +304,7 @@ def test_schema_v1_is_migrated_with_safe_single_use_defaults(tmp_path):
         "SELECT value FROM secret_store_meta WHERE key='schema_version'"
     ).fetchone()[0]
     assert {"max_uses", "uses"} <= columns
-    assert version == "2"
+    assert version == "3"
     migrated.close()
 
 
