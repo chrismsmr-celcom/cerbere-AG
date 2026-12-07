@@ -249,6 +249,6 @@ def test_ciphertext_tampering_fails_closed(tmp_path):
         (damaged, secret.reference_id),
     )
 
-    with pytest.raises(Exception):
+    with pytest.raises(InvalidTag):
         resolve(store, grant, digest, attempt)
     store.close()
