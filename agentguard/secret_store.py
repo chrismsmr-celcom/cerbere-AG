@@ -32,7 +32,7 @@ except ImportError as exc:  # pragma: no cover - depends on optional signing ext
         "pip install cerbere-ag[signing]"
     ) from exc
 
-_SCHEMA_VERSION = 1
+_SCHEMA_VERSION = 2
 _GRANT_VERSION = 1
 _AAD_PREFIX = b"cerbere-secret-store-v1|"
 _GRANT_PREFIX = b"cerbere-secret-grant-v1|"
@@ -230,6 +230,8 @@ class EncryptedSecretStore:
                     created_at REAL NOT NULL,
                     expires_at REAL NOT NULL,
                     revoked_at REAL,
+                    max_uses INTEGER NOT NULL DEFAULT 1,
+                    uses INTEGER NOT NULL DEFAULT 0,
                     nonce BLOB NOT NULL,
                     ciphertext BLOB NOT NULL
                 );
@@ -246,6 +248,25 @@ class EncryptedSecretStore:
             if row is None:
                 self._db.execute(
                     "INSERT INTO secret_store_meta(key,value) VALUES('schema_version',?)",
+                    (str(_SCHEMA_VERSION),),
+                )
+            elif row[0] == "1":
+                columns = {
+                    item[1]
+                    for item in self._db.execute(
+                        "PRAGMA table_info(secret_records)"
+                    ).fetchall()
+                }
+                if "max_uses" not in columns:
+                    self._db.execute(
+                        "ALTER TABLE secret_records ADD COLUMN max_uses INTEGER NOT NULL DEFAULT 1"
+                    )
+                if "uses" not in columns:
+                    self._db.execute(
+                        "ALTER TABLE secret_records ADD COLUMN uses INTEGER NOT NULL DEFAULT 0"
+                    )
+                self._db.execute(
+                    "UPDATE secret_store_meta SET value=? WHERE key='schema_version'",
                     (str(_SCHEMA_VERSION),),
                 )
             elif row[0] != str(_SCHEMA_VERSION):
@@ -273,6 +294,7 @@ class EncryptedSecretStore:
         source_type: str,
         source_id: str,
         ttl_seconds: int = 300,
+        max_uses: int = 1,
         classification: str = "SECRET",
     ) -> StoredSecret:
         required = (tenant_id, org_id, agent_id, source_type, source_id)
@@ -286,6 +308,10 @@ class EncryptedSecretStore:
             raise ValueError("Secret value must be a non-empty string")
         if isinstance(ttl_seconds, bool) or not isinstance(ttl_seconds, int):
             raise ValueError("Secret TTL must be a positive integer")
+        if isinstance(max_uses, bool) or not isinstance(max_uses, int):
+            raise ValueError("Secret max_uses must be a positive integer")
+        if not 1 <= max_uses <= 10000:
+            raise ValueError("Secret max_uses must be between 1 and 10000")
         if not 1 <= ttl_seconds <= 86400:
             raise ValueError("Secret TTL must be between 1 and 86400 seconds")
         if classification not in {"SECRET", "CONFIDENTIAL"}:
@@ -303,8 +329,8 @@ class EncryptedSecretStore:
                 """INSERT INTO secret_records(
                     reference_id,tenant_id,org_id,agent_id,session_id,
                     source_type,source_id,classification,version,created_at,
-                    expires_at,nonce,ciphertext
-                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    expires_at,nonce,ciphertext,max_uses,uses
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (
                     reference_id,
                     tenant_id,
@@ -319,6 +345,8 @@ class EncryptedSecretStore:
                     expires_at,
                     nonce,
                     ciphertext,
+                    max_uses,
+                    0,
                 ),
             )
         return StoredSecret(
@@ -408,7 +436,7 @@ class EncryptedSecretStore:
                 self._db.execute("BEGIN IMMEDIATE")
                 row = self._db.execute(
                     """SELECT tenant_id,org_id,agent_id,session_id,version,
-                              expires_at,revoked_at,nonce,ciphertext
+                              expires_at,revoked_at,nonce,ciphertext,max_uses,uses
                        FROM secret_records WHERE reference_id=?""",
                     (reference_id,),
                 ).fetchone()
@@ -424,6 +452,8 @@ class EncryptedSecretStore:
                     revoked_at,
                     nonce,
                     ciphertext,
+                    max_uses,
+                    uses,
                 ) = row
                 if (
                     payload.get("secret_version") != version
@@ -435,12 +465,20 @@ class EncryptedSecretStore:
                     or secret_expiry <= time.time()
                 ):
                     raise PermissionError("Secret reference is unavailable")
+                if uses >= max_uses:
+                    raise PermissionError("Secret reference usage limit exhausted")
                 self._db.execute(
                     "INSERT INTO consumed_grants(nonce,consumed_at,reference_id) VALUES(?,?,?)",
                     (payload["nonce"], time.time(), reference_id),
                 )
                 aad = self._aad(reference_id, tenant_id, org_id, version)
                 plaintext = self._cipher.decrypt(nonce, ciphertext, aad)
+                self._db.execute(
+                    "UPDATE secret_records SET uses=uses+1 WHERE reference_id=? AND uses<max_uses",
+                    (reference_id,),
+                )
+                if self._db.execute("SELECT changes()").fetchone()[0] != 1:
+                    raise PermissionError("Secret reference usage limit exhausted")
                 self._db.execute("COMMIT")
                 return plaintext.decode("utf-8")
             except sqlite3.IntegrityError:
