@@ -10,8 +10,10 @@ import pytest
 
 pytest.importorskip("cryptography")
 
-from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+serialization = pytest.importorskip("cryptography.hazmat.primitives.serialization")
+Ed25519PrivateKey = pytest.importorskip(
+    "cryptography.hazmat.primitives.asymmetric.ed25519"
+).Ed25519PrivateKey
 
 _CHILD = r"""
 import json
