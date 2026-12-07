@@ -155,3 +155,40 @@ def test_duplicate_secret_source_binding_is_rejected(monkeypatch):
 
     with pytest.raises(ValueError, match="one binding"):
         mod._build_secret_cloaking_context()
+
+
+
+def test_raw_secret_is_rejected_before_shared_policy_bridge(monkeypatch):
+    mod = _load_gateway(monkeypatch, allowed_tools="query", label="db")
+    monkeypatch.setenv("AGENTGUARD_TENANT_ID", "tenant-a")
+    monkeypatch.setenv("AGENTGUARD_ORG_ID", "org-a")
+    monkeypatch.setenv("DATABASE_PASSWORD", "db-password-test-value")
+    monkeypatch.setenv(
+        "AGENTGUARD_MCP_SECRET_BINDINGS",
+        '[{"env":"DATABASE_PASSWORD","tool":"query",'
+        '"argument_path":"credentials.password"}]',
+    )
+    context = mod._build_secret_cloaking_context()
+    bridge_calls = []
+
+    def authorize(tool_name, arguments):
+        bridge_calls.append((tool_name, arguments))
+
+    monkeypatch.setattr(mod, "_authorize", authorize)
+
+    from agentguard.integrations.mcp_secret_cloaking import MCPSecretCloaker
+
+    cloaker = MCPSecretCloaker(
+        context["registry"],
+        tenant_id=context["tenant_id"],
+        org_id=context["org_id"],
+        agent_id=context["agent_id"],
+        session_id=context["session_id"],
+        policy_authorizer=lambda **_: True,
+    )
+    with pytest.raises(PermissionError, match="Raw registered secret"):
+        cloaker.reject_raw_secrets(
+            {"credentials": {"password": "db-password-test-value"}}
+        )
+
+    assert bridge_calls == []
