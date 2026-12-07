@@ -8,6 +8,7 @@ authorizer; possession of a placeholder is never sufficient authorization.
 
 from __future__ import annotations
 
+import math
 import re
 import secrets
 import time
@@ -110,16 +111,35 @@ class SecretRegistry:
             raise ValueError(
                 "A secret value cannot use the reserved placeholder format"
             )
-        if not allowed_tools or not all(
-            isinstance(item, str) and item.strip() for item in allowed_tools
+        if (
+            not isinstance(allowed_tools, (set, frozenset))
+            or not allowed_tools
+            or not all(
+                isinstance(item, str) and item.strip() for item in allowed_tools
+            )
         ):
             raise ValueError("At least one exact allowed tool is required")
-        if not allowed_argument_paths or not all(
-            isinstance(item, str) and item.strip() for item in allowed_argument_paths
+        if (
+            not isinstance(allowed_argument_paths, (set, frozenset))
+            or not allowed_argument_paths
+            or not all(
+                isinstance(item, str) and item.strip()
+                for item in allowed_argument_paths
+            )
         ):
             raise ValueError("At least one exact allowed argument path is required")
-        if ttl_seconds <= 0 or max_uses < 1:
-            raise ValueError("A positive TTL and max_uses are required")
+        if (
+            isinstance(ttl_seconds, bool)
+            or not isinstance(ttl_seconds, (int, float))
+            or not math.isfinite(ttl_seconds)
+            or ttl_seconds <= 0
+            or isinstance(max_uses, bool)
+            or not isinstance(max_uses, int)
+            or max_uses < 1
+        ):
+            raise ValueError(
+                "A finite positive TTL and positive integer max_uses are required"
+            )
         if classification not in {"SECRET", "CONFIDENTIAL"}:
             raise ValueError("Only SECRET or CONFIDENTIAL values can be registered")
 
