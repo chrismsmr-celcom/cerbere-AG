@@ -74,7 +74,7 @@ class MCPSecretCloaker:
             raise ValueError("A canonical MCP tool name is required")
 
         request_id = f"mcp-{uuid4().hex}"
-        policy_decision_id = f"mcp-policy-recheck-{uuid4().hex}"
+        authorization_attempt_id = f"mcp-policy-recheck-{uuid4().hex}"
 
         def walk(value: Any, path: str) -> Any:
             if isinstance(value, str):
@@ -93,7 +93,7 @@ class MCPSecretCloaker:
                     tool_name=tool_name,
                     argument_path=path,
                     request_id=request_id,
-                    policy_decision_id=policy_decision_id,
+                    authorization_attempt_id=authorization_attempt_id,
                     policy_authorizer=self.policy_authorizer,
                 )
             if isinstance(value, Mapping):
