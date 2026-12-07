@@ -187,7 +187,6 @@ def test_raw_secret_is_rejected_before_shared_policy_bridge(monkeypatch):
     assert bridge_calls == []
 
 
-
 def test_authorize_returns_local_attempt_id_and_attaches_it_to_event(monkeypatch):
     mod = _load_gateway(monkeypatch, allowed_tools="query", label="db")
     from agentguard.integrations import decision_bridge
@@ -198,7 +197,14 @@ def test_authorize_returns_local_attempt_id_and_attaches_it_to_event(monkeypatch
         captured["event"] = event
 
     monkeypatch.setattr(decision_bridge, "authorize_native_event", allow)
-    attempt_id = mod._authorize("query", {"credentials": {"password": "[[CERBERE_SECRET:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA]]"}})
+    attempt_id = mod._authorize(
+        "query",
+        {
+            "credentials": {
+                "password": "[[CERBERE_SECRET:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA]]"
+            }
+        },
+    )
 
     assert attempt_id.startswith("mcp-authorization-")
     assert captured["event"].metadata["authorization_attempt_id"] == attempt_id
