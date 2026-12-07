@@ -2,9 +2,9 @@
 
 **Status: prototype building block — not a shipped capability.**
 
-The current branch adds a process-local reference registry in `agentguard/secret_registry.py`. It supports explicit registration, exact-text replacement, tenant/org/agent/session/tool/argument-path scoping, expiry, revocation, bounded use counts and mandatory external policy authorization. It is intentionally narrow.
+The current implementation includes a process-local reference registry in `agentguard/secret_registry.py` and an opt-in MCP stdio boundary adapter in `agentguard/integrations/mcp_secret_cloaking.py` / `collector/mcp_gateway.py`. The gateway supports explicit environment-variable registration, exact text-result replacement, exact argument-path reinjection after a second shared-policy check, and removal of registered source variables from the upstream subprocess environment. It remains intentionally narrow.
 
-**Prototype limitations:** values remain in process memory and are not encrypted at rest; state is not shared across workers or restarts; registration is explicit rather than automatically discovered; no native hook, MCP, filesystem or environment adapter currently invokes it; and no production model-context boundary is established. The registry helper alone must not be described as complete Secret Cloaking or used as a production secret store.
+**Prototype limitations:** values remain in process memory and are not encrypted at rest; state is not shared across workers or restarts; registration is explicit and limited to configured environment variables rather than automatically discovered; no native coding-agent hook, direct filesystem, shell, browser or provider adapter invokes it; only the explicitly configured MCP stdio gateway path is covered. No production model-context boundary is established. The registry helper alone must not be described as complete Secret Cloaking or used as a production secret store.
 
 This document defines the security boundary and implementation requirements for Secret Cloaking in Cerbere AG. The objective is to let an agent work with a protected resource without placing the underlying credential or secret value in the model-visible context.
 
