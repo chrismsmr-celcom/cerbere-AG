@@ -114,9 +114,7 @@ class SecretRegistry:
         if (
             not isinstance(allowed_tools, (set, frozenset))
             or not allowed_tools
-            or not all(
-                isinstance(item, str) and item.strip() for item in allowed_tools
-            )
+            or not all(isinstance(item, str) and item.strip() for item in allowed_tools)
         ):
             raise ValueError("At least one exact allowed tool is required")
         if (
