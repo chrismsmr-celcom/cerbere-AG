@@ -143,11 +143,12 @@ def _build_secret_cloaking_context():
             "and AGENTGUARD_SECRET_GRANT_PRIVATE_KEY_B64"
         )
 
+    import atexit
     import base64
     import binascii
-    import atexit
 
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
     from agentguard.secret_store import EncryptedSecretStore, GrantSigner
 
     try:
@@ -230,6 +231,7 @@ def _build_secret_cloaking_context():
         "source_env_names": source_env_names,
     }
 
+
 def _build_upstream_environment(secret_context):
     """Prevent the upstream MCP process from reading registered source variables."""
     if secret_context is None:
@@ -309,6 +311,7 @@ def _resolve_secret_arguments(
     authorization_attempt_id: str,
 ):
     """Resolve with a signed one-use grant after the shared bridge allows the call."""
+
     def confirm_authorized_attempt(**metadata):
         return metadata.get("authorization_attempt_id") == authorization_attempt_id
 
@@ -321,6 +324,7 @@ def _resolve_secret_arguments(
         authorization_attempt_id=authorization_attempt_id,
     )
     return cloaker, resolved
+
 
 def _cloak_mcp_content(content, cloaker):
     """Return MCP content with registered plaintext removed from text blocks."""

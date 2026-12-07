@@ -250,7 +250,10 @@ def test_secret_max_uses_is_enforced_across_distinct_signed_grants(tmp_path):
     first_grant, first_digest, first_attempt, _ = make_grant(signer, secret)
     second_grant, second_digest, second_attempt, _ = make_grant(signer, secret)
 
-    assert resolve(store, first_grant, first_digest, first_attempt) == "synthetic-db-password-123"
+    assert (
+        resolve(store, first_grant, first_digest, first_attempt)
+        == "synthetic-db-password-123"
+    )
     with pytest.raises(PermissionError, match="usage limit exhausted"):
         resolve(store, second_grant, second_digest, second_attempt)
     store.close()
