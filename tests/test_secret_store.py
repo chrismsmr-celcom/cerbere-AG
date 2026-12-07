@@ -2,6 +2,7 @@ import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
+from cryptography.exceptions import InvalidTag
 
 pytest.importorskip("cryptography")
 
@@ -199,7 +200,7 @@ def test_wrong_encryption_key_fails_closed(tmp_path):
         grant_public_key=signer.public_key_bytes,
         audience="mcp:db",
     )
-    with pytest.raises(Exception):
+    with pytest.raises(InvalidTag):
         resolve(wrong_key_store, grant, digest, attempt)
     wrong_key_store.close()
 
