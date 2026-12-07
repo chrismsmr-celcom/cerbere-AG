@@ -465,12 +465,14 @@ class EncryptedSecretStore:
                     or secret_expiry <= time.time()
                 ):
                     raise PermissionError("Secret reference is unavailable")
-                if uses >= max_uses:
-                    raise PermissionError("Secret reference usage limit exhausted")
+                # Check nonce replay before the per-secret quota so a reused
+                # signed grant keeps its explicit replay-denial semantics.
                 self._db.execute(
                     "INSERT INTO consumed_grants(nonce,consumed_at,reference_id) VALUES(?,?,?)",
                     (payload["nonce"], time.time(), reference_id),
                 )
+                if uses >= max_uses:
+                    raise PermissionError("Secret reference usage limit exhausted")
                 aad = self._aad(reference_id, tenant_id, org_id, version)
                 plaintext = self._cipher.decrypt(nonce, ciphertext, aad)
                 self._db.execute(
