@@ -13,7 +13,6 @@ pytest.importorskip("cryptography")
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-
 _CHILD = r"""
 import json
 import sys
@@ -102,9 +101,9 @@ def test_gateway_process_restart_preserves_quota_and_session_scope(tmp_path):
             "AGENTGUARD_ORG_ID": "org-process-test",
             "AGENTGUARD_AGENT_ID": "agent-process-test",
             "AGENTGUARD_SECRET_STORE_PATH": str(tmp_path / "gateway-secrets.sqlite3"),
-            "AGENTGUARD_SECRET_STORE_KEY_B64": base64.b64encode(
-                b"R" * 32
-            ).decode("ascii"),
+            "AGENTGUARD_SECRET_STORE_KEY_B64": base64.b64encode(b"R" * 32).decode(
+                "ascii"
+            ),
             "AGENTGUARD_SECRET_GRANT_PRIVATE_KEY_B64": base64.b64encode(
                 raw_private_key
             ).decode("ascii"),
