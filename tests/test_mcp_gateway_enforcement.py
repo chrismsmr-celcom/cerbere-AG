@@ -212,7 +212,6 @@ def test_authorize_returns_local_attempt_id_and_attaches_it_to_event(monkeypatch
     assert captured["event"].metadata["authorization_attempt_id"] == attempt_id
 
 
-
 def test_secret_cloaking_refuses_observe_mode(monkeypatch):
     mod = _load_gateway(monkeypatch)
     monkeypatch.setenv("AGENTGUARD_ENFORCEMENT_MODE", "observe")
@@ -225,5 +224,7 @@ def test_secret_cloaking_refuses_observe_mode(monkeypatch):
         '"argument_path":"credentials.password"}]',
     )
 
-    with pytest.raises(ValueError, match="requires AGENTGUARD_ENFORCEMENT_MODE=enforce"):
+    with pytest.raises(
+        ValueError, match="requires AGENTGUARD_ENFORCEMENT_MODE=enforce"
+    ):
         mod._build_secret_cloaking_context()
