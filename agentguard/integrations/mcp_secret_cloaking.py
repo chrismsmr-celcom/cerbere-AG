@@ -85,6 +85,7 @@ class MCPSecretCloaker:
         arguments: Mapping[str, Any],
         *,
         tool_name: str,
+        authorization_attempt_id: str | None = None,
     ) -> dict[str, Any]:
         """Resolve exact placeholder-valued argument leaves after policy approval.
 
@@ -130,7 +131,9 @@ class MCPSecretCloaker:
             )
 
         request_id = f"mcp-{uuid4().hex}"
-        authorization_attempt_id = f"mcp-authorization-attempt-{uuid4().hex}"
+        authorization_attempt_id = authorization_attempt_id or (
+            f"mcp-authorization-attempt-{uuid4().hex}"
+        )
 
         def walk(value: Any, path: str) -> Any:
             if isinstance(value, str):
