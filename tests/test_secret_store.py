@@ -217,3 +217,37 @@ def test_schema_rejects_unknown_version(tmp_path):
 
     with pytest.raises(RuntimeError, match="Unsupported Secret Store schema"):
         build_store(db)
+
+
+def test_expired_grant_is_denied(tmp_path, monkeypatch):
+    import agentguard.secret_store as secret_store_module
+
+    store, signer, _ = build_store(tmp_path / "secrets.sqlite3")
+    secret = register(store)
+    monkeypatch.setattr(secret_store_module.time, "time", lambda: 1000)
+    grant, digest, attempt, _ = make_grant(signer, secret, ttl_seconds=1)
+    monkeypatch.setattr(secret_store_module.time, "time", lambda: 1002)
+
+    with pytest.raises(PermissionError, match="expired or malformed"):
+        resolve(store, grant, digest, attempt)
+    store.close()
+
+
+def test_ciphertext_tampering_fails_closed(tmp_path):
+    db = tmp_path / "secrets.sqlite3"
+    store, signer, _ = build_store(db)
+    secret = register(store)
+    grant, digest, attempt, _ = make_grant(signer, secret)
+    row = store._db.execute(
+        "SELECT ciphertext FROM secret_records WHERE reference_id=?",
+        (secret.reference_id,),
+    ).fetchone()
+    damaged = bytes([row[0][0] ^ 1]) + row[0][1:]
+    store._db.execute(
+        "UPDATE secret_records SET ciphertext=? WHERE reference_id=?",
+        (damaged, secret.reference_id),
+    )
+
+    with pytest.raises(Exception):
+        resolve(store, grant, digest, attempt)
+    store.close()
