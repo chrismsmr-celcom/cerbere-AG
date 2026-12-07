@@ -127,7 +127,6 @@ def test_grant_nonce_can_only_be_consumed_once_under_concurrency(tmp_path):
     store.close()
 
 
-
 def test_distinct_grants_cannot_exceed_persistent_use_limit_concurrently(tmp_path):
     store, signer, _ = build_store(tmp_path / "secrets.sqlite3")
     secret = register(store, max_uses=1)
@@ -146,6 +145,7 @@ def test_distinct_grants_cannot_exceed_persistent_use_limit_concurrently(tmp_pat
     assert results.count("synthetic-db-password-123") == 1
     assert results.count("denied") == 7
     store.close()
+
 
 def test_grant_scope_and_operation_digest_are_bound(tmp_path):
     store, signer, _ = build_store(tmp_path / "secrets.sqlite3")
