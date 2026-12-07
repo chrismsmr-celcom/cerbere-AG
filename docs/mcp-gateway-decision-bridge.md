@@ -93,9 +93,12 @@ In this example, `tool` is the upstream tool name without the gateway's
 the configured source variable from the upstream subprocess environment,
 replaces matching plaintext in MCP text results with an opaque reference,
 and resolves that reference only when it occupies the exact configured
-argument path. The gateway first authorizes the placeholder-bearing call, then
-re-runs the shared decision bridge immediately before resolution. A failed
-resolution prevents upstream execution. Upstream error text and text content
+argument path. The gateway authorizes the placeholder-bearing call once. The successful call
+returns a local authorization-attempt ID; resolution is bound to that exact ID
+and does not create a second approval flow. Registered plaintext supplied
+directly in arguments is rejected before policy evaluation or telemetry. A
+failed resolution prevents upstream execution. The adapter currently permits
+one reference per tool call to avoid partial multi-reference consumption. Upstream error text and text content
 blocks are also checked against registered values before returning to the
 agent.
 
@@ -105,8 +108,8 @@ This is a narrow prototype, not a production secret broker:
   argument path per gateway process.
 - Values and reference mappings remain in process memory; there is no
   encryption at rest, persistence, rotation service or cross-worker sharing.
-- The local re-authorization is a second bridge evaluation, not yet a
-  persisted, signed, one-use policy grant with a stable policy decision ID.
+- The authorization-attempt ID is local correlation, not a signed or
+  persisted policy decision grant. It does not replace a durable signed grant.
 - Only MCP text content is cloaked. Images, binary resources, direct
   filesystem/shell/provider access, and traffic bypassing this gateway are
   outside this adapter's coverage.
