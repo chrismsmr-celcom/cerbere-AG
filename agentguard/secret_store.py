@@ -191,7 +191,9 @@ class EncryptedSecretStore:
         if not isinstance(audience, str) or not audience.strip():
             raise ValueError("A non-empty grant audience is required")
         self._cipher = AESGCM(encryption_key)
-        self._binding_key = hashlib.sha256(b"cerbere-secret-binding-v1|" + encryption_key).digest()
+        self._binding_key = hashlib.sha256(
+            b"cerbere-secret-binding-v1|" + encryption_key
+        ).digest()
         self._grant_key = Ed25519PublicKey.from_public_bytes(grant_public_key)
         self._audience = audience
         self._lock = RLock()
@@ -378,9 +380,17 @@ class EncryptedSecretStore:
         )
 
     def register_binding(
-        self, value: str, *, binding_id: str, tenant_id: str, org_id: str,
-        agent_id: str, source_type: str, source_id: str,
-        ttl_seconds: int = 300, max_uses: int = 1,
+        self,
+        value: str,
+        *,
+        binding_id: str,
+        tenant_id: str,
+        org_id: str,
+        agent_id: str,
+        source_type: str,
+        source_id: str,
+        ttl_seconds: int = 300,
+        max_uses: int = 1,
         classification: str = "SECRET",
     ) -> StoredSecret:
         """Reuse a durable binding without resetting quota; rotate on value change."""
@@ -388,7 +398,9 @@ class EncryptedSecretStore:
             raise ValueError("A stable non-empty binding_id is required")
         if not isinstance(value, str) or not value:
             raise ValueError("Secret value must be a non-empty string")
-        fingerprint = hmac.new(self._binding_key, value.encode("utf-8"), hashlib.sha256).digest()
+        fingerprint = hmac.new(
+            self._binding_key, value.encode("utf-8"), hashlib.sha256
+        ).digest()
         with self._lock:
             try:
                 self._db.execute("BEGIN IMMEDIATE")
@@ -399,7 +411,9 @@ class EncryptedSecretStore:
                 if binding is not None:
                     reference_id, previous_fingerprint, binding_revoked_at = binding
                     if binding_revoked_at is not None:
-                        raise PermissionError("Secret binding has been permanently revoked")
+                        raise PermissionError(
+                            "Secret binding has been permanently revoked"
+                        )
                     if hmac.compare_digest(previous_fingerprint, fingerprint):
                         row = self._db.execute(
                             """SELECT reference_id,tenant_id,org_id,agent_id,source_type,
@@ -410,16 +424,30 @@ class EncryptedSecretStore:
                         if row is None or row[10] is not None:
                             raise PermissionError("Secret binding is unavailable")
                         if row[9] <= time.time():
-                            raise PermissionError("Secret binding has expired; explicit rotation is required")
+                            raise PermissionError(
+                                "Secret binding has expired; explicit rotation is required"
+                            )
                         if (row[1], row[2], row[3], row[4], row[5]) != (
-                            tenant_id, org_id, agent_id, source_type, source_id
+                            tenant_id,
+                            org_id,
+                            agent_id,
+                            source_type,
+                            source_id,
                         ):
                             raise PermissionError("Secret binding scope mismatch")
                         stored = StoredSecret(
-                            reference_id=row[0], placeholder=f"[[CERBERE_SECRET:{row[0]}]]",
-                            tenant_id=row[1], org_id=row[2], agent_id=row[3], session_id=None,
-                            source_type=row[4], source_id=row[5], classification=row[6],
-                            version=row[7], created_at=row[8], expires_at=row[9],
+                            reference_id=row[0],
+                            placeholder=f"[[CERBERE_SECRET:{row[0]}]]",
+                            tenant_id=row[1],
+                            org_id=row[2],
+                            agent_id=row[3],
+                            session_id=None,
+                            source_type=row[4],
+                            source_id=row[5],
+                            classification=row[6],
+                            version=row[7],
+                            created_at=row[8],
+                            expires_at=row[9],
                         )
                         self._db.execute("COMMIT")
                         return stored
@@ -428,9 +456,16 @@ class EncryptedSecretStore:
                         (time.time(), reference_id),
                     )
                 stored = self.register(
-                    value, tenant_id=tenant_id, org_id=org_id, agent_id=agent_id,
-                    session_id=None, source_type=source_type, source_id=source_id,
-                    ttl_seconds=ttl_seconds, max_uses=max_uses, classification=classification,
+                    value,
+                    tenant_id=tenant_id,
+                    org_id=org_id,
+                    agent_id=agent_id,
+                    session_id=None,
+                    source_type=source_type,
+                    source_id=source_id,
+                    ttl_seconds=ttl_seconds,
+                    max_uses=max_uses,
+                    classification=classification,
                 )
                 self._db.execute(
                     """INSERT INTO secret_bindings(binding_id,reference_id,fingerprint,revoked_at)

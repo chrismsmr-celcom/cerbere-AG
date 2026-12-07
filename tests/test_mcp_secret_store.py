@@ -155,7 +155,6 @@ def test_durable_cloaker_rejects_multiple_references(tmp_path):
     store.close()
 
 
-
 def test_persistent_binding_keeps_quota_across_store_restart(tmp_path):
     private_key = Ed25519PrivateKey.generate()
     signer = GrantSigner(private_key)
@@ -209,13 +208,19 @@ def test_persistent_binding_keeps_quota_across_store_restart(tmp_path):
             authorization_attempt_id=attempt,
         )
 
-    assert resolve(first_store, first, "gateway-session-one", "attempt-one") == "restart-secret-value"
+    assert (
+        resolve(first_store, first, "gateway-session-one", "attempt-one")
+        == "restart-secret-value"
+    )
     first_store.close()
 
     second_store = EncryptedSecretStore(database, **kwargs)
     second = second_store.register_binding("restart-secret-value", **scope)
     assert second.reference_id == first.reference_id
-    assert resolve(second_store, second, "gateway-session-two", "attempt-two") == "restart-secret-value"
+    assert (
+        resolve(second_store, second, "gateway-session-two", "attempt-two")
+        == "restart-secret-value"
+    )
     with pytest.raises(PermissionError, match="usage limit exhausted"):
         resolve(second_store, second, "gateway-session-two", "attempt-three")
     second_store.close()
