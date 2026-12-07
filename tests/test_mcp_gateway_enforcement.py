@@ -231,7 +231,6 @@ def test_secret_cloaking_refuses_observe_mode(monkeypatch):
         mod._build_secret_cloaking_context()
 
 
-
 def test_mcp_text_content_is_copied_with_registered_secret_cloaked(monkeypatch):
     mod = _load_gateway(monkeypatch, allowed_tools="query", label="db")
     from mcp.types import TextContent
