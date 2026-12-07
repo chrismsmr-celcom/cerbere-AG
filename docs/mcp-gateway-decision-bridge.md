@@ -104,6 +104,11 @@ one reference per tool call to avoid partial multi-reference consumption. Upstre
 blocks are also checked against registered values before returning to the
 agent.
 
+The tenant and organization scope values in this example are
+operator-supplied local configuration. They are not independently authenticated
+by the MCP gateway as a replacement for the collector API key or server-side
+identity checks; deploy them only in a trusted gateway configuration.
+
 This is a narrow prototype, not a production secret broker:
 
 - One explicit environment variable maps to one upstream tool and one exact
