@@ -127,7 +127,9 @@ def test_grant_nonce_can_only_be_consumed_once_under_concurrency(tmp_path):
     store.close()
 
 
-def test_distinct_grants_cannot_exceed_persistent_use_limit_concurrently(tmp_path):
+def test_distinct_grants_cannot_exceed_persistent_use_limit_concurrently(
+    tmp_path,
+):
     store, signer, _ = build_store(tmp_path / "secrets.sqlite3")
     secret = register(store, max_uses=1)
     grants = [make_grant(signer, secret) for _ in range(8)]
