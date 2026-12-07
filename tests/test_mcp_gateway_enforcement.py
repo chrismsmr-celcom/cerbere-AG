@@ -157,7 +157,6 @@ def test_duplicate_secret_source_binding_is_rejected(monkeypatch):
         mod._build_secret_cloaking_context()
 
 
-
 def test_raw_secret_is_rejected_before_shared_policy_bridge(monkeypatch):
     mod = _load_gateway(monkeypatch, allowed_tools="query", label="db")
     monkeypatch.setenv("AGENTGUARD_TENANT_ID", "tenant-a")
