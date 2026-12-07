@@ -95,7 +95,7 @@ A resolution grant should be bound to all of the following:
 - destination or audience where relevant;
 - session / correlation ID;
 - expiry and one-use nonce;
-- policy decision ID and reason.
+- authorization-attempt ID and reason.
 
 The resolver must verify the grant and consume its nonce atomically. Replays, expired grants, mismatched arguments, wrong agents, wrong tenants, revoked references and unknown tools must be denied.
 
