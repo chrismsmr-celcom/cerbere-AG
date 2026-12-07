@@ -2,7 +2,7 @@
 
 **Status: prototype building block — not a shipped capability.**
 
-The current implementation includes a process-local reference registry in `agentguard/secret_registry.py` and an opt-in MCP stdio boundary adapter in `agentguard/integrations/mcp_secret_cloaking.py` / `collector/mcp_gateway.py`. The gateway supports explicit environment-variable registration, exact text-result replacement, exact argument-path reinjection after a second shared-policy check, and removal of registered source variables from the upstream subprocess environment. It remains intentionally narrow.
+The current implementation includes a process-local reference registry in `agentguard/secret_registry.py` and an opt-in MCP stdio boundary adapter in `agentguard/integrations/mcp_secret_cloaking.py` / `collector/mcp_gateway.py`. The gateway supports explicit environment-variable registration, exact text-result replacement, exact argument-path reinjection bound to the successful shared-policy authorization attempt, and removal of registered source variables from the upstream subprocess environment. It remains intentionally narrow.
 
 **Prototype limitations:** values remain in process memory and are not encrypted at rest; state is not shared across workers or restarts; registration is explicit and limited to configured environment variables rather than automatically discovered; no native coding-agent hook, direct filesystem, shell, browser or provider adapter invokes it; only the explicitly configured MCP stdio gateway path is covered. No production model-context boundary is established. The registry helper alone must not be described as complete Secret Cloaking or used as a production secret store.
 
