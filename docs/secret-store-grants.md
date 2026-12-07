@@ -54,7 +54,9 @@ signing_key = Ed25519PrivateKey.generate().private_bytes(
     serialization.NoEncryption(),
 )
 print("AGENTGUARD_SECRET_STORE_KEY_B64=" + base64.b64encode(aes_key).decode())
-print("AGENTGUARD_SECRET_GRANT_PRIVATE_KEY_B64=" + base64.b64encode(signing_key).decode())
+print(
+    "AGENTGUARD_SECRET_GRANT_PRIVATE_KEY_B64=" + base64.b64encode(signing_key).decode()
+)
 ```
 
 Example binding:
