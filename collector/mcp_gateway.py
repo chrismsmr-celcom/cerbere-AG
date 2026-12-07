@@ -171,6 +171,8 @@ def _build_secret_cloaking_context():
     )
     atexit.register(store.close)
 
+    import hashlib
+
     references = {}
     secrets_by_value = {}
     source_env_names = set()
@@ -199,12 +201,27 @@ def _build_secret_cloaking_context():
             )
         if secret_value in secrets_by_value:
             raise ValueError("The same plaintext secret cannot have multiple bindings")
-        stored = store.register(
+        binding_identity = json.dumps(
+            {
+                "tenant_id": tenant_id,
+                "org_id": org_id,
+                "agent_id": agent_id,
+                "server": SERVER_LABEL,
+                "source_type": "environment",
+                "source_id": env_name,
+                "tool": tool,
+                "argument_path": argument_path,
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+        binding_id = hashlib.sha256(binding_identity.encode("utf-8")).hexdigest()
+        stored = store.register_binding(
             secret_value,
+            binding_id=binding_id,
             tenant_id=tenant_id,
             org_id=org_id,
             agent_id=agent_id,
-            session_id=_SECRET_SESSION_ID,
             source_type="environment",
             source_id=env_name,
             ttl_seconds=binding.get("ttl_seconds", 300),
