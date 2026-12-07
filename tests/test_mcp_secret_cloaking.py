@@ -123,3 +123,74 @@ def test_unknown_placeholder_is_not_forwarded():
             },
             tool_name="mcp:db:query",
         )
+
+
+
+def test_raw_registered_secret_is_rejected_before_policy_authorizer():
+    cloaker, _, decisions = make_cloaker()
+
+    with pytest.raises(PermissionError, match="Raw registered secret"):
+        cloaker.reject_raw_secrets(
+            {"query": "include db-password-test-value in this request"}
+        )
+
+    assert decisions == []
+
+
+def test_multiple_secret_references_fail_before_any_resolution():
+    registry = SecretRegistry()
+    first = registry.register(
+        "first-secret-value",
+        tenant_id="tenant-a",
+        org_id="org-a",
+        agent_id="agent-a",
+        session_id="session-a",
+        source_type="environment",
+        source_id="FIRST_SECRET",
+        allowed_tools={"mcp:db:query"},
+        allowed_argument_paths={"credentials.first"},
+    )
+    second = registry.register(
+        "second-secret-value",
+        tenant_id="tenant-a",
+        org_id="org-a",
+        agent_id="agent-a",
+        session_id="session-a",
+        source_type="environment",
+        source_id="SECOND_SECRET",
+        allowed_tools={"mcp:db:query"},
+        allowed_argument_paths={"credentials.second"},
+    )
+    cloaker = MCPSecretCloaker(
+        registry,
+        tenant_id="tenant-a",
+        org_id="org-a",
+        agent_id="agent-a",
+        session_id="session-a",
+        policy_authorizer=lambda **_: True,
+    )
+
+    with pytest.raises(PermissionError, match="one reference per tool call"):
+        cloaker.resolve_arguments(
+            {
+                "credentials": {
+                    "first": first.placeholder,
+                    "second": second.placeholder,
+                }
+            },
+            tool_name="mcp:db:query",
+        )
+
+    assert len(registry) == 2
+    assert registry.resolve(
+        first.placeholder,
+        tenant_id="tenant-a",
+        org_id="org-a",
+        agent_id="agent-a",
+        session_id="session-a",
+        tool_name="mcp:db:query",
+        argument_path="credentials.first",
+        request_id="verification",
+        authorization_attempt_id="verification",
+        policy_authorizer=lambda **_: True,
+    ) == "first-secret-value"
