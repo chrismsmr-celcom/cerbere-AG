@@ -82,8 +82,8 @@ asyncio.run(mcp_gateway.run_gateway(sys.argv[1:]))
 
 
 def test_secret_cloaking_survives_a_real_mcp_stdio_round_trip(tmp_path):
-    from mcp.client.stdio import stdio_client
     from mcp import ClientSession, StdioServerParameters
+    from mcp.client.stdio import stdio_client
 
     secret = "stdio-e2e-database-password"
     env = os.environ.copy()
