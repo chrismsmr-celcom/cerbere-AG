@@ -40,7 +40,10 @@ jobs:
         run: |
           pytest tests/test_gateway_core.py tests/test_gateway_smoke.py \
                  tests/test_mcp_gateway_enforcement.py \
-                 tests/test_mcp_gateway_whitelist.py -v
+                 tests/test_mcp_gateway_whitelist.py \\
+                 tests/test_mcp_gateway_secret_cloaking.py \\
+                 tests/test_mcp_gateway_stdio_secret_cloaking.py \\
+                 tests/test_mcp_gateway_multi_upstream_secret_cloaking_e2e.py -v
 
       - name: Smoke stdio (config inline, fail-closed attendu sans amont)
         run: |
