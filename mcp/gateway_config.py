@@ -59,6 +59,7 @@ class ServerSpec:
     allowed_tools: list[str]  # ["*"] autorise tout, choix explicite
     budget: float | None = None
     external: bool = False  # si true : taint tracking bloque tout secret en entrée
+    secret_bindings: list[dict[str, Any]] = field(default_factory=list)
 
     @property
     def allow_all(self) -> bool:
@@ -164,6 +165,63 @@ def load_config(path: str | None = None) -> GatewayConfig:
             )
         if "*" in allowed and len(allowed) > 1:
             raise ConfigError(f"Server '{label}': '*' must be alone in allowed_tools")
+        secret_bindings = entry.get("secret_bindings", [])
+        if not isinstance(secret_bindings, list):
+            raise ConfigError(f"Server '{label}': 'secret_bindings' must be a list")
+        validated_bindings = []
+        seen_env_names = set()
+        for binding_index, binding in enumerate(secret_bindings):
+            if not isinstance(binding, dict):
+                raise ConfigError(
+                    f"Server '{label}': secret_bindings[{binding_index}] must be an object"
+                )
+            env_name = binding.get("env")
+            tool_name = binding.get("tool")
+            argument_path = binding.get("argument_path")
+            if not all(
+                isinstance(value, str) and value.strip()
+                for value in (env_name, tool_name, argument_path)
+            ):
+                raise ConfigError(
+                    f"Server '{label}': each secret binding requires non-empty "
+                    "'env', 'tool' and 'argument_path'"
+                )
+            if env_name in seen_env_names:
+                raise ConfigError(
+                    f"Server '{label}': each source environment variable may have one binding"
+                )
+            seen_env_names.add(env_name)
+            if not ("*" in allowed or tool_name in allowed):
+                raise ConfigError(
+                    f"Server '{label}': secret binding tool '{tool_name}' is not allowlisted"
+                )
+            ttl_seconds = binding.get("ttl_seconds", 300)
+            max_uses = binding.get("max_uses", 1)
+            if (
+                isinstance(ttl_seconds, bool)
+                or not isinstance(ttl_seconds, int)
+                or not 1 <= ttl_seconds <= 86400
+            ):
+                raise ConfigError(
+                    f"Server '{label}': secret binding ttl_seconds must be 1..86400"
+                )
+            if (
+                isinstance(max_uses, bool)
+                or not isinstance(max_uses, int)
+                or max_uses < 1
+            ):
+                raise ConfigError(
+                    f"Server '{label}': secret binding max_uses must be a positive integer"
+                )
+            validated_bindings.append(
+                {
+                    "env": env_name,
+                    "tool": tool_name,
+                    "argument_path": argument_path,
+                    "ttl_seconds": ttl_seconds,
+                    "max_uses": max_uses,
+                }
+            )
         servers.append(
             ServerSpec(
                 label=label,
@@ -173,6 +231,7 @@ def load_config(path: str | None = None) -> GatewayConfig:
                 if entry.get("budget") is not None
                 else None,
                 external=bool(entry.get("external", False)),
+                secret_bindings=validated_bindings,
             )
         )
 
