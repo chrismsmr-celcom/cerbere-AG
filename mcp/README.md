@@ -221,8 +221,9 @@ Bindings are scoped to tenant, organization, agent identity, upstream, tool and 
 argument path. HTTP identities are derived from their API keys; stdio uses the configured
 default gateway identity. Raw registered values are rejected before policy authorization.
 A reference is resolved only after AgentGuard allows the call, using a signed, one-use
-grant bound to the exact operation. Responses and upstream error text are cloaked before
-they are returned to the agent.
+grant bound to the exact operation. This is an explicit, narrow exception that delivers
+the bound value to the configured upstream tool; only bind secrets to destinations you
+trust. Responses and upstream error text are cloaked before they are returned to the agent.
 
 Current limits: one secret reference per tool call; only registered environment values
 are bound; response cloaking covers MCP text blocks and error strings, not images or
