@@ -98,8 +98,8 @@ class GatewayConfig:
         if not api_key:
             return {
                 "agent_id": self.agent_id,
-                "tenant_id": "default",
-                "org_id": "default",
+                "tenant_id": os.environ.get("AGENTGUARD_TENANT_ID", "default"),
+                "org_id": os.environ.get("AGENTGUARD_ORG_ID", "default"),
                 "budget": self.budget,
                 "allowed_servers": None,
             }
@@ -108,8 +108,12 @@ class GatewayConfig:
             raise ConfigError("Unknown API key")
         return {
             "agent_id": ident.get("agent_id", self.agent_id),
-            "tenant_id": str(ident.get("tenant_id", "default")),
-            "org_id": str(ident.get("org_id", "default")),
+            "tenant_id": str(
+                ident.get("tenant_id", os.environ.get("AGENTGUARD_TENANT_ID", "default"))
+            ),
+            "org_id": str(
+                ident.get("org_id", os.environ.get("AGENTGUARD_ORG_ID", "default"))
+            ),
             "budget": float(ident.get("budget", self.budget)),
             "allowed_servers": ident.get("allowed_servers"),
         }
