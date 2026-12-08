@@ -148,6 +148,11 @@ def test_upstream_environment_does_not_receive_secret_or_signing_material(
 ):
     _configure_secret_runtime(monkeypatch, tmp_path)
     monkeypatch.setenv("KEEP_SAFE_SETTING", "safe")
+    monkeypatch.setenv("AGENTGUARD_API_KEY", "gateway-api-key")
+    monkeypatch.setenv("AGENTGUARD_ADMIN_SECRET", "gateway-admin-secret")
+    monkeypatch.setenv(
+        "CERBERE_GATEWAY_CONFIG_JSON", '{"http":{"api_keys":{"agent":"secret"}}}'
+    )
     cloaking = GatewaySecretCloaking(_config())
 
     env = cloaking.upstream_environment()
@@ -155,6 +160,9 @@ def test_upstream_environment_does_not_receive_secret_or_signing_material(
     assert "AGENTGUARD_SECRET_STORE_KEY_B64" not in env
     assert "AGENTGUARD_SECRET_GRANT_PRIVATE_KEY_B64" not in env
     assert "AGENTGUARD_MCP_SECRET_BINDINGS" not in env
+    assert "AGENTGUARD_API_KEY" not in env
+    assert "AGENTGUARD_ADMIN_SECRET" not in env
+    assert "CERBERE_GATEWAY_CONFIG_JSON" not in env
     assert env["KEEP_SAFE_SETTING"] == "safe"
 
     cloaking.close()
