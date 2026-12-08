@@ -34,7 +34,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e ".[dev]"
           pip install --no-deps "./mcp[gateway-http,yaml,dev]"
-          pip install "mcp>=1.28,<2.0.0" "uvicorn>=0.30.0" "starlette>=0.37.0" "pyyaml>=6.0" "pytest>=8.0"
+          pip install "mcp>=1.28,<2.0.0" "uvicorn>=0.30.0" "starlette>=0.37.0" "pyyaml>=6.0" "pytest>=8.0" "cryptography>=42.0"
 
       - name: Gateway unit tests
         run: |
