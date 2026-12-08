@@ -9,7 +9,6 @@ import {
   Gauge,
   LayoutDashboard,
   LifeBuoy,
-  Menu,
   Moon,
   Sun,
   LogOut,
