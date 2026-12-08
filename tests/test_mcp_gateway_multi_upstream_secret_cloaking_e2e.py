@@ -76,8 +76,9 @@ asyncio.run(gateway_server._run(sys.argv[1]))
 
 
 def test_multi_upstream_secret_cloaking_stdio_round_trip_and_isolation(tmp_path):
-    from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
+
+    from mcp import ClientSession, StdioServerParameters
 
     secret = "multi-upstream-stdio-secret"
     config_path = tmp_path / "gateway.json"
@@ -152,9 +153,7 @@ def test_multi_upstream_secret_cloaking_stdio_round_trip_and_isolation(tmp_path)
             assert not env_check.isError
             assert env_check.content[0].text == "missing"
 
-            cross_upstream = await client.call_tool(
-                "web__echo", {"text": placeholder}
-            )
+            cross_upstream = await client.call_tool("web__echo", {"text": placeholder})
             assert cross_upstream.isError
 
             authenticated = await client.call_tool(
