@@ -153,8 +153,15 @@ def test_multi_upstream_secret_cloaking_stdio_round_trip_and_isolation(tmp_path)
             assert not env_check.isError
             assert env_check.content[0].text == "missing"
 
-            cross_upstream = await client.call_tool("web__echo", {"text": placeholder})
-            assert cross_upstream.isError
+            async def assert_denied(tool_name, arguments):
+                try:
+                    denied = await client.call_tool(tool_name, arguments)
+                except Exception as exc:
+                    assert "Blocked by CerbereAG" in str(exc)
+                else:
+                    assert denied.isError
+
+            await assert_denied("web__echo", {"text": placeholder})
 
             authenticated = await client.call_tool(
                 "db__query", {"credentials": {"password": placeholder}}
@@ -163,14 +170,11 @@ def test_multi_upstream_secret_cloaking_stdio_round_trip_and_isolation(tmp_path)
             assert authenticated.content[0].text == "authenticated"
             assert secret not in authenticated.content[0].text
 
-            replay = await client.call_tool(
+            await assert_denied(
                 "db__query", {"credentials": {"password": placeholder}}
             )
-            assert replay.isError
-
-            raw_secret = await client.call_tool(
+            await assert_denied(
                 "db__query", {"credentials": {"password": secret}}
             )
-            assert raw_secret.isError
 
     asyncio.run(exercise())
