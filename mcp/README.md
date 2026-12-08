@@ -214,8 +214,9 @@ Set these variables in the gateway process environment:
 - `DATABASE_PASSWORD`: the source value named by the binding's `env` field
 
 The database stores encrypted values; keys remain outside SQLite. The gateway removes
-bound source variables, binding configuration and signing/encryption key variables from
-the environment passed to every upstream process.
+bound source variables, binding configuration, signing/encryption material, gateway
+API keys/tokens/passwords and its config locator from the environment passed to every
+upstream process. Other provider credentials are left untouched unless explicitly bound.
 
 Bindings are scoped to tenant, organization, agent identity, upstream, tool and exact
 argument path. HTTP identities are derived from their API keys; stdio uses the configured
