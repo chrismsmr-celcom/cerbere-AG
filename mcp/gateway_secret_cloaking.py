@@ -194,9 +194,7 @@ class GatewaySecretCloaking:
             str(identity["agent_id"]),
         )
         known_values = self._identity_secrets.get(identity_key, {})
-        for value in arguments.values() if isinstance(arguments, dict) else ():
-            if isinstance(value, str) and any(secret and secret in value for secret in known_values):
-                raise PermissionError("Raw registered secret values are not accepted in MCP arguments")
+        self._reject_known_plaintext(arguments, known_values)
         context = self._context(identity, label)
         if context is None:
             self._reject_unknown_reference(arguments)
@@ -253,6 +251,27 @@ class GatewaySecretCloaking:
             ),
             cloaker,
         )
+
+    def _reject_known_plaintext(
+        self, value: Any, secrets_by_value: dict[str, str]
+    ) -> None:
+        if isinstance(value, str):
+            if any(secret and secret in value for secret in secrets_by_value):
+                raise PermissionError(
+                    "Raw registered secret values are not accepted in MCP arguments"
+                )
+        elif isinstance(value, dict):
+            for key, child in value.items():
+                if isinstance(key, str) and any(
+                    secret and secret in key for secret in secrets_by_value
+                ):
+                    raise PermissionError(
+                        "Raw registered secret values are not accepted in MCP argument keys"
+                    )
+                self._reject_known_plaintext(child, secrets_by_value)
+        elif isinstance(value, (list, tuple)):
+            for child in value:
+                self._reject_known_plaintext(child, secrets_by_value)
 
     def _reject_unknown_reference(self, value: Any) -> None:
         if isinstance(value, str):
