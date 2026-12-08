@@ -177,7 +177,7 @@ describe('dashboard smoke', () => {
     expect(INTEGRATIONS.find((i) => i.id === 'python')!.code).toContain('pip install cerbere-ag')
     expect(INTEGRATIONS.find((i) => i.id === 'mcp')!.code).toContain('AGENTGUARD_MCP_COLLECTOR_URL')
   })
-  it('footer has Docs, Support and Legal (no classic dashboard link)', async () => {
+  it('moves Docs, Support and Legal into the topbar menu and keeps only account controls in the sidebar footer', async () => {
     go('#/')
     await screen.findByText('Latest decisions')
     expect(screen.queryByText(/Classic dashboard/)).toBeNull()
@@ -185,11 +185,22 @@ describe('dashboard smoke', () => {
     expect(legal.getAttribute('href')).toBe('/legal')
     expect(legal.getAttribute('target')).toBe('_blank')
     expect(legal.getAttribute('rel')).toContain('noopener')
-    fireEvent.click(screen.getByRole('button', { name: 'Documentation' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Open docs, support and legal menu' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Documentation' }))
     expect(await screen.findByRole('dialog', { name: 'Documentation' })).toBeTruthy()
     expect(screen.getByText('Start in three steps')).toBeTruthy()
     fireEvent.keyDown(window, { key: 'Escape' })
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Documentation' })).toBeNull())
+  })
+  it('toggles and persists the dashboard color theme', async () => {
+    localStorage.removeItem('cerbere.dashboard.theme')
+    go('#/')
+    await screen.findByText('Latest decisions')
+    const toggle = screen.getByRole('switch', { name: 'Switch to light mode' })
+    fireEvent.click(toggle)
+    expect(document.documentElement.dataset.theme).toBe('light')
+    expect(localStorage.getItem('cerbere.dashboard.theme')).toBe('light')
+    expect(screen.getByRole('switch', { name: 'Switch to dark mode' })).toBeTruthy()
   })
   it('support dialog builds a mailto with diagnostics and a security notice', async () => {
     go('#/')
