@@ -29,6 +29,7 @@ gateway-http = [
   "uvicorn>=0.30.0",
   "starlette>=0.37.0",
 ]
+secret-cloaking = ["cryptography>=42.0"]
 yaml = ["pyyaml>=6.0"]
 dev = ["pytest>=8.0"]
 
