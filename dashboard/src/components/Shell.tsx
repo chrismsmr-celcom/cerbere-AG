@@ -9,6 +9,9 @@ import {
   Gauge,
   LayoutDashboard,
   LifeBuoy,
+  Menu,
+  Moon,
+  Sun,
   LogOut,
   Network,
   Octagon,
@@ -90,6 +93,19 @@ const TITLES: Record<string, string> = {
 }
 
 const COLLAPSE_KEY = 'cerbere.sidebar.collapsed'
+const THEME_KEY = 'cerbere.dashboard.theme'
+type Theme = 'dark' | 'light'
+function readTheme(): Theme {
+  try { return localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark' } catch { return 'dark' }
+}
+
+function MenuAlt2Icon() {
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
+      <path d="M4 12H20M4 8H20M4 16H12" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}
 function readCollapsed(): boolean {
   try {
     return localStorage.getItem(COLLAPSE_KEY) === '1'
@@ -121,6 +137,8 @@ export function Shell() {
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [docsOpen, setDocsOpen] = useState(false)
   const [supportOpen, setSupportOpen] = useState(false)
+  const [theme, setTheme] = useState<Theme>(readTheme)
+  const [utilityMenuOpen, setUtilityMenuOpen] = useState(false)
   const [collapsed, setCollapsed] = useState(readCollapsed)
   const toggleCollapsed = () =>
     setCollapsed((v) => {
@@ -132,6 +150,14 @@ export function Shell() {
       return !v
     })
   const onOpenPalette = () => setPaletteOpen(true)
+  const toggleTheme = () => setTheme((current) => {
+    const next = current === 'dark' ? 'light' : 'dark'
+    try { localStorage.setItem(THEME_KEY, next) } catch { /* préférence conservée en mémoire */ }
+    return next
+  })
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme
+  }, [theme])
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -220,31 +246,15 @@ export function Shell() {
             </div>
           ))}
         </nav>
-        <div className={`space-y-2 border-t border-line py-3 text-[13px] ${collapsed ? 'flex flex-col items-center px-0' : 'px-4'}`}>
-          <div className={`flex ${collapsed ? 'flex-col items-center gap-2' : 'items-center gap-4'}`}>
-            <button onClick={() => setDocsOpen(true)} title="Documentation" aria-label="Documentation" className="flex items-center gap-1.5 text-dim hover:text-paper">
-              <BookOpen size={14} />
-              {!collapsed && 'Docs'}
-            </button>
-            <button onClick={() => setSupportOpen(true)} title="Contact support" aria-label="Contact support" className="flex items-center gap-1.5 text-dim hover:text-paper">
-              <LifeBuoy size={14} />
-              {!collapsed && 'Support'}
-            </button>
-            <a href={LEGAL_URL} target="_blank" rel="noopener noreferrer" title="Legal" aria-label="Legal" className="flex items-center gap-1.5 text-dim hover:text-paper">
-              <Scale size={14} />
-              {!collapsed && 'Legal'}
-            </a>
-          </div>
-          <div className={`flex items-center ${collapsed ? 'flex-col gap-2' : 'justify-between gap-2'}`}>
-            {!collapsed && (
-              <span className="truncate text-faint" title={me?.user?.email}>
-                {me?.user?.email || 'Signed in'}
-              </span>
-            )}
-            <a href="/logout" aria-label="Sign out" title="Sign out" className="text-dim hover:text-paper">
-              <LogOut size={15} />
-            </a>
-          </div>
+        <div className={`flex items-center justify-between gap-2 border-t border-line py-3 text-[13px] ${collapsed ? 'flex-col px-0' : 'px-4'}`}>
+          {!collapsed && (
+            <span className="min-w-0 truncate text-faint" title={me?.user?.email}>
+              {me?.user?.email || 'Signed in'}
+            </span>
+          )}
+          <a href="/logout" aria-label="Sign out" title="Sign out" className="shrink-0 text-dim hover:text-paper">
+            <LogOut size={15} />
+          </a>
         </div>
       </aside>
 
@@ -261,7 +271,37 @@ export function Shell() {
             </button>
             <h1 className="font-display text-[20px] font-medium">{title}</h1>
           </div>
-          <div className="flex items-center gap-5">
+          <div className="flex items-center gap-3 sm:gap-4">
+            <nav className="hidden items-center gap-4 md:flex" aria-label="Help and legal">
+              <button onClick={() => setDocsOpen(true)} className="flex items-center gap-1.5 text-[13px] text-dim hover:text-paper"><BookOpen size={14} />Docs</button>
+              <button onClick={() => setSupportOpen(true)} className="flex items-center gap-1.5 text-[13px] text-dim hover:text-paper"><LifeBuoy size={14} />Support</button>
+              <a href={LEGAL_URL} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 text-[13px] text-dim hover:text-paper"><Scale size={14} />Legal</a>
+            </nav>
+            <div className="relative md:hidden">
+              <button
+                onClick={() => setUtilityMenuOpen((open) => !open)}
+                aria-label="Open docs, support and legal menu"
+                aria-haspopup="menu"
+                aria-expanded={utilityMenuOpen}
+                title="Docs, support and legal"
+                className="rounded-md p-2 text-dim hover:bg-lift hover:text-paper"
+              ><MenuAlt2Icon /></button>
+              {utilityMenuOpen && (
+                <div role="menu" aria-label="Help and legal" className="absolute right-0 top-full z-50 mt-2 min-w-48 rounded-lg border border-line bg-coal p-1 shadow-xl">
+                  <button role="menuitem" onClick={() => { setDocsOpen(true); setUtilityMenuOpen(false) }} className="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-[13px] text-dim hover:bg-lift hover:text-paper"><BookOpen size={15} />Documentation</button>
+                  <button role="menuitem" onClick={() => { setSupportOpen(true); setUtilityMenuOpen(false) }} className="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-[13px] text-dim hover:bg-lift hover:text-paper"><LifeBuoy size={15} />Support</button>
+                  <a role="menuitem" href={LEGAL_URL} target="_blank" rel="noopener noreferrer" onClick={() => setUtilityMenuOpen(false)} className="flex items-center gap-2 rounded px-3 py-2 text-[13px] text-dim hover:bg-lift hover:text-paper"><Scale size={15} />Legal</a>
+                </div>
+              )}
+            </div>
+            <button
+              onClick={toggleTheme}
+              role="switch"
+              aria-checked={theme === 'dark'}
+              aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+              title={theme === 'dark' ? 'Light mode' : 'Dark mode'}
+              className="rounded-md p-2 text-dim hover:bg-lift hover:text-paper"
+            >{theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}</button>
             <LiveDot />
             <button
               onClick={onOpenPalette}
