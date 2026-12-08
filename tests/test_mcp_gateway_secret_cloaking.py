@@ -10,7 +10,7 @@ MCP_DIR = __import__("pathlib").Path(__file__).resolve().parents[1] / "mcp"
 if str(MCP_DIR) not in sys.path:
     sys.path.insert(0, str(MCP_DIR))
 
-from gateway_config import GatewayConfig, ServerSpec, load_config
+from gateway_config import ConfigError, GatewayConfig, ServerSpec, load_config
 from gateway_secret_cloaking import GatewaySecretCloaking
 
 
@@ -114,6 +114,13 @@ def test_multi_upstream_secret_grant_is_scoped_to_identity_and_server(
             "authorized-attempt-a",
         )
 
+    with pytest.raises(PermissionError, match="Raw registered secret"):
+        cloaking.reject_raw_secrets(
+            identity_b,
+            "github",
+            {"body": "multi-upstream-secret-value"},
+        )
+
     cloaking.close()
 
 
@@ -184,5 +191,5 @@ def test_config_rejects_binding_to_non_allowlisted_tool(tmp_path):
         encoding="utf-8",
     )
 
-    with pytest.raises(Exception, match="is not allowlisted"):
+    with pytest.raises(ConfigError, match="is not allowlisted"):
         load_config(str(config_path))
