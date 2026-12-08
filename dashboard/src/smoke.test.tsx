@@ -206,7 +206,8 @@ describe('dashboard smoke', () => {
     go('#/')
     await screen.findByText('Latest decisions')
     await screen.findByText('chris@example.com')
-    fireEvent.click(screen.getByRole('button', { name: 'Contact support' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Open docs, support and legal menu' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Support' }))
     const send = (await screen.findByRole('link', { name: /Send by email/ })) as HTMLAnchorElement
     expect(send.getAttribute('href')).toMatch(/^mailto:hello@cerbereag\.site\?subject=/)
     const decoded = decodeURIComponent(send.getAttribute('href') || '')
