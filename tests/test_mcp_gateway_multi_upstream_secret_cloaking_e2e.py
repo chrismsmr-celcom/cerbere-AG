@@ -131,7 +131,7 @@ def test_multi_upstream_secret_cloaking_stdio_round_trip_and_isolation(tmp_path)
     async def exercise():
         params = StdioServerParameters(
             command=sys.executable,
-            args=["-c", launcher, "gateway-launcher", str(config_path)],
+            args=["-c", launcher, str(config_path)],
             env=env,
         )
         async with (
