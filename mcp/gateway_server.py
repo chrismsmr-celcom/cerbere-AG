@@ -534,8 +534,8 @@ class CerbereGateway:
 async def _run(config_path: str | None) -> None:
     config = load_config(config_path)
     gateway = CerbereGateway(config)
-    await gateway.start()
     try:
+        await gateway.start()
         if config.transport == "http":
             await gateway.run_http()
         else:
