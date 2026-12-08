@@ -8,8 +8,6 @@ import json
 import os
 from typing import Any
 
-from agentguard.integrations.mcp_secret_store import MCPSecretStoreCloaker
-from agentguard.secret_store import EncryptedSecretStore, GrantSigner
 
 
 class GatewaySecretCloaking:
@@ -21,6 +19,7 @@ class GatewaySecretCloaking:
         self._global_secrets: dict[str, str] = {}
         self._store = None
         self._signer = None
+        self._cloaker_type = None
         self._audience = "mcp-gateway:multi-upstream"
         self._source_env_names: set[str] = set()
 
@@ -60,6 +59,10 @@ class GatewaySecretCloaking:
 
         from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
+        from agentguard.integrations.mcp_secret_store import MCPSecretStoreCloaker
+        from agentguard.secret_store import EncryptedSecretStore, GrantSigner
+
+        self._cloaker_type = MCPSecretStoreCloaker
         self._signer = GrantSigner(Ed25519PrivateKey.from_private_bytes(signing_key))
         self._audience = os.environ.get(
             "AGENTGUARD_SECRET_GRANT_AUDIENCE", self._audience
@@ -180,6 +183,8 @@ class GatewaySecretCloaking:
             "AGENTGUARD_MCP_SECRET_BINDINGS",
             "AGENTGUARD_SECRET_STORE_KEY_B64",
             "AGENTGUARD_SECRET_GRANT_PRIVATE_KEY_B64",
+            "AGENTGUARD_SECRET_STORE_PATH",
+            "AGENTGUARD_SECRET_GRANT_AUDIENCE",
         ):
             env.pop(name, None)
         return env
@@ -190,17 +195,12 @@ class GatewaySecretCloaking:
     def reject_raw_secrets(
         self, identity: dict[str, Any], label: str, arguments: dict[str, Any]
     ) -> None:
-        identity_key = (
-            str(identity["tenant_id"]),
-            str(identity["org_id"]),
-            str(identity["agent_id"]),
-        )
         self._reject_known_plaintext(arguments, self._global_secrets)
         context = self._context(identity, label)
         if context is None:
             self._reject_unknown_reference(arguments)
             return
-        cloaker = MCPSecretStoreCloaker(
+        cloaker = self._cloaker_type(
             self._store,
             self._signer,
             context["references"],
