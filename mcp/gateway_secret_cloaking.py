@@ -164,13 +164,14 @@ class GatewaySecretCloaking:
         env = os.environ.copy()
         for name in self._source_env_names:
             env.pop(name, None)
-        for name in (
-            "AGENTGUARD_MCP_SECRET_BINDINGS",
-            "AGENTGUARD_SECRET_STORE_KEY_B64",
-            "AGENTGUARD_SECRET_GRANT_PRIVATE_KEY_B64",
-            "AGENTGUARD_SECRET_STORE_PATH",
-            "AGENTGUARD_SECRET_GRANT_AUDIENCE",
-        ):
+        for name in tuple(env):
+            if name.startswith(("AGENTGUARD_SECRET_", "AGENTGUARD_MCP_SECRET_")):
+                env.pop(name, None)
+            elif name.startswith("AGENTGUARD_") and any(
+                marker in name for marker in ("_API_KEY", "_TOKEN", "_PASSWORD", "_SECRET")
+            ):
+                env.pop(name, None)
+        for name in ("CERBERE_GATEWAY_CONFIG", "CERBERE_GATEWAY_CONFIG_JSON"):
             env.pop(name, None)
         return env
 
@@ -299,6 +300,9 @@ class GatewaySecretCloaking:
         return cloaker.cloak_text(value)
 
     def close(self) -> None:
+        self._contexts.clear()
+        self._global_secrets.clear()
+        self._source_env_names.clear()
         if self._store is not None:
             self._store.close()
             self._store = None
