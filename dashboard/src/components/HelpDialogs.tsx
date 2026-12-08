@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Copy, ExternalLink, Mail } from 'lucide-react'
+import { Copy, ExternalLink, Github, Mail } from 'lucide-react'
 import { useMe } from '../lib/queries'
-import { LEGAL_URL, MCP_README_URL, PRIVACY_URL, README_URL, SUPPORT_EMAIL, TERMS_URL } from '../lib/links'
+import { DOCS_URL, GITHUB_URL, LEGAL_URL, PRIVACY_URL, SUPPORT_EMAIL, TERMS_URL } from '../lib/links'
 import { Modal } from './Modal'
 import { Button, Field, Select, useToast } from './ui'
 
@@ -53,14 +53,22 @@ export function DocsDialog({ open, onClose }: { open: boolean; onClose: () => vo
         <section>
           <h3 className="mb-2 font-display text-[15px]">Full reference</h3>
           <ul className="space-y-1.5">
-            <li>
-              <Ext href={README_URL}>README: SDK, taint tracking, detection numbers</Ext>
-            </li>
-            <li>
-              <Ext href={MCP_README_URL}>MCP server setup</Ext>
-            </li>
+            <li><Ext href={DOCS_URL}>README: SDK, taint tracking, detection numbers</Ext></li>
+            <li><Ext href={DOCS_URL}>MCP server setup</Ext></li>
           </ul>
         </section>
+        <div className="border-t border-line pt-4">
+          <a
+            href={GITHUB_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-2 rounded-md border border-line px-3 py-2 text-[13px] text-paper transition-colors hover:border-amber hover:text-amber"
+          >
+            <Github size={15} aria-hidden />
+            View source on GitHub
+            <ExternalLink size={12} aria-hidden />
+          </a>
+        </div>
       </div>
     </Modal>
   )
@@ -85,8 +93,8 @@ export function SupportDialog({ open, onClose }: { open: boolean; onClose: () =>
     `Page: ${window.location.href}`,
     `Browser: ${navigator.userAgent}`,
     `Time: ${new Date().toISOString()}`,
-  ].join('\n')
-  const body = `${message.trim() || 'Tell us what happened and what you expected.'}\n\n${diagnostics}`
+  ].join('\\n')
+  const body = `${message.trim() || 'Tell us what happened and what you expected.'}\\n\\n${diagnostics}`
   const mailto = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
 
   return (
@@ -121,7 +129,7 @@ export function SupportDialog({ open, onClose }: { open: boolean; onClose: () =>
           </a>
           <Button
             onClick={() => {
-              navigator.clipboard?.writeText(`To: ${SUPPORT_EMAIL}\nSubject: ${subject}\n\n${body}`)
+              navigator.clipboard?.writeText(`To: ${SUPPORT_EMAIL}\\nSubject: ${subject}\\n\\n${body}`)
               toast('Message copied')
             }}
           >
