@@ -17,6 +17,7 @@ class GatewaySecretCloaking:
 
     def __init__(self, config: Any) -> None:
         self._contexts: dict[tuple[str, str, str, str], dict[str, Any]] = {}
+        self._identity_secrets: dict[tuple[str, str, str], dict[str, str]] = {}
         self._store = None
         self._signer = None
         self._audience = "mcp-gateway:multi-upstream"
@@ -132,6 +133,21 @@ class GatewaySecretCloaking:
                         "argument_path": binding["argument_path"],
                     }
                     secrets_by_value[secret_value] = stored.placeholder
+                    identity_key = (
+                        str(identity["tenant_id"]),
+                        str(identity["org_id"]),
+                        str(identity["agent_id"]),
+                    )
+                    identity_secrets = self._identity_secrets.setdefault(
+                        identity_key, {}
+                    )
+                    existing_placeholder = identity_secrets.get(secret_value)
+                    if existing_placeholder and existing_placeholder != stored.placeholder:
+                        raise ValueError(
+                            "A plaintext secret cannot have multiple upstream bindings "
+                            "for the same agent identity"
+                        )
+                    identity_secrets[secret_value] = stored.placeholder
                     self._source_env_names.add(env_name)
 
                 self._contexts[scope_key] = {
@@ -172,8 +188,18 @@ class GatewaySecretCloaking:
     def reject_raw_secrets(
         self, identity: dict[str, Any], label: str, arguments: dict[str, Any]
     ) -> None:
+        identity_key = (
+            str(identity["tenant_id"]),
+            str(identity["org_id"]),
+            str(identity["agent_id"]),
+        )
+        known_values = self._identity_secrets.get(identity_key, {})
+        for value in arguments.values() if isinstance(arguments, dict) else ():
+            if isinstance(value, str) and any(secret and secret in value for secret in known_values):
+                raise PermissionError("Raw registered secret values are not accepted in MCP arguments")
         context = self._context(identity, label)
         if context is None:
+            self._reject_unknown_reference(arguments)
             return
         cloaker = MCPSecretStoreCloaker(
             self._store,
@@ -199,6 +225,7 @@ class GatewaySecretCloaking:
     ) -> tuple[dict[str, Any], Any | None]:
         context = self._context(identity, label)
         if context is None:
+            self._reject_unknown_reference(arguments)
             return arguments, None
 
         canonical_tool = f"mcp:{label}:{tool}"
@@ -227,15 +254,35 @@ class GatewaySecretCloaking:
             cloaker,
         )
 
+    def _reject_unknown_reference(self, value: Any) -> None:
+        if isinstance(value, str):
+            if "[[CERBERE_SECRET:" in value:
+                raise PermissionError("Secret reference is not bound to this upstream identity")
+        elif isinstance(value, dict):
+            for key, child in value.items():
+                if isinstance(key, str) and "[[CERBERE_SECRET:" in key:
+                    raise PermissionError("Secret references are not allowed in argument keys")
+                self._reject_unknown_reference(child)
+        elif isinstance(value, (list, tuple)):
+            for child in value:
+                self._reject_unknown_reference(child)
+
     def cloak_text(self, identity: dict[str, Any], label: str, value: str) -> str:
-        context = self._context(identity, label)
-        if context is None:
+        identity_key = (
+            str(identity["tenant_id"]),
+            str(identity["org_id"]),
+            str(identity["agent_id"]),
+        )
+        secrets_by_value = self._identity_secrets.get(identity_key, {})
+        if not secrets_by_value:
             return value
+        context = self._context(identity, label)
+        references = context["references"] if context is not None else {}
         cloaker = MCPSecretStoreCloaker(
             self._store,
             self._signer,
-            context["references"],
-            context["secrets_by_value"],
+            references,
+            secrets_by_value,
             tenant_id=str(identity["tenant_id"]),
             org_id=str(identity["org_id"]),
             agent_id=str(identity["agent_id"]),
