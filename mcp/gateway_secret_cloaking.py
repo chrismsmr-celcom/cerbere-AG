@@ -165,10 +165,13 @@ class GatewaySecretCloaking:
         for name in self._source_env_names:
             env.pop(name, None)
         for name in tuple(env):
-            if name.startswith(("AGENTGUARD_SECRET_", "AGENTGUARD_MCP_SECRET_")):
-                env.pop(name, None)
-            elif name.startswith("AGENTGUARD_") and any(
-                marker in name for marker in ("_API_KEY", "_TOKEN", "_PASSWORD", "_SECRET")
+            if (
+                name.startswith(("AGENTGUARD_SECRET_", "AGENTGUARD_MCP_SECRET_"))
+                or name.startswith("AGENTGUARD_")
+                and any(
+                    marker in name
+                    for marker in ("_API_KEY", "_TOKEN", "_PASSWORD", "_SECRET")
+                )
             ):
                 env.pop(name, None)
         for name in ("CERBERE_GATEWAY_CONFIG", "CERBERE_GATEWAY_CONFIG_JSON"):
