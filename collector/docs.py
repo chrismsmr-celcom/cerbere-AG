@@ -147,6 +147,79 @@ silently proceeds on a blocked action.
 """,
     },
     {
+        "id": "upgrading",
+        "title": "Update a self-hosted installation",
+        "md": """## Update a self-hosted installation
+
+Use these steps when Cerbere AG is installed with the repository's Docker Compose setup. Run them from the directory containing `docker-compose.yml` and your existing `.env`.
+
+### 1. Back up PostgreSQL
+
+Linux and macOS:
+
+```bash
+docker compose exec -T postgres pg_dump -U agentguard agentguard > cerbere-before-upgrade.sql
+```
+
+Windows PowerShell:
+
+```powershell
+docker compose exec -T postgres pg_dump -U agentguard agentguard | Out-File -FilePath .\\cerbere-before-upgrade.sql -Encoding utf8
+```
+
+Keep a copy of your `.env` file as well. It contains secrets required by your installation.
+
+### 2. Download and apply the update
+
+```bash
+docker compose pull collector
+docker compose up -d --no-deps --force-recreate collector
+```
+
+This recreates only the collector. PostgreSQL, Redis and their persistent volumes are left running.
+
+### 3. Verify the update
+
+```bash
+docker compose ps
+docker compose logs --tail=100 collector
+docker compose exec collector python -m collector.cli migrate --status
+```
+
+Wait for the collector health status to become healthy before using the dashboard.
+
+### Important: pull vs build
+
+The default Compose configuration uses the published GHCR image. `docker compose up --build` does not build your local checkout into that image. For a normal published update, use `docker compose pull collector` followed by the recreate command above.
+
+### If the collector cannot reach PostgreSQL or Redis
+
+The collector, PostgreSQL and Redis must share the Compose-managed network. Inspect their networks with:
+
+```powershell
+docker inspect agentguard-collector --format '{{json .NetworkSettings.Networks}}'
+docker inspect agentguard-postgres --format '{{json .NetworkSettings.Networks}}'
+docker inspect agentguard-redis --format '{{json .NetworkSettings.Networks}}'
+```
+
+If the collector is missing from the network, recreate it through Compose:
+
+```bash
+docker compose up -d --no-deps --force-recreate collector
+```
+
+Do not use a manual `docker network connect` as a permanent fix.
+
+### Rollback
+
+Set `CERBERE_IMAGE` in `.env` to the previous known-good release tag, then run `docker compose pull collector` and `docker compose up -d --no-deps --force-recreate collector`.
+
+If the new release already migrated the database, restore the backup taken before the upgrade before running older application code. Cerbere does not automatically downgrade database schemas.
+
+**Never run `docker compose down -v` to update or troubleshoot.** The `-v` option deletes persistent data volumes.
+""",
+    },
+    {
         "id": "pricing",
         "title": "Plans & Pricing",
         "md": """## Plans & Pricing
@@ -279,6 +352,13 @@ DOC_TEMPLATE = """
         }
         .header a.copy-all:hover { border-color: var(--accent-red); color: var(--text-primary); }
         .layout { max-width: 900px; margin: 3rem auto; padding: 0 2rem; display: grid; grid-template-columns: 180px 1fr; gap: 3rem; }
+        .docs-search { position: relative; margin: 0 0 1.5rem; }
+        .docs-search input { width: 100%; padding: 13px 16px 13px 42px; border: 1px solid var(--border-color); border-radius: 10px; background: var(--bg-secondary); color: var(--text-primary); font: inherit; outline: none; }
+        .docs-search input:focus { border-color: var(--accent-red); box-shadow: 0 0 0 3px rgba(239,68,68,.12); }
+        .docs-search .search-icon { position: absolute; left: 15px; top: 50%; transform: translateY(-50%); color: var(--text-muted); pointer-events: none; }
+        .search-hint { margin: 7px 2px 0; color: var(--text-muted); font-size: 12px; }
+        .no-results { display: none; color: var(--text-secondary); padding: 1.5rem; border: 1px solid var(--border-color); border-radius: 8px; }
+        nav a[hidden], section[hidden] { display: none; }
         nav { position: sticky; top: 2rem; align-self: start; }
         nav a { display: block; padding: 6px 0; color: var(--text-secondary); text-decoration: none; font-size: 14px; }
         nav a:hover { color: var(--accent-red); }
@@ -329,6 +409,12 @@ DOC_TEMPLATE = """
         </nav>
         <div>
             <h1>How CerbereAG works</h1>
+            <div class="docs-search">
+                <span class="search-icon" aria-hidden="true">⌕</span>
+                <input id="docs-search" type="search" placeholder="Search documentation… (e.g. Docker, API key, MCP, upgrade)" aria-label="Search documentation" autocomplete="off">
+                <p class="search-hint">Search across guides, commands, configuration and troubleshooting. Press / to focus.</p>
+            </div>
+            <p class="no-results" id="docs-no-results" role="status">No documentation sections match your search. Try another keyword.</p>
             {% for s in sections %}
             <section id="{{ s.id }}">
                 <div class="section-header">
@@ -342,6 +428,41 @@ DOC_TEMPLATE = """
         </div>
     </div>
     <script>
+        const docsSearch = document.getElementById('docs-search');
+        const docSections = Array.from(document.querySelectorAll('.layout > div > section'));
+        const docLinks = Array.from(document.querySelectorAll('nav a[href^="#"]'));
+        const noResults = document.getElementById('docs-no-results');
+
+        function filterDocs() {
+            const query = docsSearch.value.trim().toLocaleLowerCase();
+            let visible = 0;
+            docSections.forEach((section) => {
+                const match = !query || section.textContent.toLocaleLowerCase().includes(query);
+                section.hidden = !match;
+                if (match) visible += 1;
+            });
+            docLinks.forEach((link) => {
+                const target = document.getElementById(decodeURIComponent(link.hash.slice(1)));
+                link.hidden = !!query && (!target || target.hidden);
+            });
+            noResults.style.display = visible ? 'none' : 'block';
+        }
+        docsSearch.addEventListener('input', filterDocs);
+        document.addEventListener('keydown', (event) => {
+            const target = event.target;
+            const typing = target instanceof HTMLElement &&
+                (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable);
+            if (event.key === '/' && !typing && !event.ctrlKey && !event.metaKey && !event.altKey) {
+                event.preventDefault();
+                docsSearch.focus();
+            }
+            if (event.key === 'Escape' && document.activeElement === docsSearch) {
+                docsSearch.value = '';
+                filterDocs();
+                docsSearch.blur();
+            }
+        });
+
         function copySection(id, btn) {
             const md = document.getElementById('md-' + id).textContent;
             navigator.clipboard.writeText(md).then(() => {
