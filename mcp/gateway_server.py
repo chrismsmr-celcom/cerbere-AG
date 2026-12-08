@@ -24,6 +24,7 @@ import json
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
+from uuid import uuid4
 
 from agentguard import SecurityException
 
@@ -34,6 +35,7 @@ except ImportError:  # SDK plus ancien : l'approbation remonte comme SecurityExc
 
 from gateway_config import ConfigError, GatewayConfig, ServerSpec, load_config
 from gateway_inspection import ResponseInspector
+from gateway_secret_cloaking import GatewaySecretCloaking
 
 from agentguard.sdk import AgentGuard
 from agentguard.security_engine import SecurityEngine
@@ -159,8 +161,9 @@ class GuardPool:
 class Upstream:
     """Connexion vers un serveur MCP amont (subprocess stdio)."""
 
-    def __init__(self, spec: ServerSpec) -> None:
+    def __init__(self, spec: ServerSpec, env: dict[str, str] | None = None) -> None:
         self.spec = spec
+        self.env = env
         self.session = None  # ClientSession, affecté dans connect()
 
     async def connect(self):
@@ -169,7 +172,7 @@ class Upstream:
         from mcp import ClientSession, StdioServerParameters
 
         params = StdioServerParameters(
-            command=self.spec.command[0], args=self.spec.command[1:]
+            command=self.spec.command[0], args=self.spec.command[1:], env=self.env
         )
         self._client_ctx = stdio_client(params)
         read, write = await self._client_ctx.__aenter__()
@@ -192,6 +195,7 @@ class CerbereGateway:
 
     def __init__(self, config: GatewayConfig) -> None:
         self.config = config
+        self.secret_cloaking = GatewaySecretCloaking(config)
         self.security_engine = SecurityEngine(contracts=config.tool_contracts)
         self.guards = GuardPool(config)
         self.inspector = ResponseInspector(config.redact_pii, config.redact_secrets)
@@ -204,7 +208,7 @@ class CerbereGateway:
     async def start(self) -> None:
         for spec in self.config.servers:
             try:
-                up = Upstream(spec)
+                up = Upstream(spec, env=self.secret_cloaking.upstream_environment())
                 await up.connect()
             except Exception as exc:
                 raise ConfigError(
@@ -225,6 +229,7 @@ class CerbereGateway:
         for up in self.upstreams.values():
             await up.close()
         self.executor.shutdown(wait=False)
+        self.secret_cloaking.close()
 
     # ------------------------------------------------------------- MCP server
     def build_server(self):
@@ -245,8 +250,8 @@ class CerbereGateway:
                 current_identity.set(identity)
             return identity
 
-        def _authorize(label: str, tool: str, arguments: dict) -> None:
-            """Enforcement AgentGuard, synchrone (exécuté dans un thread)."""
+        def _authorize(label: str, tool: str, arguments: dict) -> str:
+            """Enforce the call and return a local ID only after an ALLOW."""
             identity = _identity()
             allowed_servers = identity.get("allowed_servers")
             if allowed_servers is not None and label not in allowed_servers:
@@ -263,10 +268,9 @@ class CerbereGateway:
             guard.guard_tool_call(
                 f"mcp:{label}:{tool}",
                 params=arguments,
-                func=lambda *a, **k: (
-                    None
-                ),  # no-op : le vrai appel suit, seulement si ALLOW
+                func=lambda *a, **k: None,  # real upstream call happens after ALLOW
             )
+            return f"mcp-authorization-{uuid4().hex}"
 
         @server.list_tools()
         async def list_tools() -> list[Tool]:
@@ -320,6 +324,19 @@ class CerbereGateway:
                     f"Blocked by CerbereAG: tool '{tool}' is not allowed on '{label}'"
                 )
 
+            identity = _identity()
+
+            # Registered plaintext must never enter policy telemetry or upstream arguments.
+            try:
+                self.secret_cloaking.reject_raw_secrets(identity, label, args)
+            except Exception as exc:
+                sys.stderr.write(
+                    f"[cerbere-ag-gateway] BLOCKED {name}: raw secret argument rejected\\n"
+                )
+                raise RuntimeError(
+                    "Blocked by CerbereAG: raw secret argument rejected"
+                ) from exc
+
             # 3. Taint : un secret vu en interne ne sort jamais vers un serveur externe
             if spec.external:
                 leak = inspector.taints.find_in_arguments(args)
@@ -333,7 +350,6 @@ class CerbereGateway:
 
             # 3b. Enforce configured data contracts before forwarding upstream.
             if config.tool_contracts.resolve(name) is not None:
-                identity = _identity()
                 origins = [
                     DataOrigin(
                         data_id=f"taint:{index}",
@@ -367,7 +383,7 @@ class CerbereGateway:
                 # run_in_executor ne propage pas automatiquement les ContextVars.
                 # Sans copie, l'identité HTTP retombe sur l'identité stdio par défaut.
                 request_context = contextvars.copy_context()
-                await loop.run_in_executor(
+                authorization_attempt_id = await loop.run_in_executor(
                     executor, request_context.run, _authorize, label, tool, args
                 )
             except (ApprovalRequiredException, SecurityException) as exc:
@@ -383,9 +399,45 @@ class CerbereGateway:
                     "Blocked by CerbereAG: authorization unavailable (fail-closed)"
                 ) from exc
 
-            # 5. Forward vers l'amont, puis inspection de la réponse
-            result = await up.session.call_tool(tool, args)
-            content = inspector.inspect_content(list(result.content))
+            # 5. Resolve exact secret references only after the policy ALLOW.
+            try:
+                forwarded_args, _cloaker = self.secret_cloaking.resolve_arguments(
+                    identity, label, tool, args, authorization_attempt_id
+                )
+            except Exception as exc:
+                sys.stderr.write(
+                    f"[cerbere-ag-gateway] BLOCKED {name}: secret resolution failed\\n"
+                )
+                raise RuntimeError(
+                    "Blocked by CerbereAG: secret resolution failed (fail-closed)"
+                ) from exc
+
+            # 6. Forward, then cloak returned text before any content inspection.
+            try:
+                result = await up.session.call_tool(tool, forwarded_args)
+            except Exception as exc:
+                safe_error = self.secret_cloaking.cloak_text(identity, label, str(exc))
+                raise RuntimeError(safe_error or "Upstream tool call failed") from None
+
+            raw_content = list(result.content)
+            protected_content = []
+            for item in raw_content:
+                item_text = getattr(item, "text", None)
+                if isinstance(item_text, str):
+                    safe_text = self.secret_cloaking.cloak_text(
+                        identity, label, item_text
+                    )
+                    if safe_text != item_text:
+                        if hasattr(item, "model_copy"):
+                            item = item.model_copy(update={"text": safe_text})
+                        elif hasattr(item, "copy"):
+                            item = item.copy(update={"text": safe_text})
+                        else:
+                            raise RuntimeError(
+                                "Unsupported MCP content type for safe secret cloaking"
+                            )
+                protected_content.append(item)
+            content = inspector.inspect_content(protected_content)
             # Inspect untrusted tool output before returning it to the agent.
             # High-confidence prompt injection is fail-closed; secret-like values are redacted.
             content, result_findings = self.security_engine.inspect_content(
@@ -482,8 +534,8 @@ class CerbereGateway:
 async def _run(config_path: str | None) -> None:
     config = load_config(config_path)
     gateway = CerbereGateway(config)
-    await gateway.start()
     try:
+        await gateway.start()
         if config.transport == "http":
             await gateway.run_http()
         else:
