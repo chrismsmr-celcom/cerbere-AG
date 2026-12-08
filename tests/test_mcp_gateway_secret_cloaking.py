@@ -3,10 +3,11 @@
 import base64
 import json
 import sys
+from pathlib import Path
 
 import pytest
 
-MCP_DIR = __import__("pathlib").Path(__file__).resolve().parents[1] / "mcp"
+MCP_DIR = Path(__file__).resolve().parents[1] / "mcp"
 if str(MCP_DIR) not in sys.path:
     sys.path.insert(0, str(MCP_DIR))
 
