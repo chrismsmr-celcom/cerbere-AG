@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Copy, ExternalLink, Github, Mail } from 'lucide-react'
+import { Code2, Copy, ExternalLink, Mail } from 'lucide-react'
 import { useMe } from '../lib/queries'
 import { DOCS_URL, GITHUB_URL, LEGAL_URL, PRIVACY_URL, SUPPORT_EMAIL, TERMS_URL } from '../lib/links'
 import { Modal } from './Modal'
@@ -64,7 +64,7 @@ export function DocsDialog({ open, onClose }: { open: boolean; onClose: () => vo
             rel="noopener noreferrer"
             className="inline-flex items-center gap-2 rounded-md border border-line px-3 py-2 text-[13px] text-paper transition-colors hover:border-amber hover:text-amber"
           >
-            <Github size={15} aria-hidden />
+            <Code2 size={15} aria-hidden />
             View source on GitHub
             <ExternalLink size={12} aria-hidden />
           </a>
