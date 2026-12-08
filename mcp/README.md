@@ -107,7 +107,7 @@ Agent (remote)  --HTTP---->  Cerbere MCP Gateway  ---> Collector (audit)
 ## Install
 
 ```bash
-pip install "cerbere-ag-mcp[gateway-http]"   # transport Streamable HTTP
+pip install "cerbere-ag-mcp[gateway-http,secret-cloaking]"   # HTTP + persistent Secret Cloaking
 ```
 
 ## Configuration (`gateway.json`)
@@ -201,6 +201,8 @@ Add `secret_bindings` to the relevant server entry:
   ]
 }
 ```
+
+Install the optional signing dependency with `pip install "cerbere-ag-mcp[secret-cloaking]"`.
 
 Set these variables in the gateway process environment:
 
