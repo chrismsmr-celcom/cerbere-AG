@@ -18,6 +18,7 @@ class GatewaySecretCloaking:
     def __init__(self, config: Any) -> None:
         self._contexts: dict[tuple[str, str, str, str], dict[str, Any]] = {}
         self._identity_secrets: dict[tuple[str, str, str], dict[str, str]] = {}
+        self._global_secrets: dict[str, str] = {}
         self._store = None
         self._signer = None
         self._audience = "mcp-gateway:multi-upstream"
@@ -148,6 +149,7 @@ class GatewaySecretCloaking:
                             "for the same agent identity"
                         )
                     identity_secrets[secret_value] = stored.placeholder
+                    self._global_secrets.setdefault(secret_value, stored.placeholder)
                     self._source_env_names.add(env_name)
 
                 self._contexts[scope_key] = {
@@ -193,8 +195,7 @@ class GatewaySecretCloaking:
             str(identity["org_id"]),
             str(identity["agent_id"]),
         )
-        known_values = self._identity_secrets.get(identity_key, {})
-        self._reject_known_plaintext(arguments, known_values)
+        self._reject_known_plaintext(arguments, self._global_secrets)
         context = self._context(identity, label)
         if context is None:
             self._reject_unknown_reference(arguments)
@@ -293,6 +294,8 @@ class GatewaySecretCloaking:
             str(identity["agent_id"]),
         )
         secrets_by_value = self._identity_secrets.get(identity_key, {})
+        if not secrets_by_value:
+            secrets_by_value = self._global_secrets
         if not secrets_by_value:
             return value
         context = self._context(identity, label)
