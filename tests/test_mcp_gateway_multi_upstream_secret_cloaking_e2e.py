@@ -170,11 +170,7 @@ def test_multi_upstream_secret_cloaking_stdio_round_trip_and_isolation(tmp_path)
             assert authenticated.content[0].text == "authenticated"
             assert secret not in authenticated.content[0].text
 
-            await assert_denied(
-                "db__query", {"credentials": {"password": placeholder}}
-            )
-            await assert_denied(
-                "db__query", {"credentials": {"password": secret}}
-            )
+            await assert_denied("db__query", {"credentials": {"password": placeholder}})
+            await assert_denied("db__query", {"credentials": {"password": secret}})
 
     asyncio.run(exercise())
