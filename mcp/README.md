@@ -176,6 +176,57 @@ Add `tool_contracts` to `gateway.json` to constrain the data classes accepted by
 - Secret values detected in previous MCP results are tracked and treated as `SECRET` when found again in tool arguments. Cross-tenant/org provenance is denied.
 - This is an opt-in contract enforcement layer, not complete information-flow tracking: ordinary unlabelled values are not automatically classified as confidential.
 
+### Secret Cloaking for multi-upstream bindings
+
+Secret Cloaking can be enabled per upstream. The gateway process reads the configured
+environment value, stores it encrypted, and exposes only an opaque reference when that
+value appears in an upstream text response. The agent can pass that reference only to
+the configured tool and exact argument path.
+
+Add `secret_bindings` to the relevant server entry:
+
+```json
+{
+  "label": "db",
+  "command": ["python", "db_mcp_server.py"],
+  "allowed_tools": ["query"],
+  "secret_bindings": [
+    {
+      "env": "DATABASE_PASSWORD",
+      "tool": "query",
+      "argument_path": "credentials.password",
+      "ttl_seconds": 300,
+      "max_uses": 1
+    }
+  ]
+}
+```
+
+Set these variables in the gateway process environment:
+
+- `AGENTGUARD_ENFORCEMENT_MODE=enforce`
+- `AGENTGUARD_SECRET_STORE_PATH=/var/lib/cerbere/secrets.sqlite3`
+- `AGENTGUARD_SECRET_STORE_KEY_B64`: base64-encoded 32-byte AES-256 key
+- `AGENTGUARD_SECRET_GRANT_PRIVATE_KEY_B64`: base64-encoded 32-byte Ed25519 private key
+- `DATABASE_PASSWORD`: the source value named by the binding's `env` field
+
+The database stores encrypted values; keys remain outside SQLite. The gateway removes
+bound source variables, binding configuration and signing/encryption key variables from
+the environment passed to every upstream process.
+
+Bindings are scoped to tenant, organization, agent identity, upstream, tool and exact
+argument path. HTTP identities are derived from their API keys; stdio uses the configured
+default gateway identity. Raw registered values are rejected before policy authorization.
+A reference is resolved only after AgentGuard allows the call, using a signed, one-use
+grant bound to the exact operation. Responses and upstream error text are cloaked before
+they are returned to the agent.
+
+Current limits: one secret reference per tool call; only registered environment values
+are bound; response cloaking covers MCP text blocks and error strings, not images or
+arbitrary binary/structured payloads. This does not sandbox an upstream process or
+protect traffic that bypasses this gateway. Keep the gateway's environment and key
+material under operator control.
+
 ## Lancer la gateway
 
 ```bash
