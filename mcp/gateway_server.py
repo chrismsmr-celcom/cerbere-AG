@@ -424,7 +424,9 @@ class CerbereGateway:
             for item in raw_content:
                 item_text = getattr(item, "text", None)
                 if isinstance(item_text, str):
-                    safe_text = self.secret_cloaking.cloak_text(identity, label, item_text)
+                    safe_text = self.secret_cloaking.cloak_text(
+                        identity, label, item_text
+                    )
                     if safe_text != item_text:
                         if hasattr(item, "model_copy"):
                             item = item.model_copy(update={"text": safe_text})

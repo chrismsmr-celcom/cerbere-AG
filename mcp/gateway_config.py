@@ -109,7 +109,9 @@ class GatewayConfig:
         return {
             "agent_id": ident.get("agent_id", self.agent_id),
             "tenant_id": str(
-                ident.get("tenant_id", os.environ.get("AGENTGUARD_TENANT_ID", "default"))
+                ident.get(
+                    "tenant_id", os.environ.get("AGENTGUARD_TENANT_ID", "default")
+                )
             ),
             "org_id": str(
                 ident.get("org_id", os.environ.get("AGENTGUARD_ORG_ID", "default"))

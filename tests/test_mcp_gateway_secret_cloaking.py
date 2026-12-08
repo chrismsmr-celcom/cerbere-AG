@@ -47,7 +47,9 @@ def _config(api_keys=None, servers=None):
 
 def _configure_secret_runtime(monkeypatch, tmp_path):
     monkeypatch.setenv("AGENTGUARD_ENFORCEMENT_MODE", "enforce")
-    monkeypatch.setenv("AGENTGUARD_SECRET_STORE_PATH", str(tmp_path / "secrets.sqlite3"))
+    monkeypatch.setenv(
+        "AGENTGUARD_SECRET_STORE_PATH", str(tmp_path / "secrets.sqlite3")
+    )
     monkeypatch.setenv(
         "AGENTGUARD_SECRET_STORE_KEY_B64", base64.b64encode(b"K" * 32).decode()
     )
@@ -93,9 +95,7 @@ def test_multi_upstream_secret_grant_is_scoped_to_identity_and_server(
         {"credentials": {"password": placeholder_a}},
         "authorized-attempt-a",
     )
-    assert resolved == {
-        "credentials": {"password": "multi-upstream-secret-value"}
-    }
+    assert resolved == {"credentials": {"password": "multi-upstream-secret-value"}}
 
     with pytest.raises(PermissionError, match="Unknown secret reference"):
         cloaking.resolve_arguments(
@@ -164,7 +164,9 @@ def test_secret_cloaking_refuses_non_enforcement_mode(monkeypatch, tmp_path):
     _configure_secret_runtime(monkeypatch, tmp_path)
     monkeypatch.setenv("AGENTGUARD_ENFORCEMENT_MODE", "observe")
 
-    with pytest.raises(ValueError, match="requires AGENTGUARD_ENFORCEMENT_MODE=enforce"):
+    with pytest.raises(
+        ValueError, match="requires AGENTGUARD_ENFORCEMENT_MODE=enforce"
+    ):
         GatewaySecretCloaking(_config())
 
 

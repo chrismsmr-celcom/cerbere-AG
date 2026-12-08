@@ -9,7 +9,6 @@ import os
 from typing import Any
 
 
-
 class GatewaySecretCloaking:
     """Own durable bindings without sharing references across gateway identities."""
 
@@ -54,7 +53,9 @@ class GatewaySecretCloaking:
         except (ValueError, base64.binascii.Error):
             raise ValueError("Secret Cloaking keys must be valid base64") from None
         if len(encryption_key) != 32 or len(signing_key) != 32:
-            raise ValueError("Secret Cloaking AES and Ed25519 keys must decode to 32 bytes")
+            raise ValueError(
+                "Secret Cloaking AES and Ed25519 keys must decode to 32 bytes"
+            )
 
         from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
@@ -261,11 +262,15 @@ class GatewaySecretCloaking:
     def _reject_unknown_reference(self, value: Any) -> None:
         if isinstance(value, str):
             if "[[CERBERE_SECRET:" in value:
-                raise PermissionError("Secret reference is not bound to this upstream identity")
+                raise PermissionError(
+                    "Secret reference is not bound to this upstream identity"
+                )
         elif isinstance(value, dict):
             for key, child in value.items():
                 if isinstance(key, str) and "[[CERBERE_SECRET:" in key:
-                    raise PermissionError("Secret references are not allowed in argument keys")
+                    raise PermissionError(
+                        "Secret references are not allowed in argument keys"
+                    )
                 self._reject_unknown_reference(child)
         elif isinstance(value, (list, tuple)):
             for child in value:
