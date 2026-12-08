@@ -401,7 +401,7 @@ class CerbereGateway:
 
             # 5. Resolve exact secret references only after the policy ALLOW.
             try:
-                forwarded_args, cloaker = self.secret_cloaking.resolve_arguments(
+                forwarded_args, _cloaker = self.secret_cloaking.resolve_arguments(
                     identity, label, tool, args, authorization_attempt_id
                 )
             except Exception as exc:
