@@ -15,7 +15,6 @@ class GatewaySecretCloaking:
 
     def __init__(self, config: Any) -> None:
         self._contexts: dict[tuple[str, str, str, str], dict[str, Any]] = {}
-        self._identity_secrets: dict[tuple[str, str, str], dict[str, str]] = {}
         self._global_secrets: dict[str, str] = {}
         self._store = None
         self._signer = None
@@ -137,21 +136,6 @@ class GatewaySecretCloaking:
                         "argument_path": binding["argument_path"],
                     }
                     secrets_by_value[secret_value] = stored.placeholder
-                    identity_key = (
-                        str(identity["tenant_id"]),
-                        str(identity["org_id"]),
-                        str(identity["agent_id"]),
-                    )
-                    identity_secrets = self._identity_secrets.setdefault(
-                        identity_key, {}
-                    )
-                    existing_placeholder = identity_secrets.get(secret_value)
-                    if existing_placeholder and existing_placeholder != stored.placeholder:
-                        raise ValueError(
-                            "A plaintext secret cannot have multiple upstream bindings "
-                            "for the same agent identity"
-                        )
-                    identity_secrets[secret_value] = stored.placeholder
                     self._global_secrets.setdefault(secret_value, stored.placeholder)
                     self._source_env_names.add(env_name)
 
@@ -232,7 +216,7 @@ class GatewaySecretCloaking:
         def confirm_authorized_attempt(**metadata: Any) -> bool:
             return metadata.get("authorization_attempt_id") == authorization_attempt_id
 
-        cloaker = MCPSecretStoreCloaker(
+        cloaker = self._cloaker_type(
             self._store,
             self._signer,
             context["references"],
@@ -288,19 +272,14 @@ class GatewaySecretCloaking:
                 self._reject_unknown_reference(child)
 
     def cloak_text(self, identity: dict[str, Any], label: str, value: str) -> str:
-        identity_key = (
-            str(identity["tenant_id"]),
-            str(identity["org_id"]),
-            str(identity["agent_id"]),
-        )
-        secrets_by_value = self._identity_secrets.get(identity_key, {})
-        if not secrets_by_value:
-            secrets_by_value = self._global_secrets
+        context = self._context(identity, label)
+        secrets_by_value = dict(self._global_secrets)
+        if context is not None:
+            secrets_by_value.update(context["secrets_by_value"])
         if not secrets_by_value:
             return value
-        context = self._context(identity, label)
         references = context["references"] if context is not None else {}
-        cloaker = MCPSecretStoreCloaker(
+        cloaker = self._cloaker_type(
             self._store,
             self._signer,
             references,
