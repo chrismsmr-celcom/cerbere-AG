@@ -207,6 +207,7 @@ Install the optional signing dependency with `pip install "cerbere-ag-mcp[secret
 Set these variables in the gateway process environment:
 
 - `AGENTGUARD_ENFORCEMENT_MODE=enforce`
+- `AGENTGUARD_TENANT_ID` and `AGENTGUARD_ORG_ID`: trusted scope for the stdio default identity (HTTP identities may set these in each `http.api_keys` entry)
 - `AGENTGUARD_SECRET_STORE_PATH=/var/lib/cerbere/secrets.sqlite3`
 - `AGENTGUARD_SECRET_STORE_KEY_B64`: base64-encoded 32-byte AES-256 key
 - `AGENTGUARD_SECRET_GRANT_PRIVATE_KEY_B64`: base64-encoded 32-byte Ed25519 private key
