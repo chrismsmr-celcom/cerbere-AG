@@ -323,6 +323,9 @@ class ImmutableAuditLog:
             except Exception as exc:
                 if conn is not None:
                     conn.close()
+                self.degraded = True
+                self.persist_failures += 1
+                self.last_error = "writer_lock_failed"
                 raise AuditPersistenceError(
                     "could not acquire the distributed audit writer lock"
                 ) from exc
