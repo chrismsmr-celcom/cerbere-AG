@@ -21,10 +21,13 @@ RUN apt-get update \
 
 # Installation du package MCP (serveur + gateway) avec l'extra HTTP
 COPY mcp/pyproject.toml ./mcp/pyproject.toml
+COPY mcp/README.md ./mcp/README.md
 COPY mcp/mcp_server.py ./mcp/
+COPY mcp/chatgpt_server.py ./mcp/
 COPY mcp/gateway_server.py ./mcp/
 COPY mcp/gateway_config.py ./mcp/
 COPY mcp/gateway_inspection.py ./mcp/
+COPY mcp/gateway_secret_cloaking.py ./mcp/
 COPY mcp/gateway_taint_store.py ./mcp/
 RUN pip install --no-cache-dir "./mcp[gateway-http,gateway-redis,yaml]"
 
