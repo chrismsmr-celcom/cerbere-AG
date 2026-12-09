@@ -17,6 +17,18 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      AGENTGUARD_TEST_REDIS_URL: redis://localhost:6379/15
     strategy:
       fail-fast: false
       matrix:
@@ -34,7 +46,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e ".[dev]"
           pip install --no-deps "./mcp[gateway-http,yaml,dev]"
-          pip install "mcp>=1.28,<2.0.0" "uvicorn>=0.30.0" "starlette>=0.37.0" "pyyaml>=6.0" "pytest>=8.0" "cryptography>=42.0"
+          pip install "mcp>=1.28,<2.0.0" "uvicorn>=0.30.0" "starlette>=0.37.0" "pyyaml>=6.0" "pytest>=8.0" "cryptography>=42.0" "redis>=5.0.0,<9.0.0"
 
       - name: Gateway unit tests
         run: |
