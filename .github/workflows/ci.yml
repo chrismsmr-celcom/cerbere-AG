@@ -43,6 +43,15 @@ jobs:
       - name: Ruff format check
         run: ruff format --check .
 
+      - name: Validate Docker Compose configuration
+        env:
+          POSTGRES_PASSWORD: ci-postgres-password
+          AGENTGUARD_API_KEY: ag-ci
+          AGENTGUARD_ADMIN_SECRET: ci-admin-secret
+          AGENTGUARD_FLASK_SECRET: ci-flask-secret
+          AGENTGUARD_TAINT_REDIS_PASSWORD: ci-taint-redis-password
+        run: docker compose --profile taint-store config --quiet
+
       # NOUVELLE ÉTAPE : Vérification statique que les appels dangereux sont instrumentés
       - name: Check Taint Instrumentation (AST)
         run: |
