@@ -78,7 +78,11 @@ class TaintRegistry:
     """
 
     def __init__(self, max_entries: int = 4096) -> None:
-        if isinstance(max_entries, bool) or not isinstance(max_entries, int) or max_entries < 1:
+        if (
+            isinstance(max_entries, bool)
+            or not isinstance(max_entries, int)
+            or max_entries < 1
+        ):
             raise ValueError("max_entries must be a positive integer")
         self._taints: dict[TaintScope, list[str]] = {}
         self._max = max_entries
@@ -108,9 +112,7 @@ class TaintRegistry:
         except Exception:
             return str(arguments)
 
-    def matching_values(
-        self, arguments: dict, scope: TaintScope = None
-    ) -> list[str]:
+    def matching_values(self, arguments: dict, scope: TaintScope = None) -> list[str]:
         """Return registered sensitive values found in an argument payload."""
         scope = _validate_scope(scope)
         with self._lock:
@@ -119,8 +121,7 @@ class TaintRegistry:
             return []
         blob = self._serialize(arguments)
         return [
-            taint for taint in taints
-            if any(form in blob for form in _encodings(taint))
+            taint for taint in taints if any(form in blob for form in _encodings(taint))
         ]
 
     def find_in_arguments(

@@ -296,6 +296,7 @@ def test_tool_contract_rejects_cross_tenant_provenance():
     assert not decision.allowed
     assert "Cross-tenant" in decision.reason
 
+
 def test_taint_registry_isolated_by_tenant_and_org():
     reg = TaintRegistry()
     secret_a = "ag-tenant-a-secret-123456"
@@ -357,12 +358,18 @@ def test_response_inspector_registers_taints_in_the_requested_scope():
 
     assert "API_KEY" in findings
     assert secret not in redacted
-    assert inspector.taints.find_in_arguments(
-        {"body": secret}, scope=("tenant-a", "org-a")
-    ) == secret
-    assert inspector.taints.find_in_arguments(
-        {"body": secret}, scope=("tenant-b", "org-a")
-    ) is None
+    assert (
+        inspector.taints.find_in_arguments(
+            {"body": secret}, scope=("tenant-a", "org-a")
+        )
+        == secret
+    )
+    assert (
+        inspector.taints.find_in_arguments(
+            {"body": secret}, scope=("tenant-b", "org-a")
+        )
+        is None
+    )
 
 
 def test_taint_registry_clear_can_be_scoped():
