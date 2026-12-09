@@ -910,7 +910,9 @@ def test_redis_taint_registry_real_redis_integration(monkeypatch):
 
     try:
         first_worker.register(secret, scope=scope)
-        assert second_worker.find_in_arguments({"payload": secret}, scope=scope) == secret
+        assert (
+            second_worker.find_in_arguments({"payload": secret}, scope=scope) == secret
+        )
         with pytest.raises(TaintRegistryFullError):
             first_worker.register("another-distinct-secret-value-123456", scope=scope)
 
@@ -924,7 +926,9 @@ def test_redis_taint_registry_real_redis_integration(monkeypatch):
 
         stored_keys = list(client_a.scan_iter(match=f"{prefix}:*"))
         assert stored_keys
-        assert all(b"tenant-live-integration" not in key_name for key_name in stored_keys)
+        assert all(
+            b"tenant-live-integration" not in key_name for key_name in stored_keys
+        )
         stored_values = [client_a.dump(key_name) for key_name in stored_keys]
         assert secret.encode() not in repr(stored_values).encode()
 
