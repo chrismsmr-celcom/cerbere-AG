@@ -110,6 +110,7 @@ class RedisTaintStore:
         except Exception as exc:
             raise ValueError("Invalid taint encryption key") from exc
         self._digest_key = hashlib.sha256(raw_key + b":cerbere-taint-index").digest()
+        self._scope_key = hashlib.sha256(raw_key + b":cerbere-taint-scope").digest()
         self._client = client
         self._prefix = prefix
         if (
@@ -134,7 +135,7 @@ class RedisTaintStore:
             material = b"null-scope"
         else:
             material = (scope[0] + "\x00" + scope[1]).encode("utf-8")
-        return hmac.new(self._digest_key, material, hashlib.sha256).hexdigest()
+        return hmac.new(self._scope_key, material, hashlib.sha256).hexdigest()
 
     def _keys(self, scope_id: str) -> tuple[str, str]:
         base = f"{self._prefix}:{{{scope_id}}}"
