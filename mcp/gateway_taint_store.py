@@ -41,6 +41,7 @@ return redis.call('LRANGE', KEYS[1], 0, -1)
 
 _CLEAR_SCOPE_SCRIPT = """
 redis.call('DEL', KEYS[1])
+redis.call('DEL', KEYS[4])
 redis.call('INCR', KEYS[2])
 redis.call('SREM', KEYS[3], ARGV[1])
 return 1
@@ -188,13 +189,15 @@ class RedisTaintStore:
             return
         scope_id = self._scope_id(scope)
         values_key, revision_key = self._keys(scope_id)
+        events_key = f"{self._prefix}:{{{scope_id}}}:observations"
         try:
             self._client.eval(
                 _CLEAR_SCOPE_SCRIPT,
-                3,
+                4,
                 values_key,
                 revision_key,
                 self._scopes_key,
+                events_key,
                 scope_id,
             )
         except Exception as exc:
