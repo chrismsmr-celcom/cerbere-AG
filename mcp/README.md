@@ -179,6 +179,32 @@ AGENTGUARD_TAINT_OBSERVATION_TTL=600
 AGENTGUARD_TAINT_REDIS_PREFIX=cerbere:taint:v1
 ```
 
+For the repository's self-hosted Docker Compose deployment, start the dedicated
+security-state Redis service explicitly:
+
+```bash
+docker compose --profile taint-store up -d redis-taint
+```
+
+The service uses its own persistent volume, password, AOF persistence and
+`maxmemory-policy noeviction`. Its host port is bound to loopback only
+(`127.0.0.1:6380)); the existing collector rate-limiter Redis remains separate
+and keeps its cache eviction policy.
+
+When the gateway runs directly on the Docker host, point it at the dedicated
+service (the password is generated in `.env` by `selfhost-init.sh`):
+
+```bash
+export AGENTGUARD_TAINT_REDIS_URL="redis://:${AGENTGUARD_TAINT_REDIS_PASSWORD}@127.0.0.1:6380/5"
+```
+
+When the gateway runs as a container attached to `agentguard_network`, use
+`redis://:${AGENTGUARD_TAINT_REDIS_PASSWORD}@redis-taint:6379/5` instead.
+Set `AGENTGUARD_TAINT_ENCRYPTION_KEY` independently; do not reuse the Redis
+password as the Fernet key. For a gateway on another host, use a dedicated
+managed Redis endpoint with TLS and network restrictions rather than publishing
+this local Compose service.
+
 Security and operational requirements:
 
 - Redis stores Fernet-encrypted taint values and encrypted outbound observation
