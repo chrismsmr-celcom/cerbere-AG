@@ -187,6 +187,51 @@ def test_short_values_not_tainted():
     assert reg.find_in_arguments({"body": "short"}) is None
 
 
+def test_taint_registry_detects_multiple_fragments_in_one_external_call():
+    reg = TaintRegistry()
+    scope = ("tenant-fragments", "org-a")
+    secret = "ag-fragmented-secret-value-1234567890"
+    reg.register(secret, scope=scope)
+
+    payload = {"body": secret[:13] + "..." + secret[20:]}
+    match = reg.find_in_arguments(payload, scope=scope)
+
+    assert match is not None
+    assert match.startswith("fragmented_sensitive_data:")
+    assert secret not in match
+
+
+def test_taint_registry_detects_cumulative_micro_fragments_across_calls():
+    reg = TaintRegistry()
+    scope = ("tenant-micro", "org-a")
+    secret = "ag-fragmented-secret-value-1234567890"
+    reg.register(secret, scope=scope)
+
+    # Each individual outbound event carries only one character. The
+    # cumulative detector must eventually block the sequence.
+    matches = [
+        reg.find_in_arguments({"chunk": char}, scope=scope)
+        for char in secret[:16]
+    ]
+
+    assert all(match is None for match in matches[:-1])
+    assert matches[-1] is not None
+    assert matches[-1].startswith("fragmented_sensitive_data:")
+
+
+def test_taint_registry_fragment_tracking_is_isolated_by_scope():
+    reg = TaintRegistry()
+    secret = "ag-fragmented-secret-value-1234567890"
+    scope_a = ("tenant-a", "org-a")
+    scope_b = ("tenant-b", "org-a")
+    reg.register(secret, scope=scope_a)
+
+    payload = {"body": secret[:13] + "..." + secret[20:]}
+
+    assert reg.find_in_arguments(payload, scope=scope_a) is not None
+    assert reg.find_in_arguments(payload, scope=scope_b) is None
+
+
 def test_http_identity_rejects_missing_and_unknown_api_keys():
     from gateway_server import resolve_http_identity
 
