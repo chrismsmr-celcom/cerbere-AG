@@ -234,6 +234,7 @@ class CerbereGateway:
             await up.close()
         self.executor.shutdown(wait=False)
         self.secret_cloaking.close()
+        self.inspector.taints.close()
 
     # ------------------------------------------------------------- MCP server
     def build_server(self):
