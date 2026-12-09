@@ -290,13 +290,15 @@ class ImmutableAuditLog:
                         ON {table}(event_type, timestamp DESC)
                     """).format(table=table_identifier)
                     )
-                conn.close()
                 logger.info("AuditLog Postgres storage initialized")
             except Exception as e:
                 raise AuditPersistenceError(
                     "PostgreSQL audit storage initialization failed; refusing "
                     "to fall back to a process-local file"
                 ) from e
+            finally:
+                if "conn" in locals() and conn is not None:
+                    conn.close()
 
         # Backup file (toujours actif en parallèle)
         backup_dir = os.path.dirname(self.backup_file)
@@ -394,7 +396,9 @@ class ImmutableAuditLog:
 
             except Exception as e:
                 if self.database_url:
-                    raise AuditPersistenceError("could not read the PostgreSQL audit head") from e
+                    raise AuditPersistenceError(
+                        "could not read the PostgreSQL audit head"
+                    ) from e
                 logger.debug("AuditLog _get_last_hash DB failed: %s", e)
 
         # Fallback fichier
