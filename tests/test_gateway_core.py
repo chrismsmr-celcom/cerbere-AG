@@ -612,8 +612,8 @@ def test_redis_taint_registry_is_shared_across_instances_and_scopes():
     from gateway_taint_store import (
         _CLEAR_ALL_SCRIPT,
         _CLEAR_SCOPE_SCRIPT,
-        _REGISTER_SCRIPT,
         _RECORD_OBSERVATION_SCRIPT,
+        _REGISTER_SCRIPT,
         _SNAPSHOT_SCRIPT,
         RedisTaintStore,
     )
@@ -727,8 +727,8 @@ def test_redis_taint_registry_capacity_is_atomic_and_never_evicts():
 
             if script == _REGISTER_SCRIPT:
                 (
-                    values_key,
-                    revision_key,
+                    _values_key,
+                    _revision_key,
                     _scopes_key,
                     digest,
                     maximum,
@@ -764,14 +764,14 @@ def test_redis_taint_registry_capacity_is_atomic_and_never_evicts():
     with pytest.raises(TaintRegistryFullError):
         registry.register(second, scope=scope)
     assert registry.find_in_arguments({"value": first}, scope=scope) == first
-    assert registry.find_in_arguments({"value": second}, scope=scope) is None
+    assert registry.matching_values({"value": second}, scope=scope) == []
 
 
 def test_redis_taint_registry_fails_closed_on_backend_errors(monkeypatch):
+    from cryptography.fernet import Fernet
+
     from gateway_inspection import TaintRegistry
     from gateway_taint_store import RedisTaintStore, TaintStoreError
-
-    from cryptography.fernet import Fernet
 
     class BrokenRedis:
         def eval(self, *_args):
