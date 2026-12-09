@@ -581,8 +581,11 @@ def test_gateway_never_returns_partial_result_when_response_inspection_saturates
             isError=False,
         )
 
+    async def close_upstream():
+        return None
+
     gateway.upstreams["fs"] = SimpleNamespace(
-        session=SimpleNamespace(call_tool=call_upstream)
+        session=SimpleNamespace(call_tool=call_upstream), close=close_upstream
     )
     server = gateway.build_server()
 
