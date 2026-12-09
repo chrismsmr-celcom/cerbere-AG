@@ -23,6 +23,7 @@ Garanties :
 import hashlib
 import json
 import logging
+import contextlib
 import os
 import tempfile
 import time
@@ -46,7 +47,11 @@ logger = logging.getLogger("agentguard.audit")
 
 
 class AuditPersistenceError(RuntimeError):
-    """Un événement d'audit n'a pu être enregistré dans aucun stockage."""
+    """Un événement d'audit n'a pu être enregistré de manière cohérente."""
+
+
+class AuditCheckpointError(RuntimeError):
+    """A required audit checkpoint could not be signed; the event is not written."""
 
 
 class AuditEventType(str, Enum):
@@ -194,6 +199,8 @@ class ImmutableAuditLog:
         # État de santé de la persistance
         self.degraded = False
         self.persist_failures = 0
+        self.checkpoint_failures = 0
+        self.last_error: str | None = None
         mode = os.getenv("AGENTGUARD_AUDIT_ON_FAILURE", "degrade").lower()
         self.on_failure = mode if mode in ("degrade", "block") else "block"
 
@@ -292,6 +299,78 @@ class ImmutableAuditLog:
         if backup_dir and not os.path.exists(backup_dir):
             os.makedirs(backup_dir, mode=0o700, exist_ok=True)
 
+    @contextlib.contextmanager
+    def _cross_process_writer_lock(self):
+        """Serialize chain-head read, signing and persistence across processes.
+
+        PostgreSQL deployments use a session advisory lock shared by every
+        collector replica. File-only deployments use an OS file lock in a
+        deterministic temp directory, so independent processes on one host
+        cannot fork the JSONL chain.
+        """
+        if self.database_url and PSYCOPG_AVAILABLE:
+            conn = None
+            acquired = False
+            try:
+                conn = psycopg.connect(self.database_url)
+                with conn.cursor() as cur:
+                    cur.execute("SELECT pg_advisory_lock(%s, %s)", (1128616514, 1))
+                acquired = True
+                yield
+            except AuditPersistenceError:
+                raise
+            except Exception as exc:
+                raise AuditPersistenceError(
+                    "could not acquire the distributed audit writer lock"
+                ) from exc
+            finally:
+                if conn is not None:
+                    try:
+                        if acquired:
+                            with conn.cursor() as cur:
+                                cur.execute(
+                                    "SELECT pg_advisory_unlock(%s, %s)",
+                                    (1128616514, 1),
+                                )
+                    finally:
+                        conn.close()
+            return
+
+        lock_dir = os.path.join(tempfile.gettempdir(), "cerbere-audit-locks")
+        os.makedirs(lock_dir, mode=0o700, exist_ok=True)
+        lock_name = hashlib.sha256(
+            os.path.abspath(self.backup_file).encode("utf-8")
+        ).hexdigest() + ".lock"
+        lock_path = os.path.join(lock_dir, lock_name)
+        fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
+        locked = False
+        try:
+            if os.name == "nt":
+                import msvcrt
+
+                os.lseek(fd, 0, os.SEEK_SET)
+                msvcrt.locking(fd, msvcrt.LK_LOCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(fd, fcntl.LOCK_EX)
+            locked = True
+            yield
+        finally:
+            try:
+                if locked:
+                    if os.name == "nt":
+                        import msvcrt
+
+                        os.lseek(fd, 0, os.SEEK_SET)
+                        msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+                    else:
+                        import fcntl
+
+                        fcntl.flock(fd, fcntl.LOCK_UN)
+            finally:
+                os.close(fd)
+
     def _get_last_hash(self) -> str:
         """Récupère le hash de la dernière entrée (pour chaînage)."""
         if self.database_url and PSYCOPG_AVAILABLE:
@@ -309,6 +388,8 @@ class ImmutableAuditLog:
                 return row[0] if row else "GENESIS"
 
             except Exception as e:
+                if self.database_url:
+                    raise AuditPersistenceError("could not read the PostgreSQL audit head") from e
                 logger.debug("AuditLog _get_last_hash DB failed: %s", e)
 
         # Fallback fichier
@@ -343,6 +424,8 @@ class ImmutableAuditLog:
                 conn.close()
                 return n
             except Exception as e:
+                if self.database_url:
+                    raise AuditPersistenceError("could not count persisted PostgreSQL audit entries") from e
                 logger.debug("AuditLog _get_entry_count DB failed: %s", e)
         if os.path.exists(self.backup_file):
             try:
@@ -398,41 +481,53 @@ class ImmutableAuditLog:
                 "_preview": details_str[:500],
             }
 
-        # Récupère le hash précédent
+        # The process lock protects threads; the backend lock protects replicas.
         with self._write_lock:
-            prev_hash = self._get_last_hash()
+            with self._cross_process_writer_lock():
+                prev_hash = self._get_last_hash()
 
-            entry = AuditEntry(
-                event_id=uuid7(),
-                timestamp=time.time(),
-                event_type=(
-                    event_type.value
-                    if isinstance(event_type, AuditEventType)
-                    else str(event_type)
-                ),
-                org_id=str(org_id),
-                actor=str(actor),
-                resource=str(resource),
-                action=str(action),
-                details=details,
-                risk_level=risk_level,
-                prev_hash=prev_hash,
-            )
+                entry = AuditEntry(
+                    event_id=uuid7(),
+                    timestamp=time.time(),
+                    event_type=(
+                        event_type.value
+                        if isinstance(event_type, AuditEventType)
+                        else str(event_type)
+                    ),
+                    org_id=str(org_id),
+                    actor=str(actor),
+                    resource=str(resource),
+                    action=str(action),
+                    details=details,
+                    risk_level=risk_level,
+                    prev_hash=prev_hash,
+                )
 
-            entry.entry_hash = entry.compute_hash()
+                entry.entry_hash = entry.compute_hash()
 
-            # Checkpoint périodique
-            if (
-                self._signer
-                and self.sign_every > 0
-                and self._get_entry_count() % self.sign_every == 0
-            ):
-                try:
-                    self._sign_checkpoint(entry)
-                except Exception as exc:
-                    logger.warning("AuditLog checkpoint signing failed: %s", exc)
+                # A scheduled checkpoint is part of the integrity guarantee.
+                # Never persist an unsigned event after a signing failure.
+                if (
+                    self._signer
+                    and self.sign_every > 0
+                    and self._get_entry_count() % self.sign_every == 0
+                ):
+                    try:
+                        self._sign_checkpoint(entry)
+                    except Exception as exc:
+                        self.checkpoint_failures += 1
+                        self.degraded = True
+                        self.last_error = "checkpoint_signing_failed"
+                        logger.error(
+                            "AUDIT_DEGRADED: required checkpoint signing failed; "
+                            "event %s was not persisted",
+                            entry.event_id,
+                        )
+                        raise AuditCheckpointError(
+                            "required audit checkpoint could not be signed"
+                        ) from exc
 
-            self._persist(entry)
+                self._persist(entry)
 
         return entry
 
@@ -474,17 +569,33 @@ class ImmutableAuditLog:
             except Exception as e:
                 logger.warning("AuditLog Postgres persist failed: %s", e)
 
-        # Backup file (append-only, toujours)
+        # PostgreSQL is the canonical shared chain when configured. If its
+        # insert fails, do not append a file-only fork that another replica
+        # cannot see.
+        if self.database_url and PSYCOPG_AVAILABLE and not pg_ok:
+            self.persist_failures += 1
+            self.degraded = True
+            self.last_error = "postgres_persist_failed"
+            raise AuditPersistenceError(
+                f"audit event {entry.event_id} could not be committed to PostgreSQL"
+            )
+
+        # JSONL remains a secondary backup in PostgreSQL mode and the primary
+        # store in file-only mode. The writer lock is still held here.
         try:
-            with open(self.backup_file, "a") as f:
+            with open(self.backup_file, "a", encoding="utf-8") as f:
                 f.write(json.dumps(entry.to_dict()) + "\n")
             file_ok = True
         except Exception as e:
             logger.warning("AuditLog file backup failed: %s", e)
 
         if pg_ok or file_ok:
-            if self.degraded:
+            if self.degraded and self.last_error not in {
+                "checkpoint_signing_failed",
+                "postgres_persist_failed",
+            }:
                 self.degraded = False
+                self.last_error = None
                 logger.warning("AUDIT_RECOVERED: persistence is working again")
             return
 
@@ -499,6 +610,7 @@ class ImmutableAuditLog:
             self.persist_failures,
             self.on_failure,
         )
+        self.last_error = "all_persistence_targets_failed"
         if self.on_failure == "block":
             raise AuditPersistenceError(
                 f"audit event {entry.event_id} could not be persisted"
@@ -510,6 +622,8 @@ class ImmutableAuditLog:
             "state": "AUDIT_DEGRADED" if self.degraded else "OK",
             "persist_failures": self.persist_failures,
             "on_failure": self.on_failure,
+            "checkpoint_failures": self.checkpoint_failures,
+            "last_error": self.last_error,
         }
 
     def verify_chain(self, limit: int | None = None) -> tuple:
