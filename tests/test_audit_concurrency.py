@@ -215,7 +215,6 @@ def test_audit_stats_exposes_degraded_writer_and_checkpoint_health(tmp_path):
         "last_error": "checkpoint_signing_failed",
     }
 
-
 def test_configured_postgres_read_failure_never_uses_stale_jsonl_backup(
     tmp_path, monkeypatch
 ):
