@@ -192,3 +192,24 @@ def test_distributed_writer_lock_failure_marks_audit_degraded(tmp_path, monkeypa
     assert log.status()["state"] == "AUDIT_DEGRADED"
     assert log.status()["last_error"] == "writer_lock_failed"
     assert not (tmp_path / "audit.jsonl").exists()
+
+def test_audit_stats_exposes_degraded_writer_and_checkpoint_health(tmp_path):
+    from agentguard.audit import ImmutableAuditLog
+
+    log = ImmutableAuditLog(
+        backup_file=str(tmp_path / "audit.jsonl"),
+        sign_every=0,
+    )
+    log.degraded = True
+    log.checkpoint_failures = 2
+    log.last_error = "checkpoint_signing_failed"
+
+    stats = log.get_stats()
+
+    assert stats["health"] == {
+        "state": "AUDIT_DEGRADED",
+        "persist_failures": 0,
+        "on_failure": "degrade",
+        "checkpoint_failures": 2,
+        "last_error": "checkpoint_signing_failed",
+    }
