@@ -32,6 +32,13 @@ local values = redis.call('HVALS', KEYS[1])
 return {version, values}
 """
 
+_RECORD_OBSERVATION_SCRIPT = """
+redis.call('RPUSH', KEYS[1], ARGV[1])
+redis.call('LTRIM', KEYS[1], -tonumber(ARGV[2]), -1)
+redis.call('EXPIRE', KEYS[1], tonumber(ARGV[3]))
+return redis.call('LRANGE', KEYS[1], 0, -1)
+"""
+
 _CLEAR_SCOPE_SCRIPT = """
 redis.call('DEL', KEYS[1])
 redis.call('INCR', KEYS[2])
@@ -43,6 +50,7 @@ _CLEAR_ALL_SCRIPT = """
 local scopes = redis.call('SMEMBERS', KEYS[1])
 for _, scope in ipairs(scopes) do
     redis.call('DEL', ARGV[1] .. ':' .. scope .. ':values')
+    redis.call('DEL', ARGV[1] .. ':' .. scope .. ':observations')
     redis.call('INCR', ARGV[1] .. ':' .. scope .. ':revision')
 end
 redis.call('DEL', KEYS[1])
@@ -68,6 +76,8 @@ class RedisTaintStore:
         *,
         prefix: str = "cerbere:taint:v1",
         max_entries: int = 4096,
+        max_observations: int = 64,
+        observation_ttl_seconds: int = 600,
     ) -> None:
         if not isinstance(prefix, str) or not prefix or any(c.isspace() for c in prefix):
             raise ValueError("Redis taint prefix must be a non-empty token")
@@ -84,7 +94,13 @@ class RedisTaintStore:
         self._digest_key = hashlib.sha256(raw_key + b":cerbere-taint-index").digest()
         self._client = client
         self._prefix = prefix
+        if isinstance(max_observations, bool) or not isinstance(max_observations, int) or max_observations < 1:
+            raise ValueError("max_observations must be a positive integer")
+        if isinstance(observation_ttl_seconds, bool) or not isinstance(observation_ttl_seconds, int) or observation_ttl_seconds < 1:
+            raise ValueError("observation_ttl_seconds must be a positive integer")
         self._max_entries = max_entries
+        self._max_observations = max_observations
+        self._observation_ttl_seconds = observation_ttl_seconds
         self._scopes_key = f"{prefix}:scopes"
 
     def _scope_id(self, scope: tuple[str, str] | None) -> str:
@@ -135,6 +151,31 @@ class RedisTaintStore:
             return version, values
         except Exception as exc:
             raise TaintStoreError("Persistent taint snapshot failed") from exc
+
+    def record_observation(
+        self, scope: tuple[str, str] | None, serialized_payload: str
+    ) -> list[str]:
+        """Persist bounded encrypted egress history for cross-worker fragment detection."""
+        payload = serialized_payload.encode("utf-8")
+        if len(payload) > 65536:
+            raise TaintStoreError("External payload exceeds persistent inspection limit")
+        scope_id = self._scope_id(scope)
+        events_key = f"{self._prefix}:{{{scope_id}}}:observations"
+        encrypted = self._fernet.encrypt(payload)
+        try:
+            events = self._client.eval(
+                _RECORD_OBSERVATION_SCRIPT,
+                1,
+                events_key,
+                encrypted,
+                self._max_observations,
+                self._observation_ttl_seconds,
+            )
+            return [self._fernet.decrypt(item).decode("utf-8") for item in events]
+        except TaintStoreError:
+            raise
+        except Exception as exc:
+            raise TaintStoreError("Persistent taint observation failed") from exc
 
     def clear(self, scope: tuple[str, str] | None = None) -> None:
         if scope is None:
