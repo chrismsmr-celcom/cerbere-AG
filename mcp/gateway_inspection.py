@@ -24,8 +24,8 @@ import threading
 import urllib.parse
 from typing import TypeAlias
 
-from agentguard.taint import FlowTracker, TaintLevel
 from gateway_taint_store import RedisTaintStore, TaintStoreFullError
+from agentguard.taint import FlowTracker, TaintLevel
 
 TaintScope: TypeAlias = tuple[str, str] | None
 
@@ -104,7 +104,7 @@ class TaintRegistry:
         self._lock = threading.RLock()
 
     @classmethod
-    def from_environment(cls) -> "TaintRegistry":
+    def from_environment(cls) -> TaintRegistry:
         """Build a persistent registry only when explicitly configured.
 
         A configured backend is mandatory: connection or key errors abort startup
