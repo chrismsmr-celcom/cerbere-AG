@@ -210,8 +210,7 @@ def test_taint_registry_detects_cumulative_micro_fragments_across_calls():
     # Each individual outbound event carries only one character. The
     # cumulative detector must eventually block the sequence.
     matches = [
-        reg.find_in_arguments({"chunk": char}, scope=scope)
-        for char in secret[:16]
+        reg.find_in_arguments({"chunk": char}, scope=scope) for char in secret[:16]
     ]
 
     assert all(match is None for match in matches[:-1])
