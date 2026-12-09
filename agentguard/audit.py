@@ -1154,6 +1154,8 @@ class ImmutableAuditLog:
         except Exception:
             stats["chain_intact"] = None
 
+        # Expose writer/checkpoint degradation through the collector stats API.
+        stats["health"] = self.status()
         return stats
 
     def query(
