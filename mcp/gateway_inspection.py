@@ -267,6 +267,11 @@ class TaintRegistry:
                 return f"fragmented_sensitive_data:{label.source}"
             return None
 
+    def close(self) -> None:
+        """Close an optional persistent backend."""
+        if self._backend is not None:
+            self._backend.close()
+
     def clear(self, scope: TaintScope = None) -> None:
         """Clear one scope, or the complete registry when scope is omitted."""
         scope = _validate_scope(scope)
