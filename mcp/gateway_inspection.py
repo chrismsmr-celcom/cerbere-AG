@@ -440,13 +440,36 @@ class ResponseInspector:
 
         for item in content:
             item_type = type(item).__name__
+            declared_type = getattr(item, "type", None)
             item_text = getattr(item, "text", None)
+            embedded = getattr(item, "resource", None)
+            mime = getattr(item, "mimeType", None) or getattr(item, "mime_type", None)
+
+            # MCP content blocks are a tagged union. Do not treat an arbitrary
+            # extension object as safe merely because it happens to expose a
+            # string-valued "text" attribute (or because an image carries one).
+            # Older test doubles without a discriminator remain supported;
+            # real SDK content blocks always declare their MCP type.
+            if declared_type is not None and declared_type not in {"text", "resource"}:
+                opaque(item, str(declared_type), mime)
+                inspected.append(item)
+                continue
+
+            if declared_type == "text" and not isinstance(item_text, str):
+                opaque(item, "malformed_text", mime)
+                inspected.append(item)
+                continue
+
+            if declared_type == "resource" and embedded is None:
+                opaque(item, "malformed_resource", mime)
+                inspected.append(item)
+                continue
+
             if isinstance(item_text, str):
                 redacted, found = self.inspect_text(item_text, scope=scope)
                 findings.extend(found)
                 inspected.append(self._replace(item, text=redacted))
                 continue
-            embedded = getattr(item, "resource", None)
             if embedded is not None:
                 inspected.append(
                     self._replace(item, resource=inspect_resource(embedded))
@@ -455,7 +478,6 @@ class ResponseInspector:
             if hasattr(item, "blob"):
                 inspected.append(inspect_resource(item))
                 continue
-            mime = getattr(item, "mimeType", None) or getattr(item, "mime_type", None)
             opaque(item, item_type or "unknown", mime)
             inspected.append(item)
 
