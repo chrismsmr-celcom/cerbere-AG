@@ -704,9 +704,14 @@ def test_redis_taint_registry_capacity_is_atomic_and_never_evicts():
         def __init__(self):
             self.values = {}
             self.revision = 0
+            self.lists = {}
 
         def eval(self, script, numkeys, *args):
-            from gateway_taint_store import _REGISTER_SCRIPT, _SNAPSHOT_SCRIPT
+            from gateway_taint_store import (
+                _RECORD_OBSERVATION_SCRIPT,
+                _REGISTER_SCRIPT,
+                _SNAPSHOT_SCRIPT,
+            )
 
             if script == _REGISTER_SCRIPT:
                 values_key, revision_key, _scopes_key, digest, maximum, encrypted, _scope = args
@@ -719,6 +724,12 @@ def test_redis_taint_registry_capacity_is_atomic_and_never_evicts():
                 return 1
             if script == _SNAPSHOT_SCRIPT:
                 return [str(self.revision).encode(), list(self.values.values())]
+            if script == _RECORD_OBSERVATION_SCRIPT:
+                events_key, encrypted, maximum, _ttl = args
+                events = self.lists.setdefault(events_key, [])
+                events.append(encrypted)
+                self.lists[events_key] = events[-int(maximum):]
+                return list(self.lists[events_key])
             raise AssertionError("Unexpected Redis script")
 
     backend = RedisTaintStore(MinimalRedis(), Fernet.generate_key(), max_entries=1)
