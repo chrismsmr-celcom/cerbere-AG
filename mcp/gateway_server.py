@@ -202,6 +202,7 @@ class CerbereGateway:
             config.redact_pii,
             config.redact_secrets,
             taints=TaintRegistry.from_environment(),
+            opaque_content_action=config.opaque_content_action,
         )
         self.server_budgets = ServerBudgetLedger()
         self.upstreams: dict[str, Upstream] = {}
@@ -452,7 +453,7 @@ class CerbereGateway:
                                     "Unsupported MCP content type for safe secret cloaking"
                                 )
                     protected_content.append(item)
-                content = inspector.inspect_content(
+                content, content_findings = inspector.inspect_content_with_findings(
                     protected_content, scope=taint_scope
                 )
                 # Inspect untrusted tool output before returning it to the agent.
