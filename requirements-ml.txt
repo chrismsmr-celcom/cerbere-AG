@@ -13,7 +13,7 @@ torch==2.14.1
 transformers==5.20.2
 datasets==5.0.1
 scikit-learn==1.7.2
-huggingface-hub==2.4.0    # Pour download des modèles au build Docker
+huggingface-hub>=1.0,<2.0  # Compatible avec transformers v5 et datasets v5
 accelerate==1.15.0         # Optimisation inference
 sentencepiece==0.2.1      # Tokenizer pour certains modèles
 protobuf==7.36.2           # Requis par transformers
