@@ -158,15 +158,24 @@ class GatewaySecretCloaking:
     def active(self) -> bool:
         return self._store is not None
 
-    def upstream_environment(self) -> dict[str, str] | None:
-        if not self.active:
-            return None
+    def upstream_environment(self) -> dict[str, str]:
+        """Return a subprocess environment without gateway credentials.
+
+        Sanitization also applies when Secret Cloaking is disabled: the gateway's
+        Redis URL and encryption key must never be inherited by upstream servers.
+        """
         env = os.environ.copy()
         for name in self._source_env_names:
             env.pop(name, None)
         for name in tuple(env):
             if (
-                name.startswith(("AGENTGUARD_SECRET_", "AGENTGUARD_MCP_SECRET_"))
+                name.startswith(
+                    (
+                        "AGENTGUARD_SECRET_",
+                        "AGENTGUARD_MCP_SECRET_",
+                        "AGENTGUARD_TAINT_",
+                    )
+                )
                 or name.startswith("AGENTGUARD_")
                 and any(
                     marker in name
