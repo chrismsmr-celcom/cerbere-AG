@@ -187,6 +187,51 @@ def test_short_values_not_tainted():
     assert reg.find_in_arguments({"body": "short"}) is None
 
 
+def test_taint_registry_detects_multiple_fragments_in_one_external_call():
+    reg = TaintRegistry()
+    scope = ("tenant-fragments", "org-a")
+    secret = "ag-fragmented-secret-value-1234567890"
+    reg.register(secret, scope=scope)
+
+    payload = {"body": secret[:13] + "..." + secret[20:]}
+    match = reg.find_in_arguments(payload, scope=scope)
+
+    assert match is not None
+    assert match.startswith("fragmented_sensitive_data:")
+    assert secret not in match
+
+
+def test_taint_registry_detects_cumulative_micro_fragments_across_calls(monkeypatch):
+    monkeypatch.setenv("AGENTGUARD_TAINT_MICRO_HITS", "4")
+    reg = TaintRegistry()
+    scope = ("tenant-micro", "org-a")
+    secret = "ag-" + "mN8qR2vX5pL9tC4wZ7yH"
+    reg.register(secret, scope=scope)
+
+    # Each individual outbound event carries only one character. The
+    # cumulative detector must eventually block the sequence.
+    matches = [
+        reg.find_in_arguments({"chunk": char}, scope=scope) for char in secret[:4]
+    ]
+
+    assert all(match is None for match in matches[:-1]), matches
+    assert matches[-1] is not None
+    assert matches[-1].startswith("fragmented_sensitive_data:")
+
+
+def test_taint_registry_fragment_tracking_is_isolated_by_scope():
+    reg = TaintRegistry()
+    secret = "ag-fragmented-secret-value-1234567890"
+    scope_a = ("tenant-a", "org-a")
+    scope_b = ("tenant-b", "org-a")
+    reg.register(secret, scope=scope_a)
+
+    payload = {"body": secret[:13] + "..." + secret[20:]}
+
+    assert reg.find_in_arguments(payload, scope=scope_a) is not None
+    assert reg.find_in_arguments(payload, scope=scope_b) is None
+
+
 def test_http_identity_rejects_missing_and_unknown_api_keys():
     from gateway_server import resolve_http_identity
 
@@ -335,8 +380,8 @@ def test_tool_contract_rejects_cross_tenant_provenance():
 
 def test_taint_registry_isolated_by_tenant_and_org():
     reg = TaintRegistry()
-    secret_a = "ag-tenant-a-secret-123456"
-    secret_b = "ag-tenant-b-secret-123456"
+    secret_a = "sk-tenantAlpha-UniqueValue987654"
+    secret_b = "ghp-tenantBeta-DifferentCode123456"
     tenant_a = ("tenant-a", "org-a")
     tenant_b = ("tenant-b", "org-a")
     other_org = ("tenant-a", "org-b")
@@ -367,8 +412,8 @@ def test_taint_registry_capacity_fails_closed_per_scope_without_eviction():
     from gateway_inspection import TaintRegistryFullError
 
     reg = TaintRegistry(max_entries=1)
-    first = "ag-" + "first-secret-value-123456"
-    second = "ag-" + "second-secret-value-123456"
+    first = "ag-" + "first-A9mK4pQ7xR2vN6dL"
+    second = "sk-" + "second-B3tY8cW1zH5nP0sF"
     scope_a = ("tenant-a", "org-a")
     scope_b = ("tenant-b", "org-a")
 

@@ -667,7 +667,12 @@ class FlowTracker:
             return TaintLevel.SECRET, "fragment_accumulation"
         return None
 
-    def level_in(self, params: Any, external: bool | None = None) -> TaintLabel:
+    def level_in(
+        self,
+        params: Any,
+        external: bool | None = None,
+        scan_patterns: bool = True,
+    ) -> TaintLabel:
         """Niveau de taint le plus élevé présent dans `params`.
 
         Renvoie TOUJOURS un TaintLabel (PUBLIC au minimum) — jamais None.
@@ -688,10 +693,11 @@ class FlowTracker:
                     level, source = lvl, "tracked_value"
             scan = text[:_MAX_SCAN_CHARS]
             direct = TaintLevel.PUBLIC
-            if any(p.search(scan) for p in _SECRET_PATTERNS):
-                direct = TaintLevel.SECRET
-            elif any(p.search(scan) for p in _PII_STRONG_PATTERNS):
-                direct = TaintLevel.CONFIDENTIAL
+            if scan_patterns:
+                if any(p.search(scan) for p in _SECRET_PATTERNS):
+                    direct = TaintLevel.SECRET
+                elif any(p.search(scan) for p in _PII_STRONG_PATTERNS):
+                    direct = TaintLevel.CONFIDENTIAL
             if direct > level:
                 level, source = direct, "pattern_in_params"
             # ── Anti-fragmentation ──

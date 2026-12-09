@@ -23,6 +23,8 @@ import threading
 import urllib.parse
 from typing import TypeAlias
 
+from agentguard.taint import FlowTracker, TaintLevel
+
 TaintScope: TypeAlias = tuple[str, str] | None
 
 
@@ -91,6 +93,9 @@ class TaintRegistry:
         ):
             raise ValueError("max_entries must be a positive integer")
         self._taints: dict[TaintScope, list[str]] = {}
+        # Reuse the SDK's bounded anti-fragmentation engine per tenant/org.
+        # The registry lock serializes tracker mutation and scans.
+        self._flow_trackers: dict[TaintScope, FlowTracker] = {}
         self._max = max_entries
         self._lock = threading.RLock()
 
@@ -109,6 +114,13 @@ class TaintRegistry:
                 raise TaintRegistryFullError(
                     "Taint registry capacity reached for this scope"
                 )
+            tracker = self._flow_trackers.get(scope)
+            if tracker is None:
+                tracker = FlowTracker()
+                self._flow_trackers[scope] = tracker
+            tracker.mark_as_tainted(
+                value, level=TaintLevel.SECRET, source="mcp_response"
+            )
             entries.append(value)
 
     @staticmethod
@@ -137,14 +149,20 @@ class TaintRegistry:
         scope = _validate_scope(scope)
         with self._lock:
             taints = tuple(self._taints.get(scope, ()))
-        if not taints:
+            blob = self._serialize(arguments)
+            for taint in taints:
+                for form in _encodings(taint):
+                    if form in blob:
+                        return taint
+
+            tracker = self._flow_trackers.get(scope)
+            if tracker is None:
+                return None
+            label = tracker.level_in(arguments, external=True, scan_patterns=False)
+            if label.level >= TaintLevel.CONFIDENTIAL:
+                # Do not return or log the sensitive fragment itself.
+                return f"fragmented_sensitive_data:{label.source}"
             return None
-        blob = self._serialize(arguments)
-        for taint in taints:
-            for form in _encodings(taint):
-                if form in blob:
-                    return taint
-        return None
 
     def clear(self, scope: TaintScope = None) -> None:
         """Clear one scope, or the complete registry when scope is omitted."""
@@ -152,8 +170,10 @@ class TaintRegistry:
         with self._lock:
             if scope is None:
                 self._taints.clear()
+                self._flow_trackers.clear()
             else:
                 self._taints.pop(scope, None)
+                self._flow_trackers.pop(scope, None)
 
 
 class ResponseInspector:
