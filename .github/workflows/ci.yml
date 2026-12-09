@@ -132,13 +132,14 @@ jobs:
 
       - name: Bandit report (medium and above, informational)
         run: |
-          echo "🛡️ Bandit report (severity >= MEDIUM, confidence >= MEDIUM)..."
-          bandit -r . -ll -ii -x ./tests,./.venv,./agentguard,./scripts,./collector -f txt -o bandit-report.txt || true
+          echo "Bandit report: scanning the repository, including agentguard and collector..."
+          bandit -r . -ll -ii -x ./tests,./.venv,./venv,./.git -f txt -o bandit-report.txt --exit-zero
           cat bandit-report.txt
 
       - name: Bandit gate (HIGH severity only)
         run: |
-          bandit -r . -lll -ii -x ./tests,./.venv,./agentguard,./scripts,./collector
+          echo "Bandit security gate: HIGH severity findings fail CI."
+          bandit -r . -lll -ii -x ./tests,./.venv,./venv,./.git
 
       - name: Upload Bandit report
         if: always()
@@ -146,14 +147,20 @@ jobs:
         with:
           name: bandit-report
           path: bandit-report.txt
-          if-no-files-found: ignore
+          if-no-files-found: error
 
-      - name: Dependency vulnerability scan (pip-audit)
+      - name: Dependency vulnerability scan (pip-audit, production + development)
         run: |
-          echo "📦 Auditing requirements.txt..."
-          pip-audit -r requirements.txt || true
-          echo "📦 Auditing requirements-dev.txt..."
-          pip-audit -r requirements-dev.txt || true
+          echo "Auditing requirements-dev.txt (includes requirements.txt via -r)..."
+          pip-audit -r requirements-dev.txt --format=json --output=pip-audit-report.json
+
+      - name: Upload pip-audit report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: pip-audit-report
+          path: pip-audit-report.json
+          if-no-files-found: warn
 
       - name: Fetch complete PR history for Gitleaks
         if: github.event_name == 'pull_request'
