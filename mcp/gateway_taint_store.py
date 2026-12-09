@@ -80,14 +80,26 @@ class RedisTaintStore:
         max_observations: int = 64,
         observation_ttl_seconds: int = 600,
     ) -> None:
-        if not isinstance(prefix, str) or not prefix or any(c.isspace() for c in prefix):
+        if (
+            not isinstance(prefix, str)
+            or not prefix
+            or any(c.isspace() for c in prefix)
+        ):
             raise ValueError("Redis taint prefix must be a non-empty token")
-        if isinstance(max_entries, bool) or not isinstance(max_entries, int) or max_entries < 1:
+        if (
+            isinstance(max_entries, bool)
+            or not isinstance(max_entries, int)
+            or max_entries < 1
+        ):
             raise ValueError("max_entries must be a positive integer")
         try:
             from cryptography.fernet import Fernet
 
-            key = encryption_key.encode() if isinstance(encryption_key, str) else encryption_key
+            key = (
+                encryption_key.encode()
+                if isinstance(encryption_key, str)
+                else encryption_key
+            )
             self._fernet = Fernet(key)
             raw_key = base64.urlsafe_b64decode(key)
         except Exception as exc:
@@ -95,9 +107,17 @@ class RedisTaintStore:
         self._digest_key = hashlib.sha256(raw_key + b":cerbere-taint-index").digest()
         self._client = client
         self._prefix = prefix
-        if isinstance(max_observations, bool) or not isinstance(max_observations, int) or max_observations < 1:
+        if (
+            isinstance(max_observations, bool)
+            or not isinstance(max_observations, int)
+            or max_observations < 1
+        ):
             raise ValueError("max_observations must be a positive integer")
-        if isinstance(observation_ttl_seconds, bool) or not isinstance(observation_ttl_seconds, int) or observation_ttl_seconds < 1:
+        if (
+            isinstance(observation_ttl_seconds, bool)
+            or not isinstance(observation_ttl_seconds, int)
+            or observation_ttl_seconds < 1
+        ):
             raise ValueError("observation_ttl_seconds must be a positive integer")
         self._max_entries = max_entries
         self._max_observations = max_observations
@@ -118,7 +138,9 @@ class RedisTaintStore:
     def register(self, scope: tuple[str, str] | None, value: str) -> bool:
         scope_id = self._scope_id(scope)
         values_key, revision_key = self._keys(scope_id)
-        digest = hmac.new(self._digest_key, value.encode("utf-8"), hashlib.sha256).hexdigest()
+        digest = hmac.new(
+            self._digest_key, value.encode("utf-8"), hashlib.sha256
+        ).hexdigest()
         encrypted = self._fernet.encrypt(value.encode("utf-8"))
         try:
             result = int(
@@ -148,7 +170,9 @@ class RedisTaintStore:
                 _SNAPSHOT_SCRIPT, 2, values_key, revision_key
             )
             version = int(result[0])
-            values = [self._fernet.decrypt(item).decode("utf-8") for item in result[1]]
+            values = [
+                self._fernet.decrypt(item).decode("utf-8") for item in result[1]
+            ]
             return version, values
         except Exception as exc:
             raise TaintStoreError("Persistent taint snapshot failed") from exc
@@ -159,7 +183,9 @@ class RedisTaintStore:
         """Persist bounded encrypted egress history for cross-worker fragment detection."""
         payload = serialized_payload.encode("utf-8")
         if len(payload) > 65536:
-            raise TaintStoreError("External payload exceeds persistent inspection limit")
+            raise TaintStoreError(
+                "External payload exceeds persistent inspection limit"
+            )
         scope_id = self._scope_id(scope)
         events_key = f"{self._prefix}:{{{scope_id}}}:observations"
         encrypted = self._fernet.encrypt(payload)
