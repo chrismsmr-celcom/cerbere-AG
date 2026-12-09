@@ -153,13 +153,17 @@ jobs:
         run: |
           echo "Auditing requirements-dev.txt (includes requirements.txt via -r)..."
           pip-audit -r requirements-dev.txt --format=json --output=pip-audit-report.json
+          echo "Auditing optional ML stack (includes requirements.txt via -r)..."
+          pip-audit -r requirements-ml.txt --format=json --output=pip-audit-ml-report.json
 
-      - name: Upload pip-audit report
+      - name: Upload pip-audit reports
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: pip-audit-report
-          path: pip-audit-report.json
+          name: pip-audit-reports
+          path: |
+            pip-audit-report.json
+            pip-audit-ml-report.json
           if-no-files-found: warn
 
       - name: Fetch complete PR history for Gitleaks
