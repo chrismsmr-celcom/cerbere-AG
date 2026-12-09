@@ -15,6 +15,9 @@ services:
       AGENTGUARD_API_KEY: ${AGENTGUARD_API_KEY:?run ./scripts/selfhost-init.sh to create .env}
       AGENTGUARD_ADMIN_SECRET: ${AGENTGUARD_ADMIN_SECRET:?run ./scripts/selfhost-init.sh to create .env}
       AGENTGUARD_FLASK_SECRET: ${AGENTGUARD_FLASK_SECRET:?run ./scripts/selfhost-init.sh to create .env}
+      # Optional explicit Fernet key; otherwise generated once under the persistent /data volume.
+      AGENTGUARD_SECRETS_ENCRYPTION_KEY: ${AGENTGUARD_SECRETS_ENCRYPTION_KEY:-}
+      AGENTGUARD_SECRETS_KEY_FILE: ${AGENTGUARD_SECRETS_KEY_FILE:-/data/agentguard-secrets-encryption.key}
 
       # ── ACCÈS ─────────────────────────────────────────────────
       # Connexion par mot de passe (sans SMTP ni Supabase). Premier admin :
