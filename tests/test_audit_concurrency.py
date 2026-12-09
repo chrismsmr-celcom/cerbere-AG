@@ -167,9 +167,8 @@ def test_configured_postgres_failure_does_not_fall_back_to_local_file(
             backup_file=str(tmp_path / "audit.jsonl"),
         )
 
-def test_distributed_writer_lock_failure_marks_audit_degraded(
-    tmp_path, monkeypatch
-):
+
+def test_distributed_writer_lock_failure_marks_audit_degraded(tmp_path, monkeypatch):
     from agentguard import audit
 
     log = audit.ImmutableAuditLog(
