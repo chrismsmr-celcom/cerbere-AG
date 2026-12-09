@@ -859,20 +859,35 @@ def test_redis_taint_registry_shares_fragment_history_between_workers(monkeypatc
                 self.sets.setdefault(scopes_key, set()).add(scope_id)
                 return 1
             if script == _SNAPSHOT_SCRIPT:
-                values_key, revision_key = args
-                return [
-                    str(self.strings.get(revision_key, 0)).encode(),
-                    list(self.hashes.get(values_key, {}).values()),
-                ]
+                values_key, revision_key, known_version = args
+                version = str(self.strings.get(revision_key, 0))
+                changed = int(version != known_version)
+                values = list(self.hashes.get(values_key, {}).values())
+                return [version.encode(), changed, values if changed else []]
             if script == _RECORD_OBSERVATION_SCRIPT:
-                events_key, values_key, encrypted, maximum, _ttl = args
+                (
+                    events_key,
+                    values_key,
+                    revision_key,
+                    encrypted,
+                    maximum,
+                    _ttl,
+                    known_version,
+                ) = args
+                version = str(self.strings.get(revision_key, 0))
+                changed = int(version != known_version)
                 values = list(self.hashes.get(values_key, {}).values())
                 if not values:
-                    return [[], []]
+                    return [version.encode(), changed, [], []]
                 events = self.lists.setdefault(events_key, [])
                 events.append(encrypted)
                 self.lists[events_key] = events[-int(maximum) :]
-                return [values, list(self.lists[events_key])]
+                return [
+                    version.encode(),
+                    changed,
+                    values if changed else [],
+                    list(self.lists[events_key]),
+                ]
             raise AssertionError("Unexpected Redis script")
 
     monkeypatch.setenv("AGENTGUARD_TAINT_MICRO_HITS", "4")
