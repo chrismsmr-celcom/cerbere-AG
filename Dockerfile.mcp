@@ -25,7 +25,8 @@ COPY mcp/mcp_server.py ./mcp/
 COPY mcp/gateway_server.py ./mcp/
 COPY mcp/gateway_config.py ./mcp/
 COPY mcp/gateway_inspection.py ./mcp/
-RUN pip install --no-cache-dir "./mcp[gateway-http,yaml]"
+COPY mcp/gateway_taint_store.py ./mcp/
+RUN pip install --no-cache-dir "./mcp[gateway-http,gateway-redis,yaml]"
 
 # Emplacement attendu de la config (montée en lecture seule au run)
 RUN mkdir -p /config && chown appuser:appuser /config
