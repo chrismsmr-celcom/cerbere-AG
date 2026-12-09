@@ -18,8 +18,9 @@ not prove that every production request passes through it.
 | Egress policy | `agentguard/egress.py` | Destination normalization and allow/deny evaluation. Not an OS firewall, DNS-rebinding defense, or network sandbox. | No dedicated egress-policy management screen is currently documented. |
 | Trajectory analysis | `agentguard/trajectory.py` | Bounded in-memory sequence analysis for escalation and privilege-risk signals. | Feed/trace evidence only when the integration emits the relevant events. |
 | Signed decisions | `agentguard/signing.py` | Ed25519 signatures bind decisions to request/action fields when supplied; runtime verification requires expiry. Persistent signing key required outside explicit local development. | Decisions and audit evidence; key management is an operator deployment concern. |
+| Immutable audit ledger | `agentguard/audit.py`, `collector/audit_routes.py` | SHA-256 chained append-only events. PostgreSQL uses a shared advisory writer lock across processes/replicas; file-only JSONL uses an OS process lock on one host. Configured PostgreSQL failures and required checkpoint-signing failures are fail-closed. External anti-truncation anchoring still depends on a separately configured anchor. | Audit stats, query and chain verification endpoints; degraded state and checkpoint failure counters are exposed by the audit log status. |
 | Attestation bundles | `agentguard/attestation.py` | Canonical JSON digest and optional Ed25519 signature verification. | No dedicated attestation explorer is currently documented. |
-| MCP Gateway | `collector/mcp_gateway.py`, `mcp/` | Governs traffic routed through the configured gateway. The response-inspection taint registry is process-local and partitioned by tenant+org; agents in one org share taints. It matches plaintext/base64/hex/URL forms. Saturation fails closed without eviction. It does not yet share the SDK FlowTracker's fragmented/cumulative matching, and state is not durable across workers or restarts. Direct upstream connections bypass the gateway. | Integrations/Connect plus received events and decisions. |
+| MCP Gateway | `collector/mcp_gateway.py`, `mcp/` | Governs traffic routed through the configured gateway. The default taint registry is process-local and partitioned by tenant+org; an optional encrypted Redis backend shares taints and bounded fragment history across gateway instances/restarts. Redis must use `noeviction`; backend errors and saturation fail closed. Direct upstream connections bypass the gateway. | Integrations/Connect plus received events and decisions. |
 | Secret Cloaking | Design: `docs/SECRET_CLOAKING_THREAT_MODEL.md`; existing building blocks: `agentguard/taint.py`, `agentguard/masking.py`, `agentguard/vault.py` | Not shipped as model-context tokenization or just-in-time secret reinjection. Span masking and incident recovery are separate controls. | No Secret Cloaking configuration surface is currently shipped. |
 | Native coding-agent hooks | `agentguard/integrations/hooks.py` | Claude Code and Cursor coverage is experimental and host-event dependent. | Connect snippets and resulting events; no claim of complete host coverage. |
 
@@ -28,14 +29,23 @@ not prove that every production request passes through it.
 - The delegation registry currently stores state in process memory. Do not use it
   as a durable multi-worker authorization source until a persistent backend and
   cross-process tests exist.
-- The MCP gateway taint registry is process-local. Its namespace is tenant+org
-  (not per agent/session) so agents in one organization share egress provenance;
-  this avoids a second agent bypassing a taint recorded by the first. It uses
-  exact and common-encoding matching only. Do not claim fragmented/cumulative
-  exfiltration coverage in the gateway until SDK FlowTracker parity is integrated.
-  When a scope reaches capacity, response inspection fails closed and returns
-  no result to the agent; it does not evict an older taint. Multi-worker and
-  restart persistence remain open work.
+- The MCP gateway taint registry defaults to process memory. Its namespace is
+  tenant+org (not per agent/session) so agents in one organization share egress
+  provenance; this avoids a second agent bypassing a taint recorded by the first.
+  When `AGENTGUARD_TAINT_REDIS_URL` and `AGENTGUARD_TAINT_ENCRYPTION_KEY` are
+  configured, an encrypted Redis backend shares taints and bounded fragment
+  observations across workers/restarts. Use a dedicated Redis instance with
+  `maxmemory-policy noeviction`; connection, storage and capacity failures fail
+  closed. Fragment detection is bounded by the configured observation count and
+  TTL; do not claim unlimited or complete SDK FlowTracker parity. When a scope
+  reaches capacity, response inspection returns no result to the agent.
+- The audit ledger uses PostgreSQL as its canonical shared chain when a database
+  URL is configured. A PostgreSQL advisory lock serializes head reads, checkpoint
+  signing and writes across replicas. If PostgreSQL is configured but unavailable,
+  the logger refuses startup or writes; it does not silently fork the chain into
+  a local file. File-only JSONL mode uses an OS lock and is suitable only for
+  processes sharing the same host and backup path. Required checkpoint-signing
+  failures block persistence and set the audit status to degraded.
 - Egress checks are application-level policy helpers. Enforce network isolation
   separately at the container, host, firewall, or service-mesh layer.
 - Tool contracts only protect calls that invoke the registry. A contract

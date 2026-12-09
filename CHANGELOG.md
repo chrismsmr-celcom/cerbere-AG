@@ -8,6 +8,9 @@ they will always be listed under **Changed** or **Removed**.
 ## [Unreleased]
 
 ### Added
+- Cross-process audit-ledger serialization: PostgreSQL advisory locks for multi-process/replica writers, OS file locks for local JSONL mode, and fail-closed checkpoint signing and configured-database errors.
+- Audit stats now expose writer degradation, persistence failures and checkpoint-signing failures through a health object.
+- CI integration services for PostgreSQL audit concurrency tests and real Redis MCP taint-registry tests.
 - MCP Registry metadata for the `cerbere-ag-mcp` advisory stdio server (`mcp/server.json`).
 - Practical use cases, an agent operating skill, and a concise framework coverage matrix with explicit integration boundaries.
 - `SECURITY.md`: reporting channel, response and fix targets, coordinated disclosure, safe harbor, supported versions.

@@ -136,6 +136,44 @@ All settings are environment variables in `.env`. The essentials:
 
 See `env.example` for the full list.
 
+## Audit ledger storage and health
+
+The self-hosted collector uses PostgreSQL as the canonical audit-chain store.
+Writers take a PostgreSQL advisory lock while reading the chain head, signing a
+scheduled checkpoint and committing the next entry. This serializes writes from
+multiple collector processes or replicas and prevents competing writers from
+creating separate chain branches.
+
+If PostgreSQL is configured but unavailable, audit storage initialization or
+writes fail closed. Cerbere does not silently switch to a local file and
+continue a second, divergent chain. Audit routes return an unavailable/error
+response when the audit logger cannot initialize. The authenticated
+`GET /api/audit/stats` response includes a `health` object with the writer state,
+persistence-failure count, checkpoint-failure count and most recent failure reason.
+
+A JSONL backup is also written. To keep that secondary copy on the persistent
+application volume instead of the container's temporary directory, add this to
+`.env`:
+
+```dotenv
+AGENTGUARD_AUDIT_BACKUP=/data/agentguard_audit.jsonl
+```
+
+Back up the PostgreSQL database and the JSONL copy according to your retention
+policy. The JSONL copy is secondary when PostgreSQL is configured; do not use it
+as a replacement for restoring the canonical database.
+
+Periodic Ed25519 checkpoints are optional. Configure `AGENTGUARD_SIGNING_KEY`
+(or `CERBERE_SIGNING_KEY`) for the collector and set
+`AGENTGUARD_AUDIT_SIGN_EVERY` if you need a different interval (default: 100
+persisted entries). If a required checkpoint cannot be signed, that event is
+not persisted and the audit logger reports a degraded state. Do not treat an
+unsigned checkpoint as healthy evidence.
+
+File-only JSONL mode uses an OS process lock for writers on the same host and
+backup path. It is not a distributed multi-host store. Use PostgreSQL for
+multi-instance deployments.
+
 ## Keeping data on-site
 
 Cerbere makes no outbound calls by default. Data only leaves your network if you configure it to:
