@@ -18,12 +18,61 @@ DDL = """CREATE TABLE IF NOT EXISTS llm_judge_configs (
 
 
 def _cipher():
-    key = os.getenv("AGENTGUARD_SECRETS_ENCRYPTION_KEY", "")
+    """Return the installation Fernet cipher, creating it once on persistent storage.
+
+    An explicit environment key remains supported for managed deployments. For
+    self-hosted Compose installs, /data is a persistent volume shared by workers.
+    The key file is created atomically so concurrent workers cannot overwrite it.
+    """
+    key = os.getenv("AGENTGUARD_SECRETS_ENCRYPTION_KEY", "").strip()
     if not key:
-        raise RuntimeError(
-            "AGENTGUARD_SECRETS_ENCRYPTION_KEY is required to store BYOK credentials"
+        from pathlib import Path
+
+        key_path = Path(
+            os.getenv(
+                "AGENTGUARD_SECRETS_KEY_FILE",
+                "/data/agentguard-secrets-encryption.key",
+            )
         )
-    return Fernet(key.encode("ascii"))
+        temp_path = None
+        try:
+            key_path.parent.mkdir(parents=True, exist_ok=True)
+            if not key_path.exists():
+                temp_path = key_path.with_name(
+                    f".{key_path.name}.{secrets.token_hex(8)}.tmp"
+                )
+                fd = os.open(temp_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                with os.fdopen(fd, "wb") as stream:
+                    stream.write(Fernet.generate_key())
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                try:
+                    # link() publishes the complete file atomically and never
+                    # replaces a key another worker may have created first.
+                    os.link(temp_path, key_path)
+                except FileExistsError:
+                    pass
+            key = key_path.read_text(encoding="ascii").strip()
+        except OSError:
+            raise RuntimeError(
+                "Cannot create/read the BYOK encryption key. Configure "
+                "AGENTGUARD_SECRETS_ENCRYPTION_KEY or provide a writable, "
+                "persistent AGENTGUARD_SECRETS_KEY_FILE."
+            ) from None
+        finally:
+            if temp_path is not None:
+                try:
+                    temp_path.unlink(missing_ok=True)
+                except OSError:
+                    pass
+
+    try:
+        return Fernet(key.encode("ascii"))
+    except (ValueError, UnicodeEncodeError):
+        raise RuntimeError(
+            "The BYOK encryption key is invalid. Provide a valid Fernet key "
+            "in AGENTGUARD_SECRETS_ENCRYPTION_KEY or the configured key file."
+        ) from None
 
 
 def _ensure():
