@@ -553,6 +553,7 @@ class ImmutableAuditLog:
         file_ok = False
         # Postgres
         if self.database_url and PSYCOPG_AVAILABLE:
+            conn = None
             try:
                 conn = psycopg.connect(self.database_url)
                 with conn.cursor() as cur:
@@ -580,10 +581,12 @@ class ImmutableAuditLog:
                         ),
                     )
                 conn.commit()
-                conn.close()
                 pg_ok = True
             except Exception as e:
                 logger.warning("AuditLog Postgres persist failed: %s", e)
+            finally:
+                if conn is not None:
+                    conn.close()
 
         # PostgreSQL is the canonical shared chain when configured. If its
         # insert fails, do not append a file-only fork that another replica
