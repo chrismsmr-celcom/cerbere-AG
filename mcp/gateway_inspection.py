@@ -412,7 +412,6 @@ class ResponseInspector:
                     f"Opaque MCP content cannot be inspected ({kind})"
                 )
             findings.append(label)
-            inspected.append(item)
 
         def inspect_resource(resource):
             resource_type = type(resource).__name__
@@ -454,6 +453,7 @@ class ResponseInspector:
                 continue
             mime = getattr(item, "mimeType", None) or getattr(item, "mime_type", None)
             opaque(item, item_type or "unknown", mime)
+            inspected.append(item)
 
         return inspected, findings
 
