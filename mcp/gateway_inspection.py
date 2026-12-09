@@ -31,6 +31,10 @@ from agentguard.taint import FlowTracker, TaintLevel
 TaintScope: TypeAlias = tuple[str, str] | None
 
 
+class OpaqueContentError(RuntimeError):
+    """Raised when an MCP response contains content that cannot be inspected."""
+
+
 class TaintRegistryFullError(RuntimeError):
     """Raised when a scope reaches capacity; callers must fail closed."""
 
@@ -310,16 +314,6 @@ class TaintRegistry:
 class ResponseInspector:
     """Redacte les PII/secrets dans les résultats d'outils avant retour à l'agent."""
 
-    def __init__(
-        self,
-        redact_pii: bool = True,
-        redact_secrets: bool = True,
-        taints: TaintRegistry | None = None,
-    ) -> None:
-        self.redact_pii = redact_pii
-        self.redact_secrets = redact_secrets
-        self.taints = taints or TaintRegistry()
-
     def inspect_text(
         self, text: str, scope: TaintScope = None
     ) -> tuple[str, list[str]]:
@@ -350,15 +344,124 @@ class ResponseInspector:
 
         return redacted, findings
 
-    def inspect_content(self, content: list, scope: TaintScope = None) -> list:
-        """Applique inspect_text à chaque élément textuel d'un résultat MCP."""
+    TEXTUAL_MIME_TYPES = {
+        "application/json",
+        "application/ld+json",
+        "application/xml",
+        "application/yaml",
+        "application/x-yaml",
+        "application/javascript",
+        "application/x-javascript",
+        "application/csv",
+        "text/csv",
+        "text/xml",
+        "text/yaml",
+        "text/javascript",
+    }
+
+    def __init__(
+        self,
+        redact_pii: bool = True,
+        redact_secrets: bool = True,
+        taints: TaintRegistry | None = None,
+        opaque_content_action: str = "block",
+    ) -> None:
+        if opaque_content_action not in {"block", "warn"}:
+            raise ValueError("opaque_content_action must be 'block' or 'warn'")
+        self.redact_pii = redact_pii
+        self.redact_secrets = redact_secrets
+        self.taints = taints or TaintRegistry()
+        self.opaque_content_action = opaque_content_action
+
+    @staticmethod
+    def _replace(item, **updates):
+        if hasattr(item, "model_copy"):
+            return item.model_copy(update=updates)
+        if hasattr(item, "copy"):
+            return item.copy(update=updates)
+        for key, value in updates.items():
+            setattr(item, key, value)
+        return item
+
+    @classmethod
+    def _is_textual_mime(cls, mime_type: str) -> bool:
+        mime = (mime_type or "").split(";", 1)[0].strip().lower()
+        return (
+            mime.startswith("text/")
+            or mime in cls.TEXTUAL_MIME_TYPES
+            or mime.endswith(("+json", "+xml"))
+        )
+
+    def inspect_content_with_findings(
+        self, content: list, scope: TaintScope = None
+    ) -> tuple[list, list[str]]:
+        """Inspect every MCP content item; opaque items are never silently ignored."""
         scope = _validate_scope(scope)
-        for item in content:
-            item_text = getattr(item, "text", None)
-            if isinstance(item_text, str) and item_text:
-                redacted, _ = self.inspect_text(item_text, scope=scope)
+        inspected = []
+        findings: list[str] = []
+
+        def opaque(item, kind: str, mime: str | None = None):
+            label = f"OPAQUE_{kind.upper()}"
+            if mime:
+                label += f":{mime.split(';', 1)[0][:80]}"
+            if self.opaque_content_action == "block":
+                raise OpaqueContentError(
+                    f"Opaque MCP content cannot be inspected ({kind})"
+                )
+            findings.append(label)
+
+        def inspect_resource(resource):
+            resource_type = type(resource).__name__
+            text_value = getattr(resource, "text", None)
+            if isinstance(text_value, str):
+                redacted, found = self.inspect_text(text_value, scope=scope)
+                findings.extend(found)
+                return self._replace(resource, text=redacted)
+            blob = getattr(resource, "blob", None)
+            mime = (
+                getattr(resource, "mimeType", None)
+                or getattr(resource, "mime_type", None)
+                or ""
+            )
+            if isinstance(blob, str) and self._is_textual_mime(mime):
                 try:
-                    item.text = redacted
-                except Exception:  # pragma: no cover - content figé
-                    pass
-        return content
+                    decoded = base64.b64decode(blob, validate=True).decode("utf-8")
+                except (ValueError, UnicodeDecodeError, binascii.Error):
+                    opaque(resource, "invalid_text_blob", mime)
+                    return resource
+                redacted, found = self.inspect_text(decoded, scope=scope)
+                findings.extend(found)
+                return self._replace(
+                    resource,
+                    blob=base64.b64encode(redacted.encode("utf-8")).decode("ascii"),
+                )
+            opaque(resource, resource_type, mime)
+            return resource
+
+        for item in content:
+            item_type = type(item).__name__
+            item_text = getattr(item, "text", None)
+            if isinstance(item_text, str):
+                redacted, found = self.inspect_text(item_text, scope=scope)
+                findings.extend(found)
+                inspected.append(self._replace(item, text=redacted))
+                continue
+            embedded = getattr(item, "resource", None)
+            if embedded is not None:
+                inspected.append(
+                    self._replace(item, resource=inspect_resource(embedded))
+                )
+                continue
+            if hasattr(item, "blob"):
+                inspected.append(inspect_resource(item))
+                continue
+            mime = getattr(item, "mimeType", None) or getattr(item, "mime_type", None)
+            opaque(item, item_type or "unknown", mime)
+            inspected.append(item)
+
+        return inspected, findings
+
+    def inspect_content(self, content: list, scope: TaintScope = None) -> list:
+        """Compatibility wrapper; raises when opaque content is configured to block."""
+        inspected, _ = self.inspect_content_with_findings(content, scope=scope)
+        return inspected
