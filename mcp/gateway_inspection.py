@@ -225,32 +225,38 @@ class TaintRegistry:
     ) -> str | None:
         """Retourne le premier taint du scope présent dans les arguments."""
         scope = _validate_scope(scope)
-        self._refresh_scope(scope)
-        with self._lock:
-            taints = tuple(self._taints.get(scope, ()))
-            blob = self._serialize(arguments)
+        blob = self._serialize(arguments)
+
+        if self._backend is not None:
+            # Redis orders registration and egress inspection atomically. This
+            # closes the race where another worker registers a secret between
+            # a local snapshot and the outbound policy decision.
+            taints, events = self._backend.record_observation(scope, blob)
             for taint in taints:
                 for form in _encodings(taint):
                     if form in blob:
                         return taint
 
-            if self._backend is not None:
-                # Egress history is encrypted and shared through Redis so calls
-                # routed to different workers contribute to the same detector.
-                events = self._backend.record_observation(scope, blob)
-                tracker = FlowTracker()
-                for taint in taints:
-                    tracker.mark_as_tainted(
-                        taint, level=TaintLevel.SECRET, source="mcp_response"
-                    )
-                for event in events:
-                    payload = json.loads(event)
-                    label = tracker.level_in(
-                        payload, external=True, scan_patterns=False
-                    )
-                    if label.level >= TaintLevel.CONFIDENTIAL:
-                        return f"fragmented_sensitive_data:{label.source}"
-                return None
+            tracker = FlowTracker()
+            for taint in taints:
+                tracker.mark_as_tainted(
+                    taint, level=TaintLevel.SECRET, source="mcp_response"
+                )
+            for event in events:
+                payload = json.loads(event)
+                label = tracker.level_in(
+                    payload, external=True, scan_patterns=False
+                )
+                if label.level >= TaintLevel.CONFIDENTIAL:
+                    return f"fragmented_sensitive_data:{label.source}"
+            return None
+
+        with self._lock:
+            taints = tuple(self._taints.get(scope, ()))
+            for taint in taints:
+                for form in _encodings(taint):
+                    if form in blob:
+                        return taint
 
             tracker = self._flow_trackers.get(scope)
             if tracker is None:
