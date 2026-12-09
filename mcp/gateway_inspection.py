@@ -254,10 +254,15 @@ class TaintRegistry:
 class ResponseInspector:
     """Redacte les PII/secrets dans les résultats d'outils avant retour à l'agent."""
 
-    def __init__(self, redact_pii: bool = True, redact_secrets: bool = True) -> None:
+    def __init__(
+        self,
+        redact_pii: bool = True,
+        redact_secrets: bool = True,
+        taints: TaintRegistry | None = None,
+    ) -> None:
         self.redact_pii = redact_pii
         self.redact_secrets = redact_secrets
-        self.taints = TaintRegistry()
+        self.taints = taints or TaintRegistry()
 
     def inspect_text(
         self, text: str, scope: TaintScope = None
