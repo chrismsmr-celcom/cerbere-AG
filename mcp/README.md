@@ -127,7 +127,7 @@ pip install "cerbere-ag-mcp[gateway-http,gateway-redis,secret-cloaking]"   # HTT
       "ag-bob-key": { "agent_id": "bob-agent", "budget": 1.0, "allowed_servers": ["web"] }
     }
   },
-  "response_inspection": { "redact_pii": true, "redact_secrets": true },
+  "response_inspection": { "redact_pii": true, "redact_secrets": true, "opaque_content_action": "block" },
   "servers": [
     {
       "label": "fs",
@@ -153,6 +153,31 @@ Règles de validation (fail-closed au démarrage) :
 - `transport: "http"` exige `http.api_keys` (chaque clé = une identité) ;
 - aucun serveur défini ⇒ la gateway refuse de démarrer.
 
+
+### MCP response inspection and opaque content
+
+The gateway inspects text blocks and text-bearing embedded resources. Base64
+resource blobs are decoded and inspected only when their MIME type is textual
+(`text/*`, JSON/XML/YAML/JavaScript/CSV and `+json`/`+xml` media types), then
+re-encoded after redaction. Images, audio, resource links, binary blobs, malformed
+text blobs and unknown MCP content types are opaque: the default policy blocks
+the entire tool result before it reaches the agent. No partial response is returned.
+
+An operator may explicitly choose `warn` when compatibility is more important
+than complete inspection:
+
+```json
+"response_inspection": {
+  "redact_pii": true,
+  "redact_secrets": true,
+  "opaque_content_action": "warn"
+}
+```
+
+`warn` preserves opaque items but emits a finding with the content category and
+MIME type (not payload bytes). This is an explicit reduction in protection:
+Cerbere cannot inspect image/audio semantics or arbitrary binary data. The
+default is `block`; invalid values reject gateway configuration at startup.
 
 ### Distributed and persistent taint registry (optional)
 
