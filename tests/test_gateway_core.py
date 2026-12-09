@@ -886,7 +886,6 @@ def test_redis_taint_registry_real_redis_integration(monkeypatch):
     from uuid import uuid4
 
     from cryptography.fernet import Fernet
-
     from gateway_inspection import TaintRegistry, TaintRegistryFullError
     from gateway_taint_store import RedisTaintStore
 
