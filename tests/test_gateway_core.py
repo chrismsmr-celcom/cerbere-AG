@@ -606,7 +606,6 @@ def test_gateway_never_returns_partial_result_when_response_inspection_saturates
 # ------------------------------------------------ persistent Redis registry
 
 def test_redis_taint_registry_is_shared_across_instances_and_scopes():
-    import base64
     from cryptography.fernet import Fernet
 
     from gateway_inspection import TaintRegistry
@@ -688,7 +687,7 @@ def test_redis_taint_registry_capacity_is_atomic_and_never_evicts():
     from cryptography.fernet import Fernet
 
     from gateway_inspection import TaintRegistry, TaintRegistryFullError
-    from gateway_taint_store import RedisTaintStore, TaintStoreFullError
+    from gateway_taint_store import RedisTaintStore
 
     class MinimalRedis:
         def __init__(self):
@@ -728,12 +727,15 @@ def test_redis_taint_registry_fails_closed_on_backend_errors(monkeypatch):
     from gateway_inspection import TaintRegistry
     from gateway_taint_store import RedisTaintStore, TaintStoreError
 
+    from cryptography.fernet import Fernet
+
     class BrokenRedis:
-        def ping(self):
+        def eval(self, *_args):
             raise OSError("redis unavailable")
 
+    backend = RedisTaintStore(BrokenRedis(), Fernet.generate_key())
     with pytest.raises(TaintStoreError):
-        RedisTaintStore(BrokenRedis(), b"invalid-key").snapshot(("tenant-a", "org-a"))
+        backend.snapshot(("tenant-a", "org-a"))
 
     monkeypatch.setenv("AGENTGUARD_TAINT_REDIS_URL", "redis://127.0.0.1:6379/5")
     monkeypatch.delenv("AGENTGUARD_TAINT_ENCRYPTION_KEY", raising=False)
