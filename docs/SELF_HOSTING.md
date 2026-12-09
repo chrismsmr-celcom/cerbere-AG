@@ -282,6 +282,11 @@ gunzip -c cerbere-2026-01-01.sql.gz | docker compose exec -T postgres psql -U ag
 
 Also keep a copy of your `.env`: `AGENTGUARD_FLASK_SECRET` and any evidence-encryption key are needed to read existing sessions and sealed data.
 
+If you enable the MCP gateway's persistent taint registry, back up its dedicated
+`redis-taint` volume and the gateway's `AGENTGUARD_TAINT_ENCRYPTION_KEY`
+separately. The encryption key is required to read stored taints and observation
+history. Do not use the collector's rate-limiter Redis for this security state.
+
 ## Upgrading
 
 ```bash
@@ -323,6 +328,7 @@ You can also apply migrations by hand without restarting: `docker compose exec c
 - [ ] `.env` is private (mode 600) and backed up outside the server
 - [ ] PostgreSQL and Redis ports are not published (they are not, by default)
 - [ ] Regular `pg_dump` backups, with a restore test
+- [ ] If persistent MCP taints are enabled: dedicated no-eviction Redis backups and a separately protected Fernet key
 - [ ] LLM judge endpoint is one you control, or the judge is disabled
 
 ## Troubleshooting
