@@ -164,13 +164,7 @@ class TaintRegistry:
             current_version = self._versions.get(scope)
             if current_version is not None and current_version >= version:
                 return
-            tracker = FlowTracker()
-            for value in values:
-                tracker.mark_as_tainted(
-                    value, level=TaintLevel.SECRET, source="mcp_response"
-                )
             self._taints[scope] = values
-            self._flow_trackers[scope] = tracker
             self._versions[scope] = version
 
     def register(self, value: str, scope: TaintScope = None) -> None:
@@ -250,16 +244,10 @@ class TaintRegistry:
                 scope, blob, known_version
             )
             if refreshed_taints is not None:
-                tracker = FlowTracker()
-                for taint in refreshed_taints:
-                    tracker.mark_as_tainted(
-                        taint, level=TaintLevel.SECRET, source="mcp_response"
-                    )
                 with self._lock:
                     current_version = self._versions.get(scope)
                     if current_version is None or version >= current_version:
                         self._taints[scope] = refreshed_taints
-                        self._flow_trackers[scope] = tracker
                         self._versions[scope] = version
                         taints = tuple(refreshed_taints)
                     else:
