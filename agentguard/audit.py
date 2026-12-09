@@ -20,10 +20,10 @@ Garanties :
   - Verifiable : rejouer la chaîne = preuve d'intégrité
 """
 
+import contextlib
 import hashlib
 import json
 import logging
-import contextlib
 import os
 import tempfile
 import time
@@ -237,7 +237,11 @@ class ImmutableAuditLog:
 
     def _init_storage(self):
         """Initialise la table Postgres et/ou le fichier backup."""
-        if self.database_url and PSYCOPG_AVAILABLE:
+        if self.database_url:
+            if not PSYCOPG_AVAILABLE:
+                raise AuditPersistenceError(
+                    "PostgreSQL is configured but psycopg is not installed"
+                )
             try:
                 conn = psycopg.connect(self.database_url)
                 conn.autocommit = True
@@ -289,10 +293,10 @@ class ImmutableAuditLog:
                 conn.close()
                 logger.info("AuditLog Postgres storage initialized")
             except Exception as e:
-                logger.warning(
-                    "AuditLog Postgres init failed, using file backup: %s", e
-                )
-                self.database_url = None
+                raise AuditPersistenceError(
+                    "PostgreSQL audit storage initialization failed; refusing "
+                    "to fall back to a process-local file"
+                ) from e
 
         # Backup file (toujours actif en parallèle)
         backup_dir = os.path.dirname(self.backup_file)
