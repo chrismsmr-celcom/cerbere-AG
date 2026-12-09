@@ -174,19 +174,23 @@ class ResponseInspector:
 
         for ptype, pattern in PII_PATTERNS.items():
             is_secret = ptype in {"API_KEY", "CREDIT_CARD", "SSN"}
-            if ptype == "API_KEY" and not self.redact_secrets:
-                continue
-            if ptype != "API_KEY" and not self.redact_pii:
-                continue
-
             matches = re.findall(pattern, redacted)
             if not matches:
                 continue
             findings.append(ptype)
-            redacted = re.sub(pattern, f"[REDACTED_{ptype}]", redacted)
+
+            # Detection and provenance tracking are security controls; redaction
+            # is only a presentation choice. Disabling either redaction option
+            # must never disable registration of the underlying sensitive value.
             if is_secret:
                 for match in matches:
                     self.taints.register(match, scope=scope)
+
+            should_redact = (
+                self.redact_secrets if ptype == "API_KEY" else self.redact_pii
+            )
+            if should_redact:
+                redacted = re.sub(pattern, f"[REDACTED_{ptype}]", redacted)
 
         return redacted, findings
 
