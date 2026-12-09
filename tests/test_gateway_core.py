@@ -327,7 +327,9 @@ def test_taint_registry_is_shared_within_org_but_not_across_orgs():
     assert reg.find_in_arguments({"body": secret}, scope=("tenant-a", "org-b")) is None
 
 
-def test_taint_registry_capacity_is_bounded_per_scope():
+def test_taint_registry_capacity_fails_closed_per_scope_without_eviction():
+    from gateway_inspection import TaintRegistryFullError
+
     reg = TaintRegistry(max_entries=1)
     first = "ag-first-secret-value-123456"
     second = "ag-second-secret-value-123456"
@@ -336,11 +338,53 @@ def test_taint_registry_capacity_is_bounded_per_scope():
 
     reg.register(first, scope=scope_a)
     reg.register(first, scope=scope_b)
-    reg.register(second, scope=scope_a)
+    with pytest.raises(TaintRegistryFullError):
+        reg.register(second, scope=scope_a)
 
-    assert reg.find_in_arguments({"value": first}, scope=scope_a) is None
-    assert reg.find_in_arguments({"value": second}, scope=scope_a) == second
+    # Saturation must preserve existing protection instead of evicting a taint.
+    assert reg.find_in_arguments({"value": first}, scope=scope_a) == first
+    assert reg.find_in_arguments({"value": second}, scope=scope_a) is None
     assert reg.find_in_arguments({"value": first}, scope=scope_b) == first
+
+
+def test_response_inspection_fails_closed_when_taint_registry_is_full():
+    from gateway_inspection import TaintRegistryFullError
+
+    inspector = ResponseInspector()
+    inspector.taints = TaintRegistry(max_entries=1)
+    inspector.inspect_text(
+        "first credential ag-first-secret-value-123456",
+        scope=("tenant-a", "org-a"),
+    )
+
+    with pytest.raises(TaintRegistryFullError):
+        inspector.inspect_text(
+            "second credential ag-second-secret-value-123456",
+            scope=("tenant-a", "org-a"),
+        )
+
+
+def test_taint_registry_is_thread_safe_under_concurrent_saturation():
+    from concurrent.futures import ThreadPoolExecutor
+
+    from gateway_inspection import TaintRegistryFullError
+
+    reg = TaintRegistry(max_entries=20)
+    scope = ("tenant-a", "org-a")
+    values = [f"ag-concurrent-secret-{index:04d}-abcdef" for index in range(40)]
+
+    def register(value):
+        try:
+            reg.register(value, scope=scope)
+            return True
+        except TaintRegistryFullError:
+            return False
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        outcomes = list(pool.map(register, values))
+
+    assert sum(outcomes) == 20
+    assert len(reg._taints[scope]) == 20
 
 
 @pytest.mark.parametrize("invalid_limit", [0, -1, True, 1.5, "10"])
