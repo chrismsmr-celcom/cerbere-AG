@@ -428,3 +428,14 @@ def test_taint_registry_clear_can_be_scoped():
 
     assert reg.find_in_arguments({"value": secret}, scope=scope_a) is None
     assert reg.find_in_arguments({"value": secret}, scope=scope_b) == secret
+
+def test_taint_registry_duplicate_registration_is_idempotent_at_capacity():
+    reg = TaintRegistry(max_entries=1)
+    scope = ("tenant-a", "org-a")
+    secret = "ag-duplicate-secret-value-123456"
+
+    reg.register(secret, scope=scope)
+    # Re-registering the same value must not consume capacity or fail closed.
+    reg.register(secret, scope=scope)
+
+    assert reg.find_in_arguments({"value": secret}, scope=scope) == secret
