@@ -136,6 +136,12 @@ class TaintRegistry:
                 encryption_key,
                 prefix=os.environ.get("AGENTGUARD_TAINT_REDIS_PREFIX", "cerbere:taint:v1"),
                 max_entries=max_entries,
+                max_observations=int(
+                    os.environ.get("AGENTGUARD_TAINT_MAX_OBSERVATIONS", "64")
+                ),
+                observation_ttl_seconds=int(
+                    os.environ.get("AGENTGUARD_TAINT_OBSERVATION_TTL", "600")
+                ),
             )
             return cls(max_entries=max_entries, backend=backend)
         except Exception as exc:
@@ -225,6 +231,24 @@ class TaintRegistry:
                 for form in _encodings(taint):
                     if form in blob:
                         return taint
+
+            if self._backend is not None:
+                # Egress history is encrypted and shared through Redis so calls
+                # routed to different workers contribute to the same detector.
+                events = self._backend.record_observation(scope, blob)
+                tracker = FlowTracker()
+                for taint in taints:
+                    tracker.mark_as_tainted(
+                        taint, level=TaintLevel.SECRET, source="mcp_response"
+                    )
+                for event in events:
+                    payload = json.loads(event)
+                    label = tracker.level_in(
+                        payload, external=True, scan_patterns=False
+                    )
+                    if label.level >= TaintLevel.CONFIDENTIAL:
+                        return f"fragmented_sensitive_data:{label.source}"
+                return None
 
             tracker = self._flow_trackers.get(scope)
             if tracker is None:
