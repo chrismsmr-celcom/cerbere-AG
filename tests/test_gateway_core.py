@@ -295,3 +295,85 @@ def test_tool_contract_rejects_cross_tenant_provenance():
     )
     assert not decision.allowed
     assert "Cross-tenant" in decision.reason
+
+def test_taint_registry_isolated_by_tenant_and_org():
+    reg = TaintRegistry()
+    secret_a = "ag-tenant-a-secret-123456"
+    secret_b = "ag-tenant-b-secret-123456"
+    tenant_a = ("tenant-a", "org-a")
+    tenant_b = ("tenant-b", "org-a")
+    other_org = ("tenant-a", "org-b")
+
+    reg.register(secret_a, scope=tenant_a)
+    reg.register(secret_b, scope=tenant_b)
+
+    assert reg.find_in_arguments({"body": secret_a}, scope=tenant_a) == secret_a
+    assert reg.find_in_arguments({"body": secret_a}, scope=tenant_b) is None
+    assert reg.find_in_arguments({"body": secret_b}, scope=tenant_a) is None
+    assert reg.find_in_arguments({"body": secret_a}, scope=other_org) is None
+
+
+def test_taint_registry_is_shared_within_org_but_not_across_orgs():
+    reg = TaintRegistry()
+    secret = "ag-shared-org-secret-123456"
+    org_scope = ("tenant-a", "org-a")
+
+    # Agent identity is intentionally not part of the namespace: agents in
+    # one organization must retain cross-agent exfiltration protection.
+    reg.register(secret, scope=org_scope)
+
+    assert reg.find_in_arguments({"body": secret}, scope=org_scope) == secret
+    assert reg.find_in_arguments({"body": secret}, scope=("tenant-a", "org-b")) is None
+
+
+def test_taint_registry_capacity_is_bounded_per_scope():
+    reg = TaintRegistry(max_entries=1)
+    first = "ag-first-secret-value-123456"
+    second = "ag-second-secret-value-123456"
+    scope_a = ("tenant-a", "org-a")
+    scope_b = ("tenant-b", "org-a")
+
+    reg.register(first, scope=scope_a)
+    reg.register(first, scope=scope_b)
+    reg.register(second, scope=scope_a)
+
+    assert reg.find_in_arguments({"value": first}, scope=scope_a) is None
+    assert reg.find_in_arguments({"value": second}, scope=scope_a) == second
+    assert reg.find_in_arguments({"value": first}, scope=scope_b) == first
+
+
+@pytest.mark.parametrize("invalid_limit", [0, -1, True, 1.5, "10"])
+def test_taint_registry_rejects_invalid_capacity(invalid_limit):
+    with pytest.raises(ValueError):
+        TaintRegistry(max_entries=invalid_limit)
+
+
+def test_response_inspector_registers_taints_in_the_requested_scope():
+    inspector = ResponseInspector()
+    secret = "sk-proj-scope-secret-123456789"
+    redacted, findings = inspector.inspect_text(
+        f"credential={secret}", scope=("tenant-a", "org-a")
+    )
+
+    assert "API_KEY" in findings
+    assert secret not in redacted
+    assert inspector.taints.find_in_arguments(
+        {"body": secret}, scope=("tenant-a", "org-a")
+    ) == secret
+    assert inspector.taints.find_in_arguments(
+        {"body": secret}, scope=("tenant-b", "org-a")
+    ) is None
+
+
+def test_taint_registry_clear_can_be_scoped():
+    reg = TaintRegistry()
+    secret = "ag-clear-scope-secret-123456"
+    scope_a = ("tenant-a", "org-a")
+    scope_b = ("tenant-b", "org-a")
+    reg.register(secret, scope=scope_a)
+    reg.register(secret, scope=scope_b)
+
+    reg.clear(scope=scope_a)
+
+    assert reg.find_in_arguments({"value": secret}, scope=scope_a) is None
+    assert reg.find_in_arguments({"value": secret}, scope=scope_b) == secret
