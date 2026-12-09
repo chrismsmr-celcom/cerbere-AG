@@ -35,7 +35,7 @@ gateway-redis = [
 ]
 secret-cloaking = ["cryptography>=42.0"]
 yaml = ["pyyaml>=6.0"]
-dev = ["pytest>=8.0"]
+dev = ["pytest>=8.0", "cryptography>=42.0"]
 
 [project.scripts]
 cerbere-ag-mcp = "mcp_server:main"
