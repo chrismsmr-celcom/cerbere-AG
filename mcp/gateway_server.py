@@ -470,7 +470,8 @@ class CerbereGateway:
                 ) from None
             if result_findings or content_findings:
                 categories = sorted(
-                    {finding.category for finding in result_findings} | set(content_findings)
+                    {finding.category for finding in result_findings}
+                    | set(content_findings)
                 )
                 sys.stderr.write(
                     f"[cerbere-ag-gateway] result inspection {name}: {', '.join(categories)}\\n"

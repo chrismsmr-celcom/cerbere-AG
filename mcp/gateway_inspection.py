@@ -345,10 +345,18 @@ class ResponseInspector:
         return redacted, findings
 
     TEXTUAL_MIME_TYPES = {
-        "application/json", "application/ld+json", "application/xml",
-        "application/yaml", "application/x-yaml", "application/javascript",
-        "application/x-javascript", "application/csv", "text/csv",
-        "text/xml", "text/yaml", "text/javascript",
+        "application/json",
+        "application/ld+json",
+        "application/xml",
+        "application/yaml",
+        "application/x-yaml",
+        "application/javascript",
+        "application/x-javascript",
+        "application/csv",
+        "text/csv",
+        "text/xml",
+        "text/yaml",
+        "text/javascript",
     }
 
     def __init__(
@@ -410,7 +418,11 @@ class ResponseInspector:
                 findings.extend(found)
                 return self._replace(resource, text=redacted)
             blob = getattr(resource, "blob", None)
-            mime = getattr(resource, "mimeType", None) or getattr(resource, "mime_type", None) or ""
+            mime = (
+                getattr(resource, "mimeType", None)
+                or getattr(resource, "mime_type", None)
+                or ""
+            )
             if isinstance(blob, str) and self._is_textual_mime(mime):
                 try:
                     decoded = base64.b64decode(blob, validate=True).decode("utf-8")
@@ -420,7 +432,8 @@ class ResponseInspector:
                 redacted, found = self.inspect_text(decoded, scope=scope)
                 findings.extend(found)
                 return self._replace(
-                    resource, blob=base64.b64encode(redacted.encode("utf-8")).decode("ascii")
+                    resource,
+                    blob=base64.b64encode(redacted.encode("utf-8")).decode("ascii"),
                 )
             opaque(resource, resource_type, mime)
             return resource
@@ -435,7 +448,9 @@ class ResponseInspector:
                 continue
             embedded = getattr(item, "resource", None)
             if embedded is not None:
-                inspected.append(self._replace(item, resource=inspect_resource(embedded)))
+                inspected.append(
+                    self._replace(item, resource=inspect_resource(embedded))
+                )
                 continue
             if hasattr(item, "blob"):
                 inspected.append(inspect_resource(item))

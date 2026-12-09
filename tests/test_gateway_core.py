@@ -995,8 +995,10 @@ def test_redis_taint_registry_real_redis_integration(monkeypatch):
 
 # ------------------------------------------------------ opaque MCP content
 
+
 def test_response_inspector_blocks_image_audio_and_resource_links_by_default():
     from types import SimpleNamespace
+
     from gateway_inspection import OpaqueContentError
 
     inspector = ResponseInspector()
@@ -1018,7 +1020,10 @@ def test_response_inspector_warn_mode_reports_opaque_types_without_shared_state(
     audio = SimpleNamespace(type="audio", data="YXVkaW8=", mimeType="audio/wav")
     output, findings = inspector.inspect_content_with_findings([image, audio])
     assert output == [image, audio]
-    assert findings == ["OPAQUE_SIMPLENAMESPACE:image/png", "OPAQUE_SIMPLENAMESPACE:audio/wav"]
+    assert findings == [
+        "OPAQUE_SIMPLENAMESPACE:image/png",
+        "OPAQUE_SIMPLENAMESPACE:audio/wav",
+    ]
 
 
 def test_response_inspector_redacts_embedded_text_resource_and_textual_blob():
@@ -1027,7 +1032,9 @@ def test_response_inspector_redacts_embedded_text_resource_and_textual_blob():
 
     inspector = ResponseInspector()
     email = "john.doe@example.com"
-    embedded = SimpleNamespace(text=f"contact={email}", uri="file:///notes.txt", mimeType="text/plain")
+    embedded = SimpleNamespace(
+        text=f"contact={email}", uri="file:///notes.txt", mimeType="text/plain"
+    )
     resource = SimpleNamespace(resource=embedded)
     blob_text = f"owner={email}"
     blob = SimpleNamespace(
@@ -1044,6 +1051,7 @@ def test_response_inspector_redacts_embedded_text_resource_and_textual_blob():
 def test_response_inspector_blocks_binary_resource_blob():
     import base64
     from types import SimpleNamespace
+
     from gateway_inspection import OpaqueContentError
 
     binary = SimpleNamespace(
@@ -1065,20 +1073,26 @@ def test_response_inspection_config_defaults_to_block_and_validates_warn():
         _load(raw)
 
 
-def test_gateway_blocks_opaque_upstream_result_before_returning_any_content(monkeypatch):
+def test_gateway_blocks_opaque_upstream_result_before_returning_any_content(
+    monkeypatch,
+):
     import asyncio
     from types import SimpleNamespace
+
     from gateway_server import CerbereGateway
 
     class FakeServer:
         def __init__(self, _name):
             self.handlers = {}
+
         def list_tools(self):
             return lambda fn: fn
+
         def call_tool(self):
             def register(fn):
                 self.handlers["call_tool"] = fn
                 return fn
+
             return register
 
     monkeypatch.setattr("mcp.server.Server", FakeServer)
@@ -1089,13 +1103,17 @@ def test_gateway_blocks_opaque_upstream_result_before_returning_any_content(monk
             return None
 
     monkeypatch.setattr(gateway.guards, "get", lambda _identity: FakeGuard())
-    monkeypatch.setattr(gateway.secret_cloaking, "reject_raw_secrets", lambda *_args: None)
     monkeypatch.setattr(
-        gateway.secret_cloaking, "resolve_arguments",
+        gateway.secret_cloaking, "reject_raw_secrets", lambda *_args: None
+    )
+    monkeypatch.setattr(
+        gateway.secret_cloaking,
+        "resolve_arguments",
         lambda _identity, _label, _tool, args, _attempt: (args, None),
     )
     monkeypatch.setattr(
-        gateway.secret_cloaking, "cloak_text",
+        gateway.secret_cloaking,
+        "cloak_text",
         lambda _identity, _label, text: text,
     )
 
@@ -1107,6 +1125,7 @@ def test_gateway_blocks_opaque_upstream_result_before_returning_any_content(monk
             ],
             isError=False,
         )
+
     async def close_upstream():
         return None
 

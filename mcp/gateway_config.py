@@ -261,7 +261,9 @@ def load_config(path: str | None = None) -> GatewayConfig:
     inspection = raw.get("response_inspection", {}) or {}
     opaque_action = inspection.get("opaque_content_action", "block")
     if opaque_action not in {"block", "warn"}:
-        raise ConfigError("response_inspection.opaque_content_action must be 'block' or 'warn'")
+        raise ConfigError(
+            "response_inspection.opaque_content_action must be 'block' or 'warn'"
+        )
 
     # Contracts are opt-in per tool and enforced before upstream forwarding.
     contract_registry = ToolContractRegistry(strict=False)
