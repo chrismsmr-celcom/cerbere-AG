@@ -1007,6 +1007,9 @@ def test_response_inspector_blocks_image_audio_and_resource_links_by_default():
         SimpleNamespace(type="audio", data="YXVkaW8=", mimeType="audio/wav"),
         SimpleNamespace(type="resource_link", uri="file:///private.txt"),
         SimpleNamespace(type="unknown_extension"),
+        # A text attribute must not make an unknown or non-text MCP block safe.
+        SimpleNamespace(type="unknown_extension", text="uninspected extension payload"),
+        SimpleNamespace(type="image", text="image payload disguised as text"),
     ):
         with pytest.raises(OpaqueContentError):
             inspector.inspect_content([item])
@@ -1018,11 +1021,19 @@ def test_response_inspector_warn_mode_reports_opaque_types_without_shared_state(
     inspector = ResponseInspector(opaque_content_action="warn")
     image = SimpleNamespace(type="image", data="aW1hZ2U=", mimeType="image/png")
     audio = SimpleNamespace(type="audio", data="YXVkaW8=", mimeType="audio/wav")
-    output, findings = inspector.inspect_content_with_findings([image, audio])
-    assert output == [image, audio]
+    unknown_text = SimpleNamespace(
+        type="unknown_extension", text="uninspected extension payload"
+    )
+    disguised_image = SimpleNamespace(type="image", text="image payload")
+    output, findings = inspector.inspect_content_with_findings(
+        [image, audio, unknown_text, disguised_image]
+    )
+    assert output == [image, audio, unknown_text, disguised_image]
     assert findings == [
         "OPAQUE_SIMPLENAMESPACE:image/png",
         "OPAQUE_SIMPLENAMESPACE:audio/wav",
+        "OPAQUE_SIMPLENAMESPACE",
+        "OPAQUE_SIMPLENAMESPACE",
     ]
 
 
