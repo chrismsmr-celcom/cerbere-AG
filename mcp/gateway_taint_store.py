@@ -50,9 +50,9 @@ return 1
 _CLEAR_ALL_SCRIPT = """
 local scopes = redis.call('SMEMBERS', KEYS[1])
 for _, scope in ipairs(scopes) do
-    redis.call('DEL', ARGV[1] .. ':' .. scope .. ':values')
-    redis.call('DEL', ARGV[1] .. ':' .. scope .. ':observations')
-    redis.call('INCR', ARGV[1] .. ':' .. scope .. ':revision')
+    redis.call('DEL', ARGV[1] .. ':{' .. scope .. '}:values')
+    redis.call('DEL', ARGV[1] .. ':{' .. scope .. '}:observations')
+    redis.call('INCR', ARGV[1] .. ':{' .. scope .. '}:revision')
 end
 redis.call('DEL', KEYS[1])
 return #scopes
