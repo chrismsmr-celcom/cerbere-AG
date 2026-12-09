@@ -114,8 +114,13 @@ class TaintRegistry:
                 raise TaintRegistryFullError(
                     "Taint registry capacity reached for this scope"
                 )
-            tracker = self._flow_trackers.setdefault(scope, FlowTracker())
-            tracker.mark_as_tainted(value, level=TaintLevel.SECRET, source="mcp_response")
+            tracker = self._flow_trackers.get(scope)
+            if tracker is None:
+                tracker = FlowTracker()
+                self._flow_trackers[scope] = tracker
+            tracker.mark_as_tainted(
+                value, level=TaintLevel.SECRET, source="mcp_response"
+            )
             entries.append(value)
 
     @staticmethod
