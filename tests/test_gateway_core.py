@@ -879,3 +879,62 @@ def test_upstream_process_does_not_inherit_taint_backend_credentials(monkeypatch
     assert "AGENTGUARD_TAINT_ENCRYPTION_KEY" not in upstream_env
     assert "AGENTGUARD_API_KEY" not in upstream_env
     assert upstream_env["KEEP_FOR_UPSTREAM"] == "safe-value"
+
+
+def test_redis_taint_registry_real_redis_integration(monkeypatch):
+    import os
+    from uuid import uuid4
+
+    from cryptography.fernet import Fernet
+
+    from gateway_inspection import TaintRegistry, TaintRegistryFullError
+    from gateway_taint_store import RedisTaintStore
+
+    redis_url = os.environ.get("AGENTGUARD_TEST_REDIS_URL")
+    if not redis_url:
+        pytest.skip("AGENTGUARD_TEST_REDIS_URL is not configured")
+
+    import redis
+
+    client_a = redis.Redis.from_url(redis_url, decode_responses=False)
+    client_b = redis.Redis.from_url(redis_url, decode_responses=False)
+    client_a.ping()
+    key = Fernet.generate_key()
+    prefix = f"cerbere:test:{uuid4().hex}"
+    scope = ("tenant-live-integration", "org-live-integration")
+    secret = "ag-live-redis-integration-secret-123456"
+
+    store_a = RedisTaintStore(client_a, key, prefix=prefix, max_entries=1)
+    store_b = RedisTaintStore(client_b, key, prefix=prefix, max_entries=1)
+    first_worker = TaintRegistry(max_entries=1, backend=store_a)
+    second_worker = TaintRegistry(max_entries=1, backend=store_b)
+
+    try:
+        first_worker.register(secret, scope=scope)
+        assert second_worker.find_in_arguments({"payload": secret}, scope=scope) == secret
+        with pytest.raises(TaintRegistryFullError):
+            first_worker.register("another-distinct-secret-value-123456", scope=scope)
+
+        monkeypatch.setenv("AGENTGUARD_TAINT_MICRO_HITS", "4")
+        fragments = []
+        for index, char in enumerate(secret[:4]):
+            worker = first_worker if index % 2 == 0 else second_worker
+            fragments.append(worker.find_in_arguments({"chunk": char}, scope=scope))
+        assert all(result is None for result in fragments[:-1])
+        assert fragments[-1].startswith("fragmented_sensitive_data:")
+
+        stored_keys = list(client_a.scan_iter(match=f"{prefix}:*"))
+        assert stored_keys
+        assert all(b"tenant-live-integration" not in key_name for key_name in stored_keys)
+        stored_values = [client_a.dump(key_name) for key_name in stored_keys]
+        assert secret.encode() not in repr(stored_values).encode()
+
+        first_worker.clear(scope=scope)
+        assert second_worker.find_in_arguments({"payload": secret}, scope=scope) is None
+
+        first_worker.register(secret, scope=scope)
+        first_worker.clear()
+        assert second_worker.find_in_arguments({"payload": secret}, scope=scope) is None
+    finally:
+        store_a.close()
+        store_b.close()
