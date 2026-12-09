@@ -29,7 +29,6 @@ TaintScope: TypeAlias = tuple[str, str] | None
 class TaintRegistryFullError(RuntimeError):
     """Raised when a scope reaches capacity; callers must fail closed."""
 
-
 # Mêmes familles de motifs que mcp_server.py (cohérence du produit).
 PII_PATTERNS: dict[str, str] = {
     "EMAIL": r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b",
