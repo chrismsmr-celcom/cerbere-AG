@@ -325,6 +325,11 @@ class CerbereGateway:
                 )
 
             identity = _identity()
+            # Share taint provenance across agents in one organization, never across tenants/orgs.
+            taint_scope = (
+                str(identity.get("tenant_id", "default")),
+                str(identity.get("org_id", "default")),
+            )
 
             # Registered plaintext must never enter policy telemetry or upstream arguments.
             try:
@@ -339,7 +344,7 @@ class CerbereGateway:
 
             # 3. Taint : un secret vu en interne ne sort jamais vers un serveur externe
             if spec.external:
-                leak = inspector.taints.find_in_arguments(args)
+                leak = inspector.taints.find_in_arguments(args, scope=taint_scope)
                 if leak:
                     sys.stderr.write(
                         f"[cerbere-ag-gateway] BLOCKED {name}: sensitive taint reaches external sink\n"
@@ -360,7 +365,7 @@ class CerbereGateway:
                         org_id=str(identity["org_id"]),
                     )
                     for index, _value in enumerate(
-                        inspector.taints.matching_values(args)
+                        inspector.taints.matching_values(args, scope=taint_scope)
                     )
                 ]
                 decision = self.security_engine.authorize_tool(
@@ -437,7 +442,7 @@ class CerbereGateway:
                                 "Unsupported MCP content type for safe secret cloaking"
                             )
                 protected_content.append(item)
-            content = inspector.inspect_content(protected_content)
+            content = inspector.inspect_content(protected_content, scope=taint_scope)
             # Inspect untrusted tool output before returning it to the agent.
             # High-confidence prompt injection is fail-closed; secret-like values are redacted.
             content, result_findings = self.security_engine.inspect_content(
