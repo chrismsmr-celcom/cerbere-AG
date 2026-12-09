@@ -605,9 +605,9 @@ def test_gateway_never_returns_partial_result_when_response_inspection_saturates
 
 # ------------------------------------------------ persistent Redis registry
 
+
 def test_redis_taint_registry_is_shared_across_instances_and_scopes():
     from cryptography.fernet import Fernet
-
     from gateway_inspection import TaintRegistry
     from gateway_taint_store import (
         _CLEAR_ALL_SCRIPT,
@@ -658,7 +658,7 @@ def test_redis_taint_registry_is_shared_across_instances_and_scopes():
                     return [[], []]
                 events = self.lists.setdefault(events_key, [])
                 events.append(encrypted)
-                self.lists[events_key] = events[-int(maximum):]
+                self.lists[events_key] = events[-int(maximum) :]
                 return [values, list(self.lists[events_key])]
             if script == _CLEAR_SCOPE_SCRIPT:
                 values_key, revision_key, scopes_key, events_key, scope_id = args
@@ -694,9 +694,10 @@ def test_redis_taint_registry_is_shared_across_instances_and_scopes():
     assert second.find_in_arguments({"body": secret}, scope=scope) == secret
     assert secret.encode() not in repr(redis_client.hashes).encode()
     assert all("tenant-shared" not in key for key in redis_client.hashes)
-    assert second.find_in_arguments(
-        {"body": secret}, scope=("tenant-other", "org-shared")
-    ) is None
+    assert (
+        second.find_in_arguments({"body": secret}, scope=("tenant-other", "org-shared"))
+        is None
+    )
 
     # A newly constructed registry represents a worker/process restart.
     restarted = TaintRegistry(backend=RedisTaintStore(redis_client, key))
@@ -708,7 +709,6 @@ def test_redis_taint_registry_is_shared_across_instances_and_scopes():
 
 def test_redis_taint_registry_capacity_is_atomic_and_never_evicts():
     from cryptography.fernet import Fernet
-
     from gateway_inspection import TaintRegistry, TaintRegistryFullError
     from gateway_taint_store import RedisTaintStore
 
@@ -750,7 +750,7 @@ def test_redis_taint_registry_capacity_is_atomic_and_never_evicts():
                     return [[], []]
                 events = self.lists.setdefault(events_key, [])
                 events.append(encrypted)
-                self.lists[events_key] = events[-int(maximum):]
+                self.lists[events_key] = events[-int(maximum) :]
                 return [list(self.values.values()), list(self.lists[events_key])]
             raise AssertionError("Unexpected Redis script")
 
@@ -769,7 +769,6 @@ def test_redis_taint_registry_capacity_is_atomic_and_never_evicts():
 
 def test_redis_taint_registry_fails_closed_on_backend_errors(monkeypatch):
     from cryptography.fernet import Fernet
-
     from gateway_inspection import TaintRegistry
     from gateway_taint_store import RedisTaintStore, TaintStoreError
 
@@ -789,7 +788,6 @@ def test_redis_taint_registry_fails_closed_on_backend_errors(monkeypatch):
 
 def test_redis_taint_registry_shares_fragment_history_between_workers(monkeypatch):
     from cryptography.fernet import Fernet
-
     from gateway_inspection import TaintRegistry
     from gateway_taint_store import (
         _RECORD_OBSERVATION_SCRIPT,
@@ -838,7 +836,7 @@ def test_redis_taint_registry_shares_fragment_history_between_workers(monkeypatc
                     return [[], []]
                 events = self.lists.setdefault(events_key, [])
                 events.append(encrypted)
-                self.lists[events_key] = events[-int(maximum):]
+                self.lists[events_key] = events[-int(maximum) :]
                 return [values, list(self.lists[events_key])]
             raise AssertionError("Unexpected Redis script")
 

@@ -172,13 +172,9 @@ class RedisTaintStore:
         scope_id = self._scope_id(scope)
         values_key, revision_key = self._keys(scope_id)
         try:
-            result = self._client.eval(
-                _SNAPSHOT_SCRIPT, 2, values_key, revision_key
-            )
+            result = self._client.eval(_SNAPSHOT_SCRIPT, 2, values_key, revision_key)
             version = int(result[0])
-            values = [
-                self._fernet.decrypt(item).decode("utf-8") for item in result[1]
-            ]
+            values = [self._fernet.decrypt(item).decode("utf-8") for item in result[1]]
             return version, values
         except Exception as exc:
             raise TaintStoreError("Persistent taint snapshot failed") from exc
@@ -206,12 +202,8 @@ class RedisTaintStore:
                 self._max_observations,
                 self._observation_ttl_seconds,
             )
-            values = [
-                self._fernet.decrypt(item).decode("utf-8") for item in result[0]
-            ]
-            events = [
-                self._fernet.decrypt(item).decode("utf-8") for item in result[1]
-            ]
+            values = [self._fernet.decrypt(item).decode("utf-8") for item in result[0]]
+            events = [self._fernet.decrypt(item).decode("utf-8") for item in result[1]]
             return values, events
         except Exception as exc:
             raise TaintStoreError("Persistent taint observation failed") from exc
@@ -219,9 +211,7 @@ class RedisTaintStore:
     def clear(self, scope: tuple[str, str] | None = None) -> None:
         if scope is None:
             try:
-                self._client.eval(
-                    _CLEAR_ALL_SCRIPT, 1, self._scopes_key, self._prefix
-                )
+                self._client.eval(_CLEAR_ALL_SCRIPT, 1, self._scopes_key, self._prefix)
             except Exception as exc:
                 raise TaintStoreError("Persistent taint clear failed") from exc
             return
