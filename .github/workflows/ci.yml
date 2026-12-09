@@ -155,6 +155,15 @@ jobs:
           echo "📦 Auditing requirements-dev.txt..."
           pip-audit -r requirements-dev.txt || true
 
+      - name: Fetch complete PR history for Gitleaks
+        if: github.event_name == 'pull_request'
+        run: |
+          git fetch --force --no-tags origin \
+            "refs/heads/${{ github.event.pull_request.base.ref }}:refs/remotes/origin/${{ github.event.pull_request.base.ref }}" \
+            "refs/heads/${{ github.event.pull_request.head.ref }}:refs/remotes/origin/${{ github.event.pull_request.head.ref }}"
+          git cat-file -e "${{ github.event.pull_request.base.sha }}^{commit}"
+          git cat-file -e "${{ github.event.pull_request.head.sha }}^{commit}"
+
       - name: Run Gitleaks (secrets detection)
         uses: gitleaks/gitleaks-action@v2
         env:
