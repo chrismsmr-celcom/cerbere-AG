@@ -991,3 +991,133 @@ def test_redis_taint_registry_real_redis_integration(monkeypatch):
     finally:
         store_a.close()
         store_b.close()
+
+
+# ------------------------------------------------------ opaque MCP content
+
+def test_response_inspector_blocks_image_audio_and_resource_links_by_default():
+    from types import SimpleNamespace
+    from gateway_inspection import OpaqueContentError
+
+    inspector = ResponseInspector()
+    for item in (
+        SimpleNamespace(type="image", data="aW1hZ2U=", mimeType="image/png"),
+        SimpleNamespace(type="audio", data="YXVkaW8=", mimeType="audio/wav"),
+        SimpleNamespace(type="resource_link", uri="file:///private.txt"),
+        SimpleNamespace(type="unknown_extension"),
+    ):
+        with pytest.raises(OpaqueContentError):
+            inspector.inspect_content([item])
+
+
+def test_response_inspector_warn_mode_reports_opaque_types_without_shared_state():
+    from types import SimpleNamespace
+
+    inspector = ResponseInspector(opaque_content_action="warn")
+    image = SimpleNamespace(type="image", data="aW1hZ2U=", mimeType="image/png")
+    audio = SimpleNamespace(type="audio", data="YXVkaW8=", mimeType="audio/wav")
+    output, findings = inspector.inspect_content_with_findings([image, audio])
+    assert output == [image, audio]
+    assert findings == ["OPAQUE_SIMPLENAMESPACE:image/png", "OPAQUE_SIMPLENAMESPACE:audio/wav"]
+
+
+def test_response_inspector_redacts_embedded_text_resource_and_textual_blob():
+    import base64
+    from types import SimpleNamespace
+
+    inspector = ResponseInspector()
+    email = "john.doe@example.com"
+    embedded = SimpleNamespace(text=f"contact={email}", uri="file:///notes.txt", mimeType="text/plain")
+    resource = SimpleNamespace(resource=embedded)
+    blob_text = f"owner={email}"
+    blob = SimpleNamespace(
+        blob=base64.b64encode(blob_text.encode()).decode(),
+        mimeType="application/json",
+    )
+    output, findings = inspector.inspect_content_with_findings([resource, blob])
+    assert "[REDACTED_EMAIL]" in output[0].resource.text
+    decoded = base64.b64decode(output[1].blob).decode()
+    assert "[REDACTED_EMAIL]" in decoded
+    assert findings.count("EMAIL") == 2
+
+
+def test_response_inspector_blocks_binary_resource_blob():
+    import base64
+    from types import SimpleNamespace
+    from gateway_inspection import OpaqueContentError
+
+    binary = SimpleNamespace(
+        blob=base64.b64encode(bytes([0, 255, 1])).decode(),
+        mimeType="application/octet-stream",
+    )
+    with pytest.raises(OpaqueContentError):
+        ResponseInspector().inspect_content([binary])
+
+
+def test_response_inspection_config_defaults_to_block_and_validates_warn():
+    cfg = _load(MINIMAL)
+    assert cfg.opaque_content_action == "block"
+    raw = json.loads(json.dumps(MINIMAL))
+    raw["response_inspection"] = {"opaque_content_action": "warn"}
+    assert _load(raw).opaque_content_action == "warn"
+    raw["response_inspection"]["opaque_content_action"] = "ignore"
+    with pytest.raises(ConfigError):
+        _load(raw)
+
+
+def test_gateway_blocks_opaque_upstream_result_before_returning_any_content(monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+    from gateway_server import CerbereGateway
+
+    class FakeServer:
+        def __init__(self, _name):
+            self.handlers = {}
+        def list_tools(self):
+            return lambda fn: fn
+        def call_tool(self):
+            def register(fn):
+                self.handlers["call_tool"] = fn
+                return fn
+            return register
+
+    monkeypatch.setattr("mcp.server.Server", FakeServer)
+    gateway = CerbereGateway(_load(MINIMAL))
+
+    class FakeGuard:
+        def guard_tool_call(self, *_args, **_kwargs):
+            return None
+
+    monkeypatch.setattr(gateway.guards, "get", lambda _identity: FakeGuard())
+    monkeypatch.setattr(gateway.secret_cloaking, "reject_raw_secrets", lambda *_args: None)
+    monkeypatch.setattr(
+        gateway.secret_cloaking, "resolve_arguments",
+        lambda _identity, _label, _tool, args, _attempt: (args, None),
+    )
+    monkeypatch.setattr(
+        gateway.secret_cloaking, "cloak_text",
+        lambda _identity, _label, text: text,
+    )
+
+    async def call_upstream(_tool, _args):
+        return SimpleNamespace(
+            content=[
+                SimpleNamespace(text="safe text"),
+                SimpleNamespace(type="image", data="aW1hZ2U=", mimeType="image/png"),
+            ],
+            isError=False,
+        )
+    async def close_upstream():
+        return None
+
+    gateway.upstreams["fs"] = SimpleNamespace(
+        session=SimpleNamespace(call_tool=call_upstream), close=close_upstream
+    )
+    server = gateway.build_server()
+
+    async def invoke():
+        with pytest.raises(RuntimeError, match="result inspection failed"):
+            await server.handlers["call_tool"]("fs__read_file", {})
+        await gateway.stop()
+
+    asyncio.run(invoke())
