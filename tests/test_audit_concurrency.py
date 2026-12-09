@@ -145,10 +145,11 @@ def test_checkpoint_signing_failure_blocks_event_persistence(tmp_path, monkeypat
     assert status["checkpoint_failures"] == 1
     assert status["last_error"] == "checkpoint_signing_failed"
 
+
 def test_configured_postgres_failure_does_not_fall_back_to_local_file(
     tmp_path, monkeypatch
 ):
-    import agentguard.audit as audit
+    from agentguard import audit
 
     monkeypatch.setattr(audit, "PSYCOPG_AVAILABLE", True)
 

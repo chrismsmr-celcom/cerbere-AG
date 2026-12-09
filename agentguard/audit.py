@@ -345,9 +345,12 @@ class ImmutableAuditLog:
 
         lock_dir = os.path.join(tempfile.gettempdir(), "cerbere-audit-locks")
         os.makedirs(lock_dir, mode=0o700, exist_ok=True)
-        lock_name = hashlib.sha256(
-            os.path.abspath(self.backup_file).encode("utf-8")
-        ).hexdigest() + ".lock"
+        lock_name = (
+            hashlib.sha256(
+                os.path.abspath(self.backup_file).encode("utf-8")
+            ).hexdigest()
+            + ".lock"
+        )
         lock_path = os.path.join(lock_dir, lock_name)
         fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
         locked = False
@@ -434,7 +437,9 @@ class ImmutableAuditLog:
                 return n
             except Exception as e:
                 if self.database_url:
-                    raise AuditPersistenceError("could not count persisted PostgreSQL audit entries") from e
+                    raise AuditPersistenceError(
+                        "could not count persisted PostgreSQL audit entries"
+                    ) from e
                 logger.debug("AuditLog _get_entry_count DB failed: %s", e)
         if os.path.exists(self.backup_file):
             try:
@@ -491,52 +496,51 @@ class ImmutableAuditLog:
             }
 
         # The process lock protects threads; the backend lock protects replicas.
-        with self._write_lock:
-            with self._cross_process_writer_lock():
-                prev_hash = self._get_last_hash()
+        with self._write_lock, self._cross_process_writer_lock():
+            prev_hash = self._get_last_hash()
 
-                entry = AuditEntry(
-                    event_id=uuid7(),
-                    timestamp=time.time(),
-                    event_type=(
-                        event_type.value
-                        if isinstance(event_type, AuditEventType)
-                        else str(event_type)
-                    ),
-                    org_id=str(org_id),
-                    actor=str(actor),
-                    resource=str(resource),
-                    action=str(action),
-                    details=details,
-                    risk_level=risk_level,
-                    prev_hash=prev_hash,
-                )
+            entry = AuditEntry(
+                event_id=uuid7(),
+                timestamp=time.time(),
+                event_type=(
+                    event_type.value
+                    if isinstance(event_type, AuditEventType)
+                    else str(event_type)
+                ),
+                org_id=str(org_id),
+                actor=str(actor),
+                resource=str(resource),
+                action=str(action),
+                details=details,
+                risk_level=risk_level,
+                prev_hash=prev_hash,
+            )
 
-                entry.entry_hash = entry.compute_hash()
+            entry.entry_hash = entry.compute_hash()
 
-                # A scheduled checkpoint is part of the integrity guarantee.
-                # Never persist an unsigned event after a signing failure.
-                if (
-                    self._signer
-                    and self.sign_every > 0
-                    and self._get_entry_count() % self.sign_every == 0
-                ):
-                    try:
-                        self._sign_checkpoint(entry)
-                    except Exception as exc:
-                        self.checkpoint_failures += 1
-                        self.degraded = True
-                        self.last_error = "checkpoint_signing_failed"
-                        logger.error(
-                            "AUDIT_DEGRADED: required checkpoint signing failed; "
-                            "event %s was not persisted",
-                            entry.event_id,
-                        )
-                        raise AuditCheckpointError(
-                            "required audit checkpoint could not be signed"
-                        ) from exc
+            # A scheduled checkpoint is part of the integrity guarantee.
+            # Never persist an unsigned event after a signing failure.
+            if (
+                self._signer
+                and self.sign_every > 0
+                and self._get_entry_count() % self.sign_every == 0
+            ):
+                try:
+                    self._sign_checkpoint(entry)
+                except Exception as exc:
+                    self.checkpoint_failures += 1
+                    self.degraded = True
+                    self.last_error = "checkpoint_signing_failed"
+                    logger.error(
+                        "AUDIT_DEGRADED: required checkpoint signing failed; "
+                        "event %s was not persisted",
+                        entry.event_id,
+                    )
+                    raise AuditCheckpointError(
+                        "required audit checkpoint could not be signed"
+                    ) from exc
 
-                self._persist(entry)
+            self._persist(entry)
 
         return entry
 
