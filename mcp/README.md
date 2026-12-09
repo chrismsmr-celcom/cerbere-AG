@@ -107,7 +107,7 @@ Agent (remote)  --HTTP---->  Cerbere MCP Gateway  ---> Collector (audit)
 ## Install
 
 ```bash
-pip install "cerbere-ag-mcp[gateway-http,secret-cloaking]"   # HTTP + persistent Secret Cloaking
+pip install "cerbere-ag-mcp[gateway-http,gateway-redis,secret-cloaking]"   # HTTP + Redis taints + Secret Cloaking
 ```
 
 ## Configuration (`gateway.json`)
@@ -153,6 +153,51 @@ Règles de validation (fail-closed au démarrage) :
 - `transport: "http"` exige `http.api_keys` (chaque clé = une identité) ;
 - aucun serveur défini ⇒ la gateway refuse de démarrer.
 
+
+### Distributed and persistent taint registry (optional)
+
+By default, taints and fragment history live in the gateway process. For an HTTP
+gateway with multiple workers or replicas, enable the encrypted Redis backend so
+all workers share the same tenant/org registry and bounded egress-fragment history.
+
+Install the optional dependencies:
+
+```bash
+pip install "cerbere-ag-mcp[gateway-http,gateway-redis]"
+```
+
+Configure the gateway process:
+
+```bash
+# Use a dedicated Redis instance. rediss:// is recommended across hosts.
+AGENTGUARD_TAINT_REDIS_URL=redis://redis:6379/5
+# Generate once and keep outside Redis: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+AGENTGUARD_TAINT_ENCRYPTION_KEY=YOUR_FERNET_KEY
+AGENTGUARD_TAINT_MAX_ENTRIES=4096
+AGENTGUARD_TAINT_MAX_OBSERVATIONS=64
+AGENTGUARD_TAINT_OBSERVATION_TTL=600
+AGENTGUARD_TAINT_REDIS_PREFIX=cerbere:taint:v1
+```
+
+Security and operational requirements:
+
+- Redis stores Fernet-encrypted taint values and encrypted outbound observation
+  history. The encryption key remains in the gateway environment, never in Redis.
+- Tenant/org scope identifiers are SHA-256 hashed before becoming Redis keys;
+  exact-value indexes use a keyed HMAC digest.
+- Registration and capacity checks are atomic. Capacity is enforced per
+  tenant/org scope; no taint is silently evicted. Saturation blocks inspection.
+- Fragment observations are shared across workers, encrypted, capped at 64
+  events per scope by default, and expire after 10 minutes by default. Individual
+  serialized outbound payloads above 64 KiB are blocked in this mode.
+- Use a **dedicated Redis instance** configured with AOF persistence and
+  `maxmemory-policy noeviction`. Do not point this security store at a cache
+  configured with LRU/LFU eviction: Redis eviction would erase security state.
+  Back up Redis data and the encryption key separately.
+- If either setting is missing, startup fails. If Redis is unavailable or an
+  operation fails, the gateway blocks rather than falling back to local memory.
+- The default in-memory mode remains available when neither Redis setting is
+  configured. It is intended for single-process use.
 
 ### Tool Contracts (opt-in, enforced before forwarding)
 
