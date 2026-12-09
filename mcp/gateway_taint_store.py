@@ -180,7 +180,7 @@ class RedisTaintStore:
     def record_observation(
         self, scope: tuple[str, str] | None, serialized_payload: str
     ) -> list[str]:
-        """Persist bounded encrypted egress history for cross-worker fragment detection."""
+        """Persist bounded encrypted egress history for fragment detection."""
         payload = serialized_payload.encode("utf-8")
         if len(payload) > 65536:
             raise TaintStoreError(
