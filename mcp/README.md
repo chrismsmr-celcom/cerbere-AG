@@ -195,6 +195,7 @@ Security and operational requirements:
   configured with LRU/LFU eviction: Redis eviction would erase security state.
   Redis Cluster is not supported by this backend yet. Back up Redis data and
   the encryption key separately.
+- Gateway Redis credentials and taint encryption keys are stripped from every upstream subprocess environment, even when Secret Cloaking is disabled.
 - If either setting is missing, startup fails. If Redis is unavailable or an
   operation fails, the gateway blocks rather than falling back to local memory.
 - The default in-memory mode remains available when neither Redis setting is
