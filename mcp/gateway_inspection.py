@@ -25,6 +25,10 @@ from typing import TypeAlias
 
 TaintScope: TypeAlias = tuple[str, str] | None
 
+
+class TaintRegistryFullError(RuntimeError):
+    """Raised when a scope reaches capacity; callers must fail closed."""
+
 # Mêmes familles de motifs que mcp_server.py (cohérence du produit).
 PII_PATTERNS: dict[str, str] = {
     "EMAIL": r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b",
@@ -72,9 +76,10 @@ def _validate_scope(scope: TaintScope) -> TaintScope:
 class TaintRegistry:
     """Registre mémoire borné, thread-safe et isolé par tenant/organisation.
 
-    La limite max_entries s'applique à chaque scope, pas à l'ensemble des
-    tenants. Le scope None conserve le comportement historique des appels
-    directs et des tests unitaires qui n'ont pas d'identité multi-tenant.
+    La limite max_entries s'applique à chaque scope. À saturation, register()
+    lève TaintRegistryFullError : aucune entrée existante n'est évincée. Le
+    scope None conserve le comportement historique des appels directs et des
+    tests unitaires qui n'ont pas d'identité multi-tenant.
     """
 
     def __init__(self, max_entries: int = 4096) -> None:
@@ -99,11 +104,11 @@ class TaintRegistry:
             entries = self._taints.setdefault(scope, [])
             if value in entries:
                 return
+            if len(entries) >= self._max:
+                raise TaintRegistryFullError(
+                    "Taint registry capacity reached for this scope"
+                )
             entries.append(value)
-            if len(entries) > self._max:
-                entries.pop(0)
-            if not entries:
-                self._taints.pop(scope, None)
 
     @staticmethod
     def _serialize(arguments: dict) -> str:
