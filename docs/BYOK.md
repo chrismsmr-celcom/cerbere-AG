@@ -15,28 +15,26 @@ not pay provider inference charges.
    REVIEW. An LLM response cannot override deterministic policy rules.
 
 The dashboard's **Settings → AI Models** page stores provider settings in the
-customer's own Cerbere database. API keys are encrypted at rest using
-`AGENTGUARD_SECRETS_ENCRYPTION_KEY`. The key is never included in the normal
-settings response. Connection tests send a fixed harmless test message, not an
-agent prompt.
+customer's own Cerbere database. Provider API keys are encrypted at rest. The
+collector automatically creates one Fernet encryption key on first use and stores
+it at `/data/agentguard-secrets-encryption.key` (the persistent `agentguard_data`
+volume in Docker Compose). It is shared by all workers and reused after restarts.
+The key is never included in the dashboard or normal settings responses.
+Connection tests send a fixed harmless test message, not an agent prompt.
 
-## Configure encryption
+## Encryption key operations
 
-Generate a Fernet key on the host before starting the collector:
+No customer action is required. The installation creates and persists its
+encryption key automatically when the first BYOK credential is saved.
 
-```bash
-python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
-```
-
-Set the output in the collector's private `.env`:
-
-```dotenv
-AGENTGUARD_SECRETS_ENCRYPTION_KEY=<generated-fernet-key>
-```
-
-Keep this value backed up separately from the database. If it is lost, saved
-provider credentials cannot be decrypted. Do not commit it or expose it to the
-dashboard browser.
+For managed deployments, operators may provide a Fernet key through
+`AGENTGUARD_SECRETS_ENCRYPTION_KEY`, or set
+`AGENTGUARD_SECRETS_KEY_FILE` to a writable persistent file path. The default
+file location must be on persistent storage shared by every collector worker.
+Back up the key separately from the database. If both the database and its
+matching key are not restored together, saved provider credentials cannot be
+decrypted. Never delete or regenerate this file while credentials are stored,
+and never expose it to the dashboard browser or commit it to source control.
 
 ## Runtime direct configuration
 
