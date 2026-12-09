@@ -81,6 +81,7 @@ class GatewayConfig:
     api_keys: dict[str, dict[str, Any]] = field(default_factory=dict)
     redact_pii: bool = True
     redact_secrets: bool = True
+    opaque_content_action: str = "block"
     servers: list[ServerSpec] = field(default_factory=list)
     workers: int = 4
     tool_contracts: ToolContractRegistry = field(
@@ -258,6 +259,9 @@ def load_config(path: str | None = None) -> GatewayConfig:
         )
 
     inspection = raw.get("response_inspection", {}) or {}
+    opaque_action = inspection.get("opaque_content_action", "block")
+    if opaque_action not in {"block", "warn"}:
+        raise ConfigError("response_inspection.opaque_content_action must be 'block' or 'warn'")
 
     # Contracts are opt-in per tool and enforced before upstream forwarding.
     contract_registry = ToolContractRegistry(strict=False)
@@ -317,6 +321,7 @@ def load_config(path: str | None = None) -> GatewayConfig:
         api_keys=api_keys,
         redact_pii=bool(inspection.get("redact_pii", True)),
         redact_secrets=bool(inspection.get("redact_secrets", True)),
+        opaque_content_action=opaque_action,
         servers=servers,
         workers=int(raw.get("workers", 4)),
         tool_contracts=contract_registry,
