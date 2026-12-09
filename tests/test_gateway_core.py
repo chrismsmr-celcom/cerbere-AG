@@ -693,6 +693,7 @@ def test_redis_taint_registry_is_shared_across_instances_and_scopes():
     first.register(secret, scope=scope)
     assert second.find_in_arguments({"body": secret}, scope=scope) == secret
     assert secret.encode() not in repr(redis_client.hashes).encode()
+    assert all("tenant-shared" not in key for key in redis_client.hashes)
     assert second.find_in_arguments(
         {"body": secret}, scope=("tenant-other", "org-shared")
     ) is None
@@ -859,6 +860,8 @@ def test_redis_taint_registry_shares_fragment_history_between_workers(monkeypatc
     assert all(result is None for result in results[:-1]), results
     assert results[-1] is not None
     assert results[-1].startswith("fragmented_sensitive_data:")
+    assert secret.encode() not in repr(client.hashes).encode()
+    assert secret.encode() not in repr(client.lists).encode()
 
 
 def test_upstream_process_does_not_inherit_taint_backend_credentials(monkeypatch):
