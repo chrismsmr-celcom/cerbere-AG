@@ -134,7 +134,9 @@ class TaintRegistry:
             backend = RedisTaintStore(
                 client,
                 encryption_key,
-                prefix=os.environ.get("AGENTGUARD_TAINT_REDIS_PREFIX", "cerbere:taint:v1"),
+                prefix=os.environ.get(
+                    "AGENTGUARD_TAINT_REDIS_PREFIX", "cerbere:taint:v1"
+                ),
                 max_entries=max_entries,
                 max_observations=int(
                     os.environ.get("AGENTGUARD_TAINT_MAX_OBSERVATIONS", "64")
