@@ -310,30 +310,31 @@ class ImmutableAuditLog:
         """
         if self.database_url and PSYCOPG_AVAILABLE:
             conn = None
-            acquired = False
             try:
                 conn = psycopg.connect(self.database_url)
                 with conn.cursor() as cur:
                     cur.execute("SELECT pg_advisory_lock(%s, %s)", (1128616514, 1))
-                acquired = True
-                yield
-            except AuditPersistenceError:
-                raise
             except Exception as exc:
+                if conn is not None:
+                    conn.close()
                 raise AuditPersistenceError(
                     "could not acquire the distributed audit writer lock"
                 ) from exc
+
+            try:
+                yield
             finally:
-                if conn is not None:
-                    try:
-                        if acquired:
-                            with conn.cursor() as cur:
-                                cur.execute(
-                                    "SELECT pg_advisory_unlock(%s, %s)",
-                                    (1128616514, 1),
-                                )
-                    finally:
-                        conn.close()
+                try:
+                    with conn.cursor() as cur:
+                        cur.execute(
+                            "SELECT pg_advisory_unlock(%s, %s)",
+                            (1128616514, 1),
+                        )
+                except Exception:
+                    # Closing the session also releases a session-level lock.
+                    logger.exception("Audit writer advisory lock release failed")
+                finally:
+                    conn.close()
             return
 
         lock_dir = os.path.join(tempfile.gettempdir(), "cerbere-audit-locks")
@@ -590,10 +591,7 @@ class ImmutableAuditLog:
             logger.warning("AuditLog file backup failed: %s", e)
 
         if pg_ok or file_ok:
-            if self.degraded and self.last_error not in {
-                "checkpoint_signing_failed",
-                "postgres_persist_failed",
-            }:
+            if self.degraded:
                 self.degraded = False
                 self.last_error = None
                 logger.warning("AUDIT_RECOVERED: persistence is working again")
