@@ -864,7 +864,9 @@ def test_redis_taint_registry_shares_fragment_history_between_workers(monkeypatc
 def test_upstream_process_does_not_inherit_taint_backend_credentials(monkeypatch):
     from gateway_secret_cloaking import GatewaySecretCloaking
 
-    monkeypatch.setenv("AGENTGUARD_TAINT_REDIS_URL", "redis://user:password@redis:6379/5")
+    monkeypatch.setenv(
+        "AGENTGUARD_TAINT_REDIS_URL", "redis://user:password@redis:6379/5"
+    )
     monkeypatch.setenv("AGENTGUARD_TAINT_ENCRYPTION_KEY", "fernet-private-key")
     monkeypatch.setenv("AGENTGUARD_API_KEY", "gateway-api-key")
     monkeypatch.setenv("KEEP_FOR_UPSTREAM", "safe-value")
