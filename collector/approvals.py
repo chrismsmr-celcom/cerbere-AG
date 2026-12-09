@@ -487,6 +487,12 @@ def consume_approval(approval_id: str, *, org_id: str) -> bool:
     if approval.get("consumed_at"):
         return False
 
+    # The original request expiry remains a hard upper bound even after a
+    # human decision. A stale APPROVED row must never become usable again.
+    expires_at = _parse_datetime(approval.get("expires_at"))
+    if expires_at is None or _now() >= expires_at:
+        return False
+
     decided_at = _parse_datetime(approval.get("decided_at"))
     if decided_at is None:
         return False
