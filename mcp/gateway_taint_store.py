@@ -33,10 +33,15 @@ return {version, values}
 """
 
 _RECORD_OBSERVATION_SCRIPT = """
+if redis.call('HLEN', KEYS[2]) == 0 then
+    return {{}, {}}
+end
 redis.call('RPUSH', KEYS[1], ARGV[1])
 redis.call('LTRIM', KEYS[1], -tonumber(ARGV[2]), -1)
 redis.call('EXPIRE', KEYS[1], tonumber(ARGV[3]))
-return redis.call('LRANGE', KEYS[1], 0, -1)
+local values = redis.call('HVALS', KEYS[2])
+local events = redis.call('LRANGE', KEYS[1], 0, -1)
+return {values, events}
 """
 
 _CLEAR_SCOPE_SCRIPT = """
@@ -179,8 +184,8 @@ class RedisTaintStore:
 
     def record_observation(
         self, scope: tuple[str, str] | None, serialized_payload: str
-    ) -> list[str]:
-        """Persist bounded encrypted egress history for fragment detection."""
+    ) -> tuple[list[str], list[str]]:
+        """Atomically snapshot taints and append bounded encrypted egress history."""
         payload = serialized_payload.encode("utf-8")
         if len(payload) > 65536:
             raise TaintStoreError(
@@ -188,19 +193,25 @@ class RedisTaintStore:
             )
         scope_id = self._scope_id(scope)
         events_key = f"{self._prefix}:{{{scope_id}}}:observations"
+        values_key, _revision_key = self._keys(scope_id)
         encrypted = self._fernet.encrypt(payload)
         try:
-            events = self._client.eval(
+            result = self._client.eval(
                 _RECORD_OBSERVATION_SCRIPT,
-                1,
+                2,
                 events_key,
+                values_key,
                 encrypted,
                 self._max_observations,
                 self._observation_ttl_seconds,
             )
-            return [self._fernet.decrypt(item).decode("utf-8") for item in events]
-        except TaintStoreError:
-            raise
+            values = [
+                self._fernet.decrypt(item).decode("utf-8") for item in result[0]
+            ]
+            events = [
+                self._fernet.decrypt(item).decode("utf-8") for item in result[1]
+            ]
+            return values, events
         except Exception as exc:
             raise TaintStoreError("Persistent taint observation failed") from exc
 
