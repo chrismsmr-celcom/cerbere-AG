@@ -166,3 +166,30 @@ def test_configured_postgres_failure_does_not_fall_back_to_local_file(
             database_url="postgresql://unavailable",
             backup_file=str(tmp_path / "audit.jsonl"),
         )
+
+def test_distributed_writer_lock_failure_marks_audit_degraded(
+    tmp_path, monkeypatch
+):
+    from agentguard import audit
+
+    log = audit.ImmutableAuditLog(
+        backup_file=str(tmp_path / "audit.jsonl"),
+        sign_every=0,
+    )
+    monkeypatch.setattr(audit, "PSYCOPG_AVAILABLE", True)
+
+    def unavailable_database(_database_url):
+        raise OSError("database unavailable")
+
+    monkeypatch.setattr(audit.psycopg, "connect", unavailable_database)
+    log.database_url = "postgresql://unavailable"
+
+    with pytest.raises(
+        audit.AuditPersistenceError,
+        match="distributed audit writer lock",
+    ):
+        log.log_event("security_test", "org", "agent", "resource", "blocked", {})
+
+    assert log.status()["state"] == "AUDIT_DEGRADED"
+    assert log.status()["last_error"] == "writer_lock_failed"
+    assert not (tmp_path / "audit.jsonl").exists()
