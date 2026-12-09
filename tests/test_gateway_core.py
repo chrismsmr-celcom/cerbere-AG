@@ -523,10 +523,10 @@ def test_taint_registry_duplicate_registration_is_idempotent_at_capacity():
     assert reg.find_in_arguments({"value": secret}, scope=scope) == secret
 
 
-@pytest.mark.asyncio
-async def test_gateway_never_returns_partial_result_when_response_inspection_saturates(
+def test_gateway_never_returns_partial_result_when_response_inspection_saturates(
     monkeypatch,
 ):
+    import asyncio
     from types import SimpleNamespace
 
     from gateway_inspection import TaintRegistry
@@ -586,12 +586,15 @@ async def test_gateway_never_returns_partial_result_when_response_inspection_sat
     )
     server = gateway.build_server()
 
-    try:
-        with pytest.raises(
-            RuntimeError,
-            match="result inspection failed \\(fail-closed\\)",
-        ):
-            await server.handlers["call_tool"]("fs__read_file", {})
-        assert upstream_called
-    finally:
-        await gateway.stop()
+    async def invoke():
+        try:
+            with pytest.raises(
+                RuntimeError,
+                match="result inspection failed \\(fail-closed\\)",
+            ):
+                await server.handlers["call_tool"]("fs__read_file", {})
+        finally:
+            await gateway.stop()
+
+    asyncio.run(invoke())
+    assert upstream_called
