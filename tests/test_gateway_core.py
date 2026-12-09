@@ -627,7 +627,15 @@ def test_redis_taint_registry_is_shared_across_instances_and_scopes():
 
         def eval(self, script, numkeys, *args):
             if script == _REGISTER_SCRIPT:
-                values_key, revision_key, scopes_key, digest, maximum, encrypted, scope_id = args
+                (
+                    values_key,
+                    revision_key,
+                    scopes_key,
+                    digest,
+                    maximum,
+                    encrypted,
+                    scope_id,
+                ) = args
                 values = self.hashes.setdefault(values_key, {})
                 if digest in values:
                     return 0
@@ -714,7 +722,15 @@ def test_redis_taint_registry_capacity_is_atomic_and_never_evicts():
             )
 
             if script == _REGISTER_SCRIPT:
-                values_key, revision_key, _scopes_key, digest, maximum, encrypted, _scope = args
+                (
+                    values_key,
+                    revision_key,
+                    _scopes_key,
+                    digest,
+                    maximum,
+                    encrypted,
+                    _scope,
+                ) = args
                 if digest in self.values:
                     return 0
                 if len(self.values) >= int(maximum):
@@ -785,7 +801,15 @@ def test_redis_taint_registry_shares_fragment_history_between_workers(monkeypatc
 
         def eval(self, script, numkeys, *args):
             if script == _REGISTER_SCRIPT:
-                values_key, revision_key, scopes_key, digest, maximum, encrypted, scope_id = args
+                (
+                    values_key,
+                    revision_key,
+                    scopes_key,
+                    digest,
+                    maximum,
+                    encrypted,
+                    scope_id,
+                ) = args
                 values = self.hashes.setdefault(values_key, {})
                 if digest in values:
                     return 0
@@ -797,7 +821,10 @@ def test_redis_taint_registry_shares_fragment_history_between_workers(monkeypatc
                 return 1
             if script == _SNAPSHOT_SCRIPT:
                 values_key, revision_key = args
-                return [str(self.strings.get(revision_key, 0)).encode(), list(self.hashes.get(values_key, {}).values())]
+                return [
+                    str(self.strings.get(revision_key, 0)).encode(),
+                    list(self.hashes.get(values_key, {}).values()),
+                ]
             if script == _RECORD_OBSERVATION_SCRIPT:
                 events_key, encrypted, maximum, _ttl = args
                 events = self.lists.setdefault(events_key, [])
