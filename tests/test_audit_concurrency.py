@@ -214,3 +214,37 @@ def test_audit_stats_exposes_degraded_writer_and_checkpoint_health(tmp_path):
         "checkpoint_failures": 2,
         "last_error": "checkpoint_signing_failed",
     }
+
+def test_configured_postgres_read_failure_never_uses_stale_jsonl_backup(
+    tmp_path, monkeypatch
+):
+    from agentguard import audit
+
+    backup = tmp_path / "audit.jsonl"
+    log = audit.ImmutableAuditLog(backup_file=str(backup), sign_every=0)
+    log.log_event("security_test", "org", "agent", "resource", "recorded", {})
+    assert backup.exists()
+
+    monkeypatch.setattr(audit, "PSYCOPG_AVAILABLE", True)
+
+    def unavailable_database(_database_url):
+        raise OSError("database unavailable")
+
+    monkeypatch.setattr(audit.psycopg, "connect", unavailable_database)
+    log.database_url = "postgresql://unavailable"
+
+    with pytest.raises(audit.AuditPersistenceError, match="canonical PostgreSQL"):
+        log.verify_chain()
+    with pytest.raises(audit.AuditPersistenceError, match="canonical PostgreSQL"):
+        list(log._stream_entries())
+    with pytest.raises(audit.AuditPersistenceError, match="canonical PostgreSQL"):
+        log.query(org_id="org")
+    with pytest.raises(audit.AuditPersistenceError, match="canonical PostgreSQL"):
+        log.chain_summary()
+    with pytest.raises(audit.AuditPersistenceError, match="canonical PostgreSQL"):
+        log.aggregate_org("org", 0, 9999999999)
+
+    stats = log.get_stats()
+    assert stats["storage_error"] == "postgres_stats_failed"
+    assert stats["chain_intact"] is None
+    assert stats["health"]["state"] == "AUDIT_DEGRADED"
