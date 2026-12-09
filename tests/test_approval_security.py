@@ -158,6 +158,26 @@ def test_consume_is_atomic_and_single_use(approvals):
     assert approvals.consume_approval(approval_id, org_id=ORG_A) is False
 
 
+def test_approved_action_cannot_be_consumed_after_request_expiry(approvals):
+    created = approvals.create_approval(
+        tool_name="send_email", arguments={}, org_id=ORG_A, agent_id="agent-1"
+    )
+    approval_id = created["approval_id"]
+    approvals.approve_approval(approval_id, decided_by="human", org_id=ORG_A)
+
+    # Simulate a stale APPROVED record whose original request TTL has elapsed.
+    db = approvals.get_db()
+    db.execute(
+        "UPDATE hitl_approvals SET expires_at = ? WHERE approval_id = ?",
+        ("2000-01-01T00:00:00+00:00", approval_id),
+    )
+    db.commit()
+
+    # Status alone is insufficient: the action must fail closed at consume time.
+    assert approvals.get_approval(approval_id, org_id=ORG_A)["status"] == "approved"
+    assert approvals.consume_approval(approval_id, org_id=ORG_A) is False
+
+
 def test_approval_expires_after_use_window(approvals, monkeypatch):
     created = approvals.create_approval(
         tool_name="send_email", arguments={}, org_id=ORG_A, agent_id="agent-1"
