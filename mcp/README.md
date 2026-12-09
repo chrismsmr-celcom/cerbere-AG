@@ -191,10 +191,13 @@ The service uses its own persistent volume, password, AOF persistence and
 (`127.0.0.1:6380`); the existing collector rate-limiter Redis remains separate
 and keeps its cache eviction policy.
 
-When the gateway runs directly on the Docker host, point it at the dedicated
-service (the password is generated in `.env` by `selfhost-init.sh`):
+When the gateway runs directly on the Docker host, load the generated
+password from `.env` and point it at the dedicated service:
 
 ```bash
+set -a
+. ./.env
+set +a
 export AGENTGUARD_TAINT_REDIS_URL="redis://:${AGENTGUARD_TAINT_REDIS_PASSWORD}@127.0.0.1:6380/5"
 ```
 
