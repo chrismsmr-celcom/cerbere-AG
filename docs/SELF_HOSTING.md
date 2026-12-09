@@ -130,7 +130,7 @@ All settings are environment variables in `.env`. The essentials:
 | `AGENTGUARD_OIDC_*` | Company SSO (Team and Enterprise). See [Single sign-on](#single-sign-on-oidc). |
 | `AGENTGUARD_LICENSE_KEY` / `AGENTGUARD_LICENSE_FILE` | Paid plan key. See [License and plans](#license-and-plans). |
 | `AGENTGUARD_USE_LLM_JUDGE`, `AGENTGUARD_JUDGE_PROVIDER`, `AGENTGUARD_JUDGE_API_KEY`, `AGENTGUARD_JUDGE_MODEL`, `AGENTGUARD_JUDGE_BASE_URL` | Optional direct BYOK LLM judge. Provider calls originate from the runtime. |
-| `AGENTGUARD_SECRETS_ENCRYPTION_KEY` | Fernet key used to encrypt provider credentials stored by the self-hosted dashboard. Required for Settings → AI Models credential storage. |
+| `AGENTGUARD_SECRETS_ENCRYPTION_KEY` | Optional operator-managed Fernet key. If unset, Cerbere generates one automatically in the persistent `/data` volume when BYOK is first used. |
 | `AGENTGUARD_LLM_JUDGE_CONFIG_TOKEN` | Separate random token required by agent runtimes before the local collector releases the configured provider credential. |
 | `AGENTGUARD_ENVIRONMENT` | `production` by default in Compose (strict startup checks). |
 
@@ -280,7 +280,7 @@ docker compose exec -T postgres pg_dump -U agentguard agentguard | gzip > cerber
 gunzip -c cerbere-2026-01-01.sql.gz | docker compose exec -T postgres psql -U agentguard agentguard
 ```
 
-Also keep a copy of your `.env`: `AGENTGUARD_FLASK_SECRET` and any evidence-encryption key are needed to read existing sessions and sealed data.
+Also keep a copy of your `.env`: `AGENTGUARD_FLASK_SECRET` and any evidence-encryption key are needed to read existing sessions and sealed data. Back up `/data/agentguard-secrets-encryption.key` separately from PostgreSQL; it is generated automatically and is required to decrypt saved BYOK provider credentials.
 
 If you enable the MCP gateway's persistent taint registry, back up its dedicated
 `redis-taint` volume and the gateway's `AGENTGUARD_TAINT_ENCRYPTION_KEY`
