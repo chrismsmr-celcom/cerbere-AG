@@ -613,6 +613,7 @@ def test_redis_taint_registry_is_shared_across_instances_and_scopes():
         _CLEAR_ALL_SCRIPT,
         _CLEAR_SCOPE_SCRIPT,
         _REGISTER_SCRIPT,
+        _RECORD_OBSERVATION_SCRIPT,
         _SNAPSHOT_SCRIPT,
         RedisTaintStore,
     )
@@ -622,6 +623,7 @@ def test_redis_taint_registry_is_shared_across_instances_and_scopes():
             self.hashes = {}
             self.strings = {}
             self.sets = {}
+            self.lists = {}
 
         def eval(self, script, numkeys, *args):
             if script == _REGISTER_SCRIPT:
@@ -641,9 +643,16 @@ def test_redis_taint_registry_is_shared_across_instances_and_scopes():
                     str(self.strings.get(revision_key, 0)).encode(),
                     list(self.hashes.get(values_key, {}).values()),
                 ]
+            if script == _RECORD_OBSERVATION_SCRIPT:
+                events_key, encrypted, maximum, _ttl = args
+                events = self.lists.setdefault(events_key, [])
+                events.append(encrypted)
+                self.lists[events_key] = events[-int(maximum):]
+                return list(self.lists[events_key])
             if script == _CLEAR_SCOPE_SCRIPT:
-                values_key, revision_key, scopes_key, scope_id = args
+                values_key, revision_key, scopes_key, events_key, scope_id = args
                 self.hashes.pop(values_key, None)
+                self.lists.pop(events_key, None)
                 self.strings[revision_key] = int(self.strings.get(revision_key, 0)) + 1
                 self.sets.setdefault(scopes_key, set()).discard(scope_id)
                 return 1
@@ -652,6 +661,7 @@ def test_redis_taint_registry_is_shared_across_instances_and_scopes():
                 scopes = list(self.sets.get(scopes_key, set()))
                 for scope_id in scopes:
                     self.hashes.pop(f"{prefix}:{{{scope_id}}}:values", None)
+                    self.lists.pop(f"{prefix}:{{{scope_id}}}:observations", None)
                     key = f"{prefix}:{{{scope_id}}}:revision"
                     self.strings[key] = int(self.strings.get(key, 0)) + 1
                 self.sets.pop(scopes_key, None)
@@ -671,6 +681,7 @@ def test_redis_taint_registry_is_shared_across_instances_and_scopes():
 
     first.register(secret, scope=scope)
     assert second.find_in_arguments({"body": secret}, scope=scope) == secret
+    assert secret.encode() not in repr(redis_client.hashes).encode()
     assert second.find_in_arguments(
         {"body": secret}, scope=("tenant-other", "org-shared")
     ) is None
@@ -741,3 +752,64 @@ def test_redis_taint_registry_fails_closed_on_backend_errors(monkeypatch):
     monkeypatch.delenv("AGENTGUARD_TAINT_ENCRYPTION_KEY", raising=False)
     with pytest.raises(RuntimeError, match="Both AGENTGUARD_TAINT_REDIS_URL"):
         TaintRegistry.from_environment()
+
+
+def test_redis_taint_registry_shares_fragment_history_between_workers(monkeypatch):
+    from cryptography.fernet import Fernet
+
+    from gateway_inspection import TaintRegistry
+    from gateway_taint_store import (
+        _RECORD_OBSERVATION_SCRIPT,
+        _REGISTER_SCRIPT,
+        _SNAPSHOT_SCRIPT,
+        RedisTaintStore,
+    )
+
+    class SharedRedis:
+        def __init__(self):
+            self.hashes = {}
+            self.strings = {}
+            self.sets = {}
+            self.lists = {}
+
+        def eval(self, script, numkeys, *args):
+            if script == _REGISTER_SCRIPT:
+                values_key, revision_key, scopes_key, digest, maximum, encrypted, scope_id = args
+                values = self.hashes.setdefault(values_key, {})
+                if digest in values:
+                    return 0
+                if len(values) >= int(maximum):
+                    return -1
+                values[digest] = encrypted
+                self.strings[revision_key] = int(self.strings.get(revision_key, 0)) + 1
+                self.sets.setdefault(scopes_key, set()).add(scope_id)
+                return 1
+            if script == _SNAPSHOT_SCRIPT:
+                values_key, revision_key = args
+                return [str(self.strings.get(revision_key, 0)).encode(), list(self.hashes.get(values_key, {}).values())]
+            if script == _RECORD_OBSERVATION_SCRIPT:
+                events_key, encrypted, maximum, _ttl = args
+                events = self.lists.setdefault(events_key, [])
+                events.append(encrypted)
+                self.lists[events_key] = events[-int(maximum):]
+                return list(self.lists[events_key])
+            raise AssertionError("Unexpected Redis script")
+
+    monkeypatch.setenv("AGENTGUARD_TAINT_MICRO_HITS", "4")
+    client = SharedRedis()
+    key = Fernet.generate_key()
+    scope = ("tenant-fragment-shared", "org-a")
+    secret = "ag-" + "mN8qR2vX5pL9tC4wZ7yH"
+    first_worker = TaintRegistry(backend=RedisTaintStore(client, key))
+    second_worker = TaintRegistry(backend=RedisTaintStore(client, key))
+    first_worker.register(secret, scope=scope)
+
+    results = []
+    for char in secret[:4]:
+        # Alternate workers to prove the observation sequence is not process-local.
+        worker = first_worker if len(results) % 2 == 0 else second_worker
+        results.append(worker.find_in_arguments({"chunk": char}, scope=scope))
+
+    assert all(result is None for result in results[:-1]), results
+    assert results[-1] is not None
+    assert results[-1].startswith("fragmented_sensitive_data:")
