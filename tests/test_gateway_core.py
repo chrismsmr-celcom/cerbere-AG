@@ -1032,8 +1032,8 @@ def test_response_inspector_warn_mode_reports_opaque_types_without_shared_state(
     assert findings == [
         "OPAQUE_SIMPLENAMESPACE:image/png",
         "OPAQUE_SIMPLENAMESPACE:audio/wav",
-        "OPAQUE_SIMPLENAMESPACE",
-        "OPAQUE_SIMPLENAMESPACE",
+        "OPAQUE_UNKNOWN_EXTENSION",
+        "OPAQUE_IMAGE",
     ]
 
 
