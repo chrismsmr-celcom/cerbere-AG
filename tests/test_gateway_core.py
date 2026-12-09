@@ -201,7 +201,8 @@ def test_taint_registry_detects_multiple_fragments_in_one_external_call():
     assert secret not in match
 
 
-def test_taint_registry_detects_cumulative_micro_fragments_across_calls():
+def test_taint_registry_detects_cumulative_micro_fragments_across_calls(monkeypatch):
+    monkeypatch.setenv("AGENTGUARD_TAINT_MICRO_HITS", "16")
     reg = TaintRegistry()
     scope = ("tenant-micro", "org-a")
     secret = "ag-fragmented-secret-value-1234567890"
