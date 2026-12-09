@@ -424,30 +424,44 @@ class CerbereGateway:
                 safe_error = self.secret_cloaking.cloak_text(identity, label, str(exc))
                 raise RuntimeError(safe_error or "Upstream tool call failed") from None
 
-            raw_content = list(result.content)
-            protected_content = []
-            for item in raw_content:
-                item_text = getattr(item, "text", None)
-                if isinstance(item_text, str):
-                    safe_text = self.secret_cloaking.cloak_text(
-                        identity, label, item_text
-                    )
-                    if safe_text != item_text:
-                        if hasattr(item, "model_copy"):
-                            item = item.model_copy(update={"text": safe_text})
-                        elif hasattr(item, "copy"):
-                            item = item.copy(update={"text": safe_text})
-                        else:
-                            raise RuntimeError(
-                                "Unsupported MCP content type for safe secret cloaking"
-                            )
-                protected_content.append(item)
-            content = inspector.inspect_content(protected_content, scope=taint_scope)
-            # Inspect untrusted tool output before returning it to the agent.
-            # High-confidence prompt injection is fail-closed; secret-like values are redacted.
-            content, result_findings = self.security_engine.inspect_content(
-                content, block_on_injection=True
-            )
+            # No upstream content may reach the agent unless every response-side
+            # security stage completes successfully. Registry saturation or an
+            # inspection error must fail the whole tool call, never return a
+            # partially inspected content list.
+            try:
+                raw_content = list(result.content)
+                protected_content = []
+                for item in raw_content:
+                    item_text = getattr(item, "text", None)
+                    if isinstance(item_text, str):
+                        safe_text = self.secret_cloaking.cloak_text(
+                            identity, label, item_text
+                        )
+                        if safe_text != item_text:
+                            if hasattr(item, "model_copy"):
+                                item = item.model_copy(update={"text": safe_text})
+                            elif hasattr(item, "copy"):
+                                item = item.copy(update={"text": safe_text})
+                            else:
+                                raise RuntimeError(
+                                    "Unsupported MCP content type for safe secret cloaking"
+                                )
+                    protected_content.append(item)
+                content = inspector.inspect_content(
+                    protected_content, scope=taint_scope
+                )
+                # Inspect untrusted tool output before returning it to the agent.
+                # High-confidence prompt injection is fail-closed; secret-like values are redacted.
+                content, result_findings = self.security_engine.inspect_content(
+                    content, block_on_injection=True
+                )
+            except Exception:
+                sys.stderr.write(
+                    f"[cerbere-ag-gateway] BLOCKED {name}: result inspection failed (fail-closed)\\n"
+                )
+                raise RuntimeError(
+                    "Blocked by CerbereAG: result inspection failed (fail-closed)"
+                ) from None
             if result_findings:
                 categories = sorted({finding.category for finding in result_findings})
                 sys.stderr.write(
