@@ -82,9 +82,9 @@ def test_file_only_audit_chain_is_serialized_across_processes(tmp_path):
 
 
 def test_postgres_audit_chain_is_serialized_across_processes(tmp_path, monkeypatch):
-    database_url = os.getenv("AGENTGUARD_TEST_DATABASE_URL")
+    database_url = os.getenv("AGENTGUARD_TEST_AUDIT_DATABASE_URL")
     if not database_url:
-        pytest.skip("AGENTGUARD_TEST_DATABASE_URL is not configured")
+        pytest.skip("AGENTGUARD_TEST_AUDIT_DATABASE_URL is not configured")
 
     import psycopg
 
