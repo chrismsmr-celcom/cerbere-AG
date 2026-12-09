@@ -158,9 +158,7 @@ class TaintRegistry:
             tracker = self._flow_trackers.get(scope)
             if tracker is None:
                 return None
-            label = tracker.level_in(
-                arguments, external=True, scan_patterns=False
-            )
+            label = tracker.level_in(arguments, external=True, scan_patterns=False)
             if label.level >= TaintLevel.CONFIDENTIAL:
                 # Do not return or log the sensitive fragment itself.
                 return f"fragmented_sensitive_data:{label.source}"
