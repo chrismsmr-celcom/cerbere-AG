@@ -229,9 +229,19 @@ class TaintRegistry:
         blob = self._serialize(arguments)
 
         if self._backend is not None:
-            # Redis orders registration and egress inspection atomically. This
-            # closes the race where another worker registers a secret between
-            # a local snapshot and the outbound policy decision.
+            # Fast-path exact matches from the current shared snapshot without
+            # persisting a blocked payload as fragment history.
+            self._refresh_scope(scope)
+            with self._lock:
+                cached_taints = tuple(self._taints.get(scope, ()))
+            for taint in cached_taints:
+                for form in _encodings(taint):
+                    if form in blob:
+                        return taint
+
+            # Redis orders the fresh snapshot and observation atomically. This
+            # closes the race where another worker registers a secret after the
+            # cached snapshot but before this outbound policy decision.
             taints, events = self._backend.record_observation(scope, blob)
             for taint in taints:
                 for form in _encodings(taint):
