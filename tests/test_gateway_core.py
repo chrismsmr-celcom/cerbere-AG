@@ -601,3 +601,393 @@ def test_gateway_never_returns_partial_result_when_response_inspection_saturates
 
     asyncio.run(invoke())
     assert upstream_called
+
+
+# ------------------------------------------------ persistent Redis registry
+
+
+def test_redis_taint_registry_is_shared_across_instances_and_scopes():
+    from cryptography.fernet import Fernet
+    from gateway_inspection import TaintRegistry
+    from gateway_taint_store import (
+        _CLEAR_ALL_SCRIPT,
+        _CLEAR_SCOPE_SCRIPT,
+        _RECORD_OBSERVATION_SCRIPT,
+        _REGISTER_SCRIPT,
+        _SNAPSHOT_SCRIPT,
+        RedisTaintStore,
+    )
+
+    class FakeRedis:
+        def __init__(self):
+            self.hashes = {}
+            self.strings = {}
+            self.sets = {}
+            self.lists = {}
+
+        def eval(self, script, numkeys, *args):
+            if script == _REGISTER_SCRIPT:
+                (
+                    values_key,
+                    revision_key,
+                    scopes_key,
+                    digest,
+                    maximum,
+                    encrypted,
+                    scope_id,
+                ) = args
+                values = self.hashes.setdefault(values_key, {})
+                if digest in values:
+                    return 0
+                if len(values) >= int(maximum):
+                    return -1
+                values[digest] = encrypted
+                self.strings[revision_key] = int(self.strings.get(revision_key, 0)) + 1
+                self.sets.setdefault(scopes_key, set()).add(scope_id)
+                return 1
+            if script == _SNAPSHOT_SCRIPT:
+                values_key, revision_key, known_version = args
+                version = str(self.strings.get(revision_key, 0))
+                changed = int(version != known_version)
+                values = list(self.hashes.get(values_key, {}).values())
+                return [version.encode(), changed, values if changed else []]
+            if script == _RECORD_OBSERVATION_SCRIPT:
+                (
+                    events_key,
+                    values_key,
+                    revision_key,
+                    encrypted,
+                    maximum,
+                    _ttl,
+                    known_version,
+                ) = args
+                version = str(self.strings.get(revision_key, 0))
+                changed = int(version != known_version)
+                values = list(self.hashes.get(values_key, {}).values())
+                if not values:
+                    return [version.encode(), changed, [], []]
+                events = self.lists.setdefault(events_key, [])
+                events.append(encrypted)
+                self.lists[events_key] = events[-int(maximum) :]
+                return [
+                    version.encode(),
+                    changed,
+                    values if changed else [],
+                    list(self.lists[events_key]),
+                ]
+            if script == _CLEAR_SCOPE_SCRIPT:
+                values_key, revision_key, scopes_key, events_key, scope_id = args
+                self.hashes.pop(values_key, None)
+                self.lists.pop(events_key, None)
+                self.strings[revision_key] = int(self.strings.get(revision_key, 0)) + 1
+                self.sets.setdefault(scopes_key, set()).discard(scope_id)
+                return 1
+            if script == _CLEAR_ALL_SCRIPT:
+                scopes_key, prefix = args
+                scopes = list(self.sets.get(scopes_key, set()))
+                for scope_id in scopes:
+                    self.hashes.pop(f"{prefix}:{{{scope_id}}}:values", None)
+                    self.lists.pop(f"{prefix}:{{{scope_id}}}:observations", None)
+                    key = f"{prefix}:{{{scope_id}}}:revision"
+                    self.strings[key] = int(self.strings.get(key, 0)) + 1
+                self.sets.pop(scopes_key, None)
+                return len(scopes)
+            raise AssertionError("Unexpected Redis script")
+
+        def ping(self):
+            return True
+
+    key = Fernet.generate_key()
+    redis_client = FakeRedis()
+    scope = ("tenant-shared", "org-shared")
+    secret = "sk-shared-persistent-secret-123456"
+
+    first = TaintRegistry(backend=RedisTaintStore(redis_client, key))
+    second = TaintRegistry(backend=RedisTaintStore(redis_client, key))
+
+    first.register(secret, scope=scope)
+    assert second.find_in_arguments({"body": secret}, scope=scope) == secret
+    assert secret.encode() not in repr(redis_client.hashes).encode()
+    assert all("tenant-shared" not in key for key in redis_client.hashes)
+    assert (
+        second.find_in_arguments({"body": secret}, scope=("tenant-other", "org-shared"))
+        is None
+    )
+
+    # A newly constructed registry represents a worker/process restart.
+    restarted = TaintRegistry(backend=RedisTaintStore(redis_client, key))
+    assert restarted.find_in_arguments({"body": secret}, scope=scope) == secret
+
+    first.clear(scope=scope)
+    assert restarted.find_in_arguments({"body": secret}, scope=scope) is None
+
+
+def test_redis_taint_registry_capacity_is_atomic_and_never_evicts():
+    from cryptography.fernet import Fernet
+    from gateway_inspection import TaintRegistry, TaintRegistryFullError
+    from gateway_taint_store import RedisTaintStore
+
+    class MinimalRedis:
+        def __init__(self):
+            self.values = {}
+            self.revision = 0
+            self.lists = {}
+
+        def eval(self, script, numkeys, *args):
+            from gateway_taint_store import (
+                _RECORD_OBSERVATION_SCRIPT,
+                _REGISTER_SCRIPT,
+                _SNAPSHOT_SCRIPT,
+            )
+
+            if script == _REGISTER_SCRIPT:
+                (
+                    _values_key,
+                    _revision_key,
+                    _scopes_key,
+                    digest,
+                    maximum,
+                    encrypted,
+                    _scope,
+                ) = args
+                if digest in self.values:
+                    return 0
+                if len(self.values) >= int(maximum):
+                    return -1
+                self.values[digest] = encrypted
+                self.revision += 1
+                return 1
+            if script == _SNAPSHOT_SCRIPT:
+                _values_key, _revision_key, known_version = args
+                version = str(self.revision)
+                changed = int(version != known_version)
+                values = list(self.values.values())
+                return [version.encode(), changed, values if changed else []]
+            if script == _RECORD_OBSERVATION_SCRIPT:
+                (
+                    events_key,
+                    _values_key,
+                    _revision_key,
+                    encrypted,
+                    maximum,
+                    _ttl,
+                    known_version,
+                ) = args
+                version = str(self.revision)
+                changed = int(version != known_version)
+                if not self.values:
+                    return [version.encode(), changed, [], []]
+                events = self.lists.setdefault(events_key, [])
+                events.append(encrypted)
+                self.lists[events_key] = events[-int(maximum) :]
+                values = list(self.values.values()) if changed else []
+                return [
+                    version.encode(),
+                    changed,
+                    values,
+                    list(self.lists[events_key]),
+                ]
+            raise AssertionError("Unexpected Redis script")
+
+    backend = RedisTaintStore(MinimalRedis(), Fernet.generate_key(), max_entries=1)
+    registry = TaintRegistry(max_entries=1, backend=backend)
+    scope = ("tenant-capacity", "org-a")
+    first = "ag-first-persistent-secret-123456"
+    second = "sk-second-persistent-secret-123456"
+
+    registry.register(first, scope=scope)
+    with pytest.raises(TaintRegistryFullError):
+        registry.register(second, scope=scope)
+    assert registry.find_in_arguments({"value": first}, scope=scope) == first
+    assert registry.matching_values({"value": second}, scope=scope) == []
+
+
+def test_redis_taint_registry_fails_closed_on_backend_errors(monkeypatch):
+    from cryptography.fernet import Fernet
+    from gateway_inspection import TaintRegistry
+    from gateway_taint_store import RedisTaintStore, TaintStoreError
+
+    class BrokenRedis:
+        def eval(self, *_args):
+            raise OSError("redis unavailable")
+
+    backend = RedisTaintStore(BrokenRedis(), Fernet.generate_key())
+    with pytest.raises(TaintStoreError):
+        backend.snapshot(("tenant-a", "org-a"))
+
+    monkeypatch.setenv("AGENTGUARD_TAINT_REDIS_URL", "redis://127.0.0.1:6379/5")
+    monkeypatch.delenv("AGENTGUARD_TAINT_ENCRYPTION_KEY", raising=False)
+    with pytest.raises(RuntimeError, match="Both AGENTGUARD_TAINT_REDIS_URL"):
+        TaintRegistry.from_environment()
+
+
+def test_redis_taint_registry_shares_fragment_history_between_workers(monkeypatch):
+    from cryptography.fernet import Fernet
+    from gateway_inspection import TaintRegistry
+    from gateway_taint_store import (
+        _RECORD_OBSERVATION_SCRIPT,
+        _REGISTER_SCRIPT,
+        _SNAPSHOT_SCRIPT,
+        RedisTaintStore,
+    )
+
+    class SharedRedis:
+        def __init__(self):
+            self.hashes = {}
+            self.strings = {}
+            self.sets = {}
+            self.lists = {}
+
+        def eval(self, script, numkeys, *args):
+            if script == _REGISTER_SCRIPT:
+                (
+                    values_key,
+                    revision_key,
+                    scopes_key,
+                    digest,
+                    maximum,
+                    encrypted,
+                    scope_id,
+                ) = args
+                values = self.hashes.setdefault(values_key, {})
+                if digest in values:
+                    return 0
+                if len(values) >= int(maximum):
+                    return -1
+                values[digest] = encrypted
+                self.strings[revision_key] = int(self.strings.get(revision_key, 0)) + 1
+                self.sets.setdefault(scopes_key, set()).add(scope_id)
+                return 1
+            if script == _SNAPSHOT_SCRIPT:
+                values_key, revision_key, known_version = args
+                version = str(self.strings.get(revision_key, 0))
+                changed = int(version != known_version)
+                values = list(self.hashes.get(values_key, {}).values())
+                return [version.encode(), changed, values if changed else []]
+            if script == _RECORD_OBSERVATION_SCRIPT:
+                (
+                    events_key,
+                    values_key,
+                    revision_key,
+                    encrypted,
+                    maximum,
+                    _ttl,
+                    known_version,
+                ) = args
+                version = str(self.strings.get(revision_key, 0))
+                changed = int(version != known_version)
+                values = list(self.hashes.get(values_key, {}).values())
+                if not values:
+                    return [version.encode(), changed, [], []]
+                events = self.lists.setdefault(events_key, [])
+                events.append(encrypted)
+                self.lists[events_key] = events[-int(maximum) :]
+                return [
+                    version.encode(),
+                    changed,
+                    values if changed else [],
+                    list(self.lists[events_key]),
+                ]
+            raise AssertionError("Unexpected Redis script")
+
+    monkeypatch.setenv("AGENTGUARD_TAINT_MICRO_HITS", "4")
+    client = SharedRedis()
+    key = Fernet.generate_key()
+    scope = ("tenant-fragment-shared", "org-a")
+    secret = "ag-" + "mN8qR2vX5pL9tC4wZ7yH"
+    first_worker = TaintRegistry(backend=RedisTaintStore(client, key))
+    second_worker = TaintRegistry(backend=RedisTaintStore(client, key))
+    first_worker.register(secret, scope=scope)
+
+    results = []
+    for char in secret[:4]:
+        # Alternate workers to prove the observation sequence is not process-local.
+        worker = first_worker if len(results) % 2 == 0 else second_worker
+        results.append(worker.find_in_arguments({"chunk": char}, scope=scope))
+
+    assert all(result is None for result in results[:-1]), results
+    assert results[-1] is not None
+    assert results[-1].startswith("fragmented_sensitive_data:")
+    assert secret.encode() not in repr(client.hashes).encode()
+    assert secret.encode() not in repr(client.lists).encode()
+
+
+def test_upstream_process_does_not_inherit_taint_backend_credentials(monkeypatch):
+    from gateway_secret_cloaking import GatewaySecretCloaking
+
+    monkeypatch.setenv(
+        "AGENTGUARD_TAINT_REDIS_URL", "redis://user:password@redis:6379/5"
+    )
+    monkeypatch.setenv("AGENTGUARD_TAINT_ENCRYPTION_KEY", "fernet-private-key")
+    monkeypatch.setenv("AGENTGUARD_API_KEY", "gateway-api-key")
+    monkeypatch.setenv("KEEP_FOR_UPSTREAM", "safe-value")
+
+    cloaking = GatewaySecretCloaking(_load(MINIMAL))
+    upstream_env = cloaking.upstream_environment()
+
+    assert "AGENTGUARD_TAINT_REDIS_URL" not in upstream_env
+    assert "AGENTGUARD_TAINT_ENCRYPTION_KEY" not in upstream_env
+    assert "AGENTGUARD_API_KEY" not in upstream_env
+    assert upstream_env["KEEP_FOR_UPSTREAM"] == "safe-value"
+
+
+def test_redis_taint_registry_real_redis_integration(monkeypatch):
+    import os
+    from uuid import uuid4
+
+    from cryptography.fernet import Fernet
+    from gateway_inspection import TaintRegistry, TaintRegistryFullError
+    from gateway_taint_store import RedisTaintStore
+
+    redis_url = os.environ.get("AGENTGUARD_TEST_REDIS_URL")
+    if not redis_url:
+        pytest.skip("AGENTGUARD_TEST_REDIS_URL is not configured")
+
+    import redis
+
+    client_a = redis.Redis.from_url(redis_url, decode_responses=False)
+    client_b = redis.Redis.from_url(redis_url, decode_responses=False)
+    client_a.ping()
+    key = Fernet.generate_key()
+    prefix = f"cerbere:test:{uuid4().hex}"
+    scope = ("tenant-live-integration", "org-live-integration")
+    secret = "ag-live-redis-integration-secret-123456"
+
+    store_a = RedisTaintStore(client_a, key, prefix=prefix, max_entries=1)
+    store_b = RedisTaintStore(client_b, key, prefix=prefix, max_entries=1)
+    first_worker = TaintRegistry(max_entries=1, backend=store_a)
+    second_worker = TaintRegistry(max_entries=1, backend=store_b)
+
+    try:
+        first_worker.register(secret, scope=scope)
+        assert (
+            second_worker.find_in_arguments({"payload": secret}, scope=scope) == secret
+        )
+        with pytest.raises(TaintRegistryFullError):
+            first_worker.register("another-distinct-secret-value-123456", scope=scope)
+
+        monkeypatch.setenv("AGENTGUARD_TAINT_MICRO_HITS", "4")
+        fragments = []
+        for index, char in enumerate(secret[:4]):
+            worker = first_worker if index % 2 == 0 else second_worker
+            fragments.append(worker.find_in_arguments({"chunk": char}, scope=scope))
+        assert all(result is None for result in fragments[:-1])
+        assert fragments[-1].startswith("fragmented_sensitive_data:")
+
+        stored_keys = list(client_a.scan_iter(match=f"{prefix}:*"))
+        assert stored_keys
+        assert all(
+            b"tenant-live-integration" not in key_name for key_name in stored_keys
+        )
+        stored_values = [client_a.dump(key_name) for key_name in stored_keys]
+        assert secret.encode() not in repr(stored_values).encode()
+
+        first_worker.clear(scope=scope)
+        assert second_worker.find_in_arguments({"payload": secret}, scope=scope) is None
+
+        first_worker.register(secret, scope=scope)
+        first_worker.clear()
+        assert second_worker.find_in_arguments({"payload": secret}, scope=scope) is None
+    finally:
+        store_a.close()
+        store_b.close()

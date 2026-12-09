@@ -34,7 +34,7 @@ except ImportError:  # SDK plus ancien : l'approbation remonte comme SecurityExc
     ApprovalRequiredException = SecurityException
 
 from gateway_config import ConfigError, GatewayConfig, ServerSpec, load_config
-from gateway_inspection import ResponseInspector
+from gateway_inspection import ResponseInspector, TaintRegistry
 from gateway_secret_cloaking import GatewaySecretCloaking
 
 from agentguard.sdk import AgentGuard
@@ -198,7 +198,11 @@ class CerbereGateway:
         self.secret_cloaking = GatewaySecretCloaking(config)
         self.security_engine = SecurityEngine(contracts=config.tool_contracts)
         self.guards = GuardPool(config)
-        self.inspector = ResponseInspector(config.redact_pii, config.redact_secrets)
+        self.inspector = ResponseInspector(
+            config.redact_pii,
+            config.redact_secrets,
+            taints=TaintRegistry.from_environment(),
+        )
         self.server_budgets = ServerBudgetLedger()
         self.upstreams: dict[str, Upstream] = {}
         self.executor = ThreadPoolExecutor(max_workers=config.workers)
@@ -230,6 +234,7 @@ class CerbereGateway:
             await up.close()
         self.executor.shutdown(wait=False)
         self.secret_cloaking.close()
+        self.inspector.taints.close()
 
     # ------------------------------------------------------------- MCP server
     def build_server(self):

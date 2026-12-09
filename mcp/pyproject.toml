@@ -29,9 +29,13 @@ gateway-http = [
   "uvicorn>=0.30.0",
   "starlette>=0.37.0",
 ]
+gateway-redis = [
+  "redis>=5.0.0,<9.0.0",
+  "cryptography>=42.0",
+]
 secret-cloaking = ["cryptography>=42.0"]
 yaml = ["pyyaml>=6.0"]
-dev = ["pytest>=8.0"]
+dev = ["pytest>=8.0", "cryptography>=42.0"]
 
 [project.scripts]
 cerbere-ag-mcp = "mcp_server:main"
@@ -42,4 +46,4 @@ Homepage = "https://app.cerbereag.site"
 Repository = "https://github.com/chrismsmr-celcom/cerbere-AG"
 
 [tool.setuptools]
-py-modules = ["mcp_server", "chatgpt_server", "gateway_server", "gateway_config", "gateway_inspection", "gateway_secret_cloaking"]
+py-modules = ["mcp_server", "chatgpt_server", "gateway_server", "gateway_config", "gateway_inspection", "gateway_secret_cloaking", "gateway_taint_store"]
