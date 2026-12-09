@@ -28,20 +28,31 @@ return 1
 
 _SNAPSHOT_SCRIPT = """
 local version = redis.call('GET', KEYS[2]) or '0'
+if version == ARGV[1] then
+    return {version, 0, {}}
+end
 local values = redis.call('HVALS', KEYS[1])
-return {version, values}
+return {version, 1, values}
 """
 
 _RECORD_OBSERVATION_SCRIPT = """
+local version = redis.call('GET', KEYS[3]) or '0'
+local changed = 0
+if version ~= ARGV[4] then
+    changed = 1
+end
 if redis.call('HLEN', KEYS[2]) == 0 then
-    return {{}, {}}
+    return {version, changed, {}, {}}
 end
 redis.call('RPUSH', KEYS[1], ARGV[1])
 redis.call('LTRIM', KEYS[1], -tonumber(ARGV[2]), -1)
 redis.call('EXPIRE', KEYS[1], tonumber(ARGV[3]))
-local values = redis.call('HVALS', KEYS[2])
+local values = {}
+if changed == 1 then
+    values = redis.call('HVALS', KEYS[2])
+end
 local events = redis.call('LRANGE', KEYS[1], 0, -1)
-return {values, events}
+return {version, changed, values, events}
 """
 
 _CLEAR_SCOPE_SCRIPT = """
@@ -168,21 +179,39 @@ class RedisTaintStore:
             raise TaintStoreFullError("Persistent taint scope capacity reached")
         return result == 1
 
-    def snapshot(self, scope: tuple[str, str] | None) -> tuple[int, list[str]]:
+    def snapshot(
+        self,
+        scope: tuple[str, str] | None,
+        known_version: int | None = None,
+    ) -> tuple[int, list[str] | None]:
+        """Return taints only when the shared scope version has changed."""
         scope_id = self._scope_id(scope)
         values_key, revision_key = self._keys(scope_id)
         try:
-            result = self._client.eval(_SNAPSHOT_SCRIPT, 2, values_key, revision_key)
+            result = self._client.eval(
+                _SNAPSHOT_SCRIPT,
+                2,
+                values_key,
+                revision_key,
+                str(known_version if known_version is not None else -1),
+            )
             version = int(result[0])
-            values = [self._fernet.decrypt(item).decode("utf-8") for item in result[1]]
+            if int(result[1]) == 0:
+                return version, None
+            values = [
+                self._fernet.decrypt(item).decode("utf-8") for item in result[2]
+            ]
             return version, values
         except Exception as exc:
             raise TaintStoreError("Persistent taint snapshot failed") from exc
 
     def record_observation(
-        self, scope: tuple[str, str] | None, serialized_payload: str
-    ) -> tuple[list[str], list[str]]:
-        """Atomically snapshot taints and append bounded encrypted egress history."""
+        self,
+        scope: tuple[str, str] | None,
+        serialized_payload: str,
+        known_version: int | None = None,
+    ) -> tuple[int, list[str] | None, list[str]]:
+        """Atomically append bounded egress history and return changed taints."""
         payload = serialized_payload.encode("utf-8")
         if len(payload) > 65536:
             raise TaintStoreError(
@@ -190,21 +219,30 @@ class RedisTaintStore:
             )
         scope_id = self._scope_id(scope)
         events_key = f"{self._prefix}:{{{scope_id}}}:observations"
-        values_key, _revision_key = self._keys(scope_id)
+        values_key, revision_key = self._keys(scope_id)
         encrypted = self._fernet.encrypt(payload)
         try:
             result = self._client.eval(
                 _RECORD_OBSERVATION_SCRIPT,
-                2,
+                3,
                 events_key,
                 values_key,
+                revision_key,
                 encrypted,
                 self._max_observations,
                 self._observation_ttl_seconds,
+                str(known_version if known_version is not None else -1),
             )
-            values = [self._fernet.decrypt(item).decode("utf-8") for item in result[0]]
-            events = [self._fernet.decrypt(item).decode("utf-8") for item in result[1]]
-            return values, events
+            version = int(result[0])
+            values = None
+            if int(result[1]) == 1:
+                values = [
+                    self._fernet.decrypt(item).decode("utf-8") for item in result[2]
+                ]
+            events = [
+                self._fernet.decrypt(item).decode("utf-8") for item in result[3]
+            ]
+            return version, values, events
         except Exception as exc:
             raise TaintStoreError("Persistent taint observation failed") from exc
 
