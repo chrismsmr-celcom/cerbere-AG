@@ -468,10 +468,12 @@ class CerbereGateway:
                 raise RuntimeError(
                     "Blocked by CerbereAG: result inspection failed (fail-closed)"
                 ) from None
-            if result_findings:
-                categories = sorted({finding.category for finding in result_findings})
+            if result_findings or content_findings:
+                categories = sorted(
+                    {finding.category for finding in result_findings} | set(content_findings)
+                )
                 sys.stderr.write(
-                    f"[cerbere-ag-gateway] result inspection {name}: {', '.join(categories)}\n"
+                    f"[cerbere-ag-gateway] result inspection {name}: {', '.join(categories)}\\n"
                 )
 
             # 6. Budget par serveur : charge heuristique (arguments + réponse)
