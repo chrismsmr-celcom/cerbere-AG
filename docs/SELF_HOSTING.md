@@ -147,7 +147,9 @@ creating separate chain branches.
 If PostgreSQL is configured but unavailable, audit storage initialization or
 writes fail closed. Cerbere does not silently switch to a local file and
 continue a second, divergent chain. Audit routes return an unavailable/error
-response when the audit logger cannot initialize.
+response when the audit logger cannot initialize. The authenticated
+`GET /api/audit/stats` response includes a `health` object with the writer state,
+persistence-failure count, checkpoint-failure count and most recent failure reason.
 
 A JSONL backup is also written. To keep that secondary copy on the persistent
 application volume instead of the container's temporary directory, add this to
