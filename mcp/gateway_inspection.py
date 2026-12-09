@@ -155,9 +155,14 @@ class TaintRegistry:
     def _refresh_scope(self, scope: TaintScope) -> None:
         if self._backend is None:
             return
-        version, values = self._backend.snapshot(scope)
         with self._lock:
-            if self._versions.get(scope) == version:
+            known_version = self._versions.get(scope)
+        version, values = self._backend.snapshot(scope, known_version)
+        if values is None:
+            return
+        with self._lock:
+            current_version = self._versions.get(scope)
+            if current_version is not None and current_version >= version:
                 return
             tracker = FlowTracker()
             for value in values:
@@ -229,20 +234,37 @@ class TaintRegistry:
         blob = self._serialize(arguments)
 
         if self._backend is not None:
-            # Fast-path exact matches from the current shared snapshot without
-            # persisting a blocked payload as fragment history.
             self._refresh_scope(scope)
             with self._lock:
-                cached_taints = tuple(self._taints.get(scope, ()))
-            for taint in cached_taints:
+                taints = tuple(self._taints.get(scope, ()))
+                known_version = self._versions.get(scope)
+            for taint in taints:
                 for form in _encodings(taint):
                     if form in blob:
                         return taint
 
-            # Redis orders the fresh snapshot and observation atomically. This
-            # closes the race where another worker registers a secret after the
-            # cached snapshot but before this outbound policy decision.
-            taints, events = self._backend.record_observation(scope, blob)
+            # The script compares revisions and appends the observation atomically.
+            # If another worker registered a taint after our snapshot, it returns
+            # the updated values so this egress decision still checks that secret.
+            version, refreshed_taints, events = self._backend.record_observation(
+                scope, blob, known_version
+            )
+            if refreshed_taints is not None:
+                tracker = FlowTracker()
+                for taint in refreshed_taints:
+                    tracker.mark_as_tainted(
+                        taint, level=TaintLevel.SECRET, source="mcp_response"
+                    )
+                with self._lock:
+                    current_version = self._versions.get(scope)
+                    if current_version is None or version >= current_version:
+                        self._taints[scope] = refreshed_taints
+                        self._flow_trackers[scope] = tracker
+                        self._versions[scope] = version
+                        taints = tuple(refreshed_taints)
+                    else:
+                        taints = tuple(self._taints.get(scope, ()))
+
             for taint in taints:
                 for form in _encodings(taint):
                     if form in blob:
@@ -255,7 +277,9 @@ class TaintRegistry:
                 )
             for event in events:
                 payload = json.loads(event)
-                label = tracker.level_in(payload, external=True, scan_patterns=False)
+                label = tracker.level_in(
+                    payload, external=True, scan_patterns=False
+                )
                 if label.level >= TaintLevel.CONFIDENTIAL:
                     return f"fragmented_sensitive_data:{label.source}"
             return None
