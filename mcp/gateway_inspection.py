@@ -18,12 +18,14 @@ from __future__ import annotations
 import base64
 import binascii
 import json
+import os
 import re
 import threading
 import urllib.parse
 from typing import TypeAlias
 
 from agentguard.taint import FlowTracker, TaintLevel
+from gateway_taint_store import RedisTaintStore, TaintStoreFullError
 
 TaintScope: TypeAlias = tuple[str, str] | None
 
@@ -85,7 +87,7 @@ class TaintRegistry:
     tests unitaires qui n'ont pas d'identité multi-tenant.
     """
 
-    def __init__(self, max_entries: int = 4096) -> None:
+    def __init__(self, max_entries: int = 4096, backend=None) -> None:
         if (
             isinstance(max_entries, bool)
             or not isinstance(max_entries, int)
@@ -97,7 +99,65 @@ class TaintRegistry:
         # The registry lock serializes tracker mutation and scans.
         self._flow_trackers: dict[TaintScope, FlowTracker] = {}
         self._max = max_entries
+        self._backend = backend
+        self._versions: dict[TaintScope, int] = {}
         self._lock = threading.RLock()
+
+    @classmethod
+    def from_environment(cls) -> "TaintRegistry":
+        """Build a persistent registry only when explicitly configured.
+
+        A configured backend is mandatory: connection or key errors abort startup
+        rather than silently falling back to process-local security state.
+        """
+        redis_url = os.environ.get("AGENTGUARD_TAINT_REDIS_URL", "").strip()
+        encryption_key = os.environ.get("AGENTGUARD_TAINT_ENCRYPTION_KEY", "").strip()
+        if not redis_url and not encryption_key:
+            return cls()
+        if not redis_url or not encryption_key:
+            raise RuntimeError(
+                "Both AGENTGUARD_TAINT_REDIS_URL and "
+                "AGENTGUARD_TAINT_ENCRYPTION_KEY are required"
+            )
+        try:
+            import redis
+
+            max_entries = int(os.environ.get("AGENTGUARD_TAINT_MAX_ENTRIES", "4096"))
+            client = redis.Redis.from_url(
+                redis_url,
+                decode_responses=False,
+                socket_connect_timeout=2.0,
+                socket_timeout=2.0,
+                health_check_interval=30,
+            )
+            client.ping()
+            backend = RedisTaintStore(
+                client,
+                encryption_key,
+                prefix=os.environ.get("AGENTGUARD_TAINT_REDIS_PREFIX", "cerbere:taint:v1"),
+                max_entries=max_entries,
+            )
+            return cls(max_entries=max_entries, backend=backend)
+        except Exception as exc:
+            raise RuntimeError(
+                "Persistent taint registry initialization failed"
+            ) from exc
+
+    def _refresh_scope(self, scope: TaintScope) -> None:
+        if self._backend is None:
+            return
+        version, values = self._backend.snapshot(scope)
+        with self._lock:
+            if self._versions.get(scope) == version:
+                return
+            tracker = FlowTracker()
+            for value in values:
+                tracker.mark_as_tainted(
+                    value, level=TaintLevel.SECRET, source="mcp_response"
+                )
+            self._taints[scope] = values
+            self._flow_trackers[scope] = tracker
+            self._versions[scope] = version
 
     def register(self, value: str, scope: TaintScope = None) -> None:
         scope = _validate_scope(scope)
@@ -105,6 +165,15 @@ class TaintRegistry:
             return
         value = value.strip()
         if len(value) < MIN_TAINT_LENGTH:
+            return
+        if self._backend is not None:
+            try:
+                self._backend.register(scope, value)
+                self._refresh_scope(scope)
+            except TaintStoreFullError as exc:
+                raise TaintRegistryFullError(
+                    "Taint registry capacity reached for this scope"
+                ) from exc
             return
         with self._lock:
             entries = self._taints.setdefault(scope, [])
@@ -133,6 +202,7 @@ class TaintRegistry:
     def matching_values(self, arguments: dict, scope: TaintScope = None) -> list[str]:
         """Return registered sensitive values found in an argument payload."""
         scope = _validate_scope(scope)
+        self._refresh_scope(scope)
         with self._lock:
             taints = tuple(self._taints.get(scope, ()))
         if not taints:
@@ -147,6 +217,7 @@ class TaintRegistry:
     ) -> str | None:
         """Retourne le premier taint du scope présent dans les arguments."""
         scope = _validate_scope(scope)
+        self._refresh_scope(scope)
         with self._lock:
             taints = tuple(self._taints.get(scope, ()))
             blob = self._serialize(arguments)
@@ -167,13 +238,17 @@ class TaintRegistry:
     def clear(self, scope: TaintScope = None) -> None:
         """Clear one scope, or the complete registry when scope is omitted."""
         scope = _validate_scope(scope)
+        if self._backend is not None:
+            self._backend.clear(scope)
         with self._lock:
             if scope is None:
                 self._taints.clear()
                 self._flow_trackers.clear()
+                self._versions.clear()
             else:
                 self._taints.pop(scope, None)
                 self._flow_trackers.pop(scope, None)
+                self._versions.pop(scope, None)
 
 
 class ResponseInspector:
