@@ -646,20 +646,35 @@ def test_redis_taint_registry_is_shared_across_instances_and_scopes():
                 self.sets.setdefault(scopes_key, set()).add(scope_id)
                 return 1
             if script == _SNAPSHOT_SCRIPT:
-                values_key, revision_key = args
-                return [
-                    str(self.strings.get(revision_key, 0)).encode(),
-                    list(self.hashes.get(values_key, {}).values()),
-                ]
+                values_key, revision_key, known_version = args
+                version = str(self.strings.get(revision_key, 0))
+                changed = int(version != known_version)
+                values = list(self.hashes.get(values_key, {}).values())
+                return [version.encode(), changed, values if changed else []]
             if script == _RECORD_OBSERVATION_SCRIPT:
-                events_key, values_key, encrypted, maximum, _ttl = args
+                (
+                    events_key,
+                    values_key,
+                    revision_key,
+                    encrypted,
+                    maximum,
+                    _ttl,
+                    known_version,
+                ) = args
+                version = str(self.strings.get(revision_key, 0))
+                changed = int(version != known_version)
                 values = list(self.hashes.get(values_key, {}).values())
                 if not values:
-                    return [[], []]
+                    return [version.encode(), changed, [], []]
                 events = self.lists.setdefault(events_key, [])
                 events.append(encrypted)
                 self.lists[events_key] = events[-int(maximum) :]
-                return [values, list(self.lists[events_key])]
+                return [
+                    version.encode(),
+                    changed,
+                    values if changed else [],
+                    list(self.lists[events_key]),
+                ]
             if script == _CLEAR_SCOPE_SCRIPT:
                 values_key, revision_key, scopes_key, events_key, scope_id = args
                 self.hashes.pop(values_key, None)
@@ -743,15 +758,35 @@ def test_redis_taint_registry_capacity_is_atomic_and_never_evicts():
                 self.revision += 1
                 return 1
             if script == _SNAPSHOT_SCRIPT:
-                return [str(self.revision).encode(), list(self.values.values())]
+                _values_key, _revision_key, known_version = args
+                version = str(self.revision)
+                changed = int(version != known_version)
+                values = list(self.values.values())
+                return [version.encode(), changed, values if changed else []]
             if script == _RECORD_OBSERVATION_SCRIPT:
-                events_key, _values_key, encrypted, maximum, _ttl = args
+                (
+                    events_key,
+                    _values_key,
+                    _revision_key,
+                    encrypted,
+                    maximum,
+                    _ttl,
+                    known_version,
+                ) = args
+                version = str(self.revision)
+                changed = int(version != known_version)
                 if not self.values:
-                    return [[], []]
+                    return [version.encode(), changed, [], []]
                 events = self.lists.setdefault(events_key, [])
                 events.append(encrypted)
                 self.lists[events_key] = events[-int(maximum) :]
-                return [list(self.values.values()), list(self.lists[events_key])]
+                values = list(self.values.values()) if changed else []
+                return [
+                    version.encode(),
+                    changed,
+                    values,
+                    list(self.lists[events_key]),
+                ]
             raise AssertionError("Unexpected Redis script")
 
     backend = RedisTaintStore(MinimalRedis(), Fernet.generate_key(), max_entries=1)
