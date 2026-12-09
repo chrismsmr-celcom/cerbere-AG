@@ -402,6 +402,8 @@ class ImmutableAuditLog:
 
             except Exception as e:
                 if self.database_url:
+                    self.degraded = True
+                    self.last_error = "postgres_head_read_failed"
                     raise AuditPersistenceError(
                         "could not read the PostgreSQL audit head"
                     ) from e
@@ -440,6 +442,8 @@ class ImmutableAuditLog:
                 return n
             except Exception as e:
                 if self.database_url:
+                    self.degraded = True
+                    self.last_error = "postgres_entry_count_failed"
                     raise AuditPersistenceError(
                         "could not count persisted PostgreSQL audit entries"
                     ) from e
@@ -856,6 +860,12 @@ class ImmutableAuditLog:
                 conn.close()
                 return entries
             except Exception as e:
+                if self.database_url:
+                    self.degraded = True
+                    self.last_error = "postgres_load_failed"
+                    raise AuditPersistenceError(
+                        "could not load the canonical PostgreSQL audit chain"
+                    ) from e
                 logger.warning("AuditLog Postgres load failed: %s", e)
 
         # Fallback fichier
@@ -898,7 +908,11 @@ class ImmutableAuditLog:
                 if yielded:
                     # En cours de route : ne jamais basculer sur le fichier (mélange de sources).
                     raise
-                logger.warning("AuditLog Postgres stream failed: %s", e)
+                self.degraded = True
+                self.last_error = "postgres_stream_failed"
+                raise AuditPersistenceError(
+                    "could not stream the canonical PostgreSQL audit chain"
+                ) from e
             finally:
                 if conn is not None:
                     conn.close()
@@ -945,7 +959,11 @@ class ImmutableAuditLog:
                         }
                 return summary
             except Exception as e:
-                logger.warning("AuditLog chain summary failed: %s", e)
+                self.degraded = True
+                self.last_error = "postgres_chain_summary_failed"
+                raise AuditPersistenceError(
+                    "could not read the canonical PostgreSQL audit summary"
+                ) from e
             finally:
                 if conn is not None:
                     conn.close()
@@ -1028,8 +1046,11 @@ class ImmutableAuditLog:
                             result["by_actor"][actor] = n
                 return result
             except Exception as e:
-                logger.warning("AuditLog aggregate failed: %s", e)
-                return result
+                self.degraded = True
+                self.last_error = "postgres_aggregate_failed"
+                raise AuditPersistenceError(
+                    "could not aggregate the canonical PostgreSQL audit chain"
+                ) from e
             finally:
                 if conn is not None:
                     conn.close()
@@ -1104,6 +1125,9 @@ class ImmutableAuditLog:
                         ).isoformat()
                 conn.close()
             except Exception as e:
+                self.degraded = True
+                self.last_error = "postgres_stats_failed"
+                stats["storage_error"] = "postgres_stats_failed"
                 logger.warning("AuditLog stats failed: %s", e)
         # Fallback fichier
         elif os.path.exists(self.backup_file):
@@ -1214,7 +1238,11 @@ class ImmutableAuditLog:
                 conn.close()
                 return rows
             except Exception as e:
-                logger.warning("AuditLog query failed: %s", e)
+                self.degraded = True
+                self.last_error = "postgres_query_failed"
+                raise AuditPersistenceError(
+                    "could not query the canonical PostgreSQL audit chain"
+                ) from e
 
         # Fallback fichier
         results = []
