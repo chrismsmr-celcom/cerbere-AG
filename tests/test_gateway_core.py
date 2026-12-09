@@ -131,9 +131,12 @@ def test_secret_taint_is_registered_when_secret_redaction_is_disabled():
 
     assert output == f"credential={secret}"
     assert "API_KEY" in findings
-    assert inspector.taints.find_in_arguments(
-        {"body": secret}, scope=("tenant-a", "org-a")
-    ) == secret
+    assert (
+        inspector.taints.find_in_arguments(
+            {"body": secret}, scope=("tenant-a", "org-a")
+        )
+        == secret
+    )
 
 
 def test_sensitive_taint_is_registered_when_pii_redaction_is_disabled():
@@ -146,9 +149,12 @@ def test_sensitive_taint_is_registered_when_pii_redaction_is_disabled():
 
     assert output == f"payment={card_number}"
     assert "CREDIT_CARD" in findings
-    assert inspector.taints.find_in_arguments(
-        {"body": card_number}, scope=("tenant-a", "org-a")
-    ) == card_number
+    assert (
+        inspector.taints.find_in_arguments(
+            {"body": card_number}, scope=("tenant-a", "org-a")
+        )
+        == card_number
+    )
 
 
 def test_taint_registry_blocks_base64_hex_and_url():
