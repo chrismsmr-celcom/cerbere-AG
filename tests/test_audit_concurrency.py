@@ -1,0 +1,148 @@
+"""Cross-process integrity tests for the immutable audit ledger."""
+
+from __future__ import annotations
+
+import json
+import multiprocessing
+import os
+
+import pytest
+
+
+def _write_file_audit_events(path: str, worker: str, count: int) -> None:
+    from agentguard.audit import ImmutableAuditLog
+
+    log = ImmutableAuditLog(backup_file=path, sign_every=0)
+    for index in range(count):
+        log.log_event(
+            "concurrent_test",
+            "org",
+            worker,
+            f"{worker}:{index}",
+            "recorded",
+            {"worker": worker, "index": index},
+        )
+
+
+def _write_postgres_audit_events(
+    database_url: str, backup_file: str, worker: str, count: int
+) -> None:
+    from agentguard.audit import ImmutableAuditLog
+
+    log = ImmutableAuditLog(
+        database_url=database_url,
+        backup_file=backup_file,
+        sign_every=0,
+    )
+    for index in range(count):
+        log.log_event(
+            "concurrent_test",
+            "org",
+            worker,
+            f"{worker}:{index}",
+            "recorded",
+            {"worker": worker, "index": index},
+        )
+
+
+def _run_processes(target, args_list) -> None:
+    context = multiprocessing.get_context("spawn")
+    processes = [
+        context.Process(target=target, args=args)
+        for args in args_list
+    ]
+    for process in processes:
+        process.start()
+    for process in processes:
+        process.join(timeout=60)
+    for process in processes:
+        if process.is_alive():
+            process.terminate()
+            process.join()
+            pytest.fail("audit writer process timed out")
+        assert process.exitcode == 0
+
+
+def test_file_only_audit_chain_is_serialized_across_processes(tmp_path):
+    from agentguard.audit import ImmutableAuditLog
+
+    backup = str(tmp_path / "audit.jsonl")
+    _run_processes(
+        _write_file_audit_events,
+        [(backup, "worker-a", 20), (backup, "worker-b", 20)],
+    )
+
+    log = ImmutableAuditLog(backup_file=backup, sign_every=0)
+    valid, report = log.verify_chain_full()
+    assert valid, report
+    assert report["entries_checked"] == 40
+
+    lines = [line for line in open(backup, encoding="utf-8") if line.strip()]
+    assert len(lines) == 40
+    entries = [json.loads(line) for line in lines]
+    assert len({entry["event_id"] for entry in entries}) == 40
+
+
+def test_postgres_audit_chain_is_serialized_across_processes(tmp_path, monkeypatch):
+    database_url = os.getenv("AGENTGUARD_TEST_DATABASE_URL")
+    if not database_url:
+        pytest.skip("AGENTGUARD_TEST_DATABASE_URL is not configured")
+
+    import psycopg
+
+    from agentguard.audit import ImmutableAuditLog
+
+    backup = str(tmp_path / "audit-postgres.jsonl")
+    log = ImmutableAuditLog(
+        database_url=database_url,
+        backup_file=backup,
+        sign_every=0,
+    )
+    with psycopg.connect(database_url) as conn:
+        conn.execute("TRUNCATE TABLE audit_log RESTART IDENTITY")
+
+    _run_processes(
+        _write_postgres_audit_events,
+        [
+            (database_url, backup, "worker-a", 20),
+            (database_url, backup, "worker-b", 20),
+        ],
+    )
+
+    valid, report = log.verify_chain_full()
+    assert valid, report
+    assert report["entries_checked"] == 40
+
+    # The JSONL backup must preserve the same unbranched sequence as PostgreSQL.
+    file_log = ImmutableAuditLog(backup_file=backup, sign_every=0)
+    file_valid, file_report = file_log.verify_chain_full()
+    assert file_valid, file_report
+    assert file_report["entries_checked"] == 40
+
+
+def test_checkpoint_signing_failure_blocks_event_persistence(tmp_path, monkeypatch):
+    from agentguard.audit import AuditCheckpointError, ImmutableAuditLog
+    from agentguard.signing import DecisionSigner
+
+    monkeypatch.setenv("AGENTGUARD_ALLOW_EPHEMERAL_SIGNING_KEY", "true")
+    signer = DecisionSigner()
+    backup = tmp_path / "audit.jsonl"
+    log = ImmutableAuditLog(
+        backup_file=str(backup),
+        signing_key_pem=signer.export_private_pem(),
+        sign_every=1,
+    )
+
+    def fail_signing(_entry):
+        raise RuntimeError("simulated signing failure")
+
+    monkeypatch.setattr(log, "_sign_checkpoint", fail_signing)
+
+    with pytest.raises(AuditCheckpointError, match="checkpoint could not be signed"):
+        log.log_event("security_test", "org", "agent", "resource", "blocked", {})
+
+    assert not backup.exists() or backup.read_text(encoding="utf-8") == ""
+    status = log.status()
+    assert status["state"] == "AUDIT_DEGRADED"
+    assert status["checkpoint_failures"] == 1
+    assert status["last_error"] == "checkpoint_signing_failed"
