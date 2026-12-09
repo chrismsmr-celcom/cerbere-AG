@@ -201,7 +201,7 @@ jobs:
           --health-timeout 5s
           --health-retries 5
     env:
-      AGENTGUARD_TEST_DATABASE_URL: postgresql://agentguard:ci-audit-password@localhost:5432/agentguard_test
+      AGENTGUARD_TEST_AUDIT_DATABASE_URL: postgresql://agentguard:ci-audit-password@localhost:5432/agentguard_test
       AGENTGUARD_TEST_REDIS_URL: redis://localhost:6379/15
     strategy:
       fail-fast: false
