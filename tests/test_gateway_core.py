@@ -121,6 +121,36 @@ def test_redaction_masks_pii_and_registers_taints():
     assert insp.taints.find_in_arguments({"body": "sk-abcdefghijklmnop1234567890"})
 
 
+def test_secret_taint_is_registered_when_secret_redaction_is_disabled():
+    secret = "sk-" + "abcdefghijklmnop1234567890"
+    inspector = ResponseInspector(redact_pii=True, redact_secrets=False)
+
+    output, findings = inspector.inspect_text(
+        f"credential={secret}", scope=("tenant-a", "org-a")
+    )
+
+    assert output == f"credential={secret}"
+    assert "API_KEY" in findings
+    assert inspector.taints.find_in_arguments(
+        {"body": secret}, scope=("tenant-a", "org-a")
+    ) == secret
+
+
+def test_sensitive_taint_is_registered_when_pii_redaction_is_disabled():
+    card_number = "4111 1111 1111 1111"
+    inspector = ResponseInspector(redact_pii=False, redact_secrets=True)
+
+    output, findings = inspector.inspect_text(
+        f"payment={card_number}", scope=("tenant-a", "org-a")
+    )
+
+    assert output == f"payment={card_number}"
+    assert "CREDIT_CARD" in findings
+    assert inspector.taints.find_in_arguments(
+        {"body": card_number}, scope=("tenant-a", "org-a")
+    ) == card_number
+
+
 def test_taint_registry_blocks_base64_hex_and_url():
     reg = TaintRegistry()
     secret = "ag-supersecretkey1234567890"
