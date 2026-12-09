@@ -521,3 +521,83 @@ def test_taint_registry_duplicate_registration_is_idempotent_at_capacity():
     reg.register(secret, scope=scope)
 
     assert reg.find_in_arguments({"value": secret}, scope=scope) == secret
+
+
+def test_gateway_never_returns_partial_result_when_response_inspection_saturates(
+    monkeypatch,
+):
+    import asyncio
+    from types import SimpleNamespace
+
+    from gateway_inspection import TaintRegistry
+    from gateway_server import CerbereGateway
+
+    class FakeServer:
+        def __init__(self, _name):
+            self.handlers = {}
+
+        def list_tools(self):
+            return lambda fn: fn
+
+        def call_tool(self):
+            def register(fn):
+                self.handlers["call_tool"] = fn
+                return fn
+
+            return register
+
+    monkeypatch.setattr("mcp.server.Server", FakeServer)
+    config = _load(MINIMAL)
+    gateway = CerbereGateway(config)
+    gateway.inspector.taints = TaintRegistry(max_entries=1)
+
+    class FakeGuard:
+        def guard_tool_call(self, *_args, **_kwargs):
+            return None
+
+    monkeypatch.setattr(gateway.guards, "get", lambda _identity: FakeGuard())
+    monkeypatch.setattr(
+        gateway.secret_cloaking, "reject_raw_secrets", lambda *_args: None
+    )
+    monkeypatch.setattr(
+        gateway.secret_cloaking,
+        "resolve_arguments",
+        lambda _identity, _label, _tool, args, _attempt: (args, None),
+    )
+    monkeypatch.setattr(
+        gateway.secret_cloaking, "cloak_text", lambda _identity, _label, text: text
+    )
+
+    upstream_called = False
+
+    async def call_upstream(_tool, _args):
+        nonlocal upstream_called
+        upstream_called = True
+        return SimpleNamespace(
+            content=[
+                SimpleNamespace(text="credential sk-abcdefghijklmnop1234567890"),
+                SimpleNamespace(text="credential sk-zyxwvutsrqponmlkjihgfedcba9876"),
+            ],
+            isError=False,
+        )
+
+    async def close_upstream():
+        return None
+
+    gateway.upstreams["fs"] = SimpleNamespace(
+        session=SimpleNamespace(call_tool=call_upstream), close=close_upstream
+    )
+    server = gateway.build_server()
+
+    async def invoke():
+        try:
+            with pytest.raises(
+                RuntimeError,
+                match="result inspection failed \\(fail-closed\\)",
+            ):
+                await server.handlers["call_tool"]("fs__read_file", {})
+        finally:
+            await gateway.stop()
+
+    asyncio.run(invoke())
+    assert upstream_called
