@@ -47,10 +47,7 @@ def _write_postgres_audit_events(
 
 def _run_processes(target, args_list) -> None:
     context = multiprocessing.get_context("spawn")
-    processes = [
-        context.Process(target=target, args=args)
-        for args in args_list
-    ]
+    processes = [context.Process(target=target, args=args) for args in args_list]
     for process in processes:
         process.start()
     for process in processes:
@@ -77,7 +74,8 @@ def test_file_only_audit_chain_is_serialized_across_processes(tmp_path):
     assert valid, report
     assert report["entries_checked"] == 40
 
-    lines = [line for line in open(backup, encoding="utf-8") if line.strip()]
+    with open(backup, encoding="utf-8") as fh:
+        lines = [line for line in fh if line.strip()]
     assert len(lines) == 40
     entries = [json.loads(line) for line in lines]
     assert len({entry["event_id"] for entry in entries}) == 40
