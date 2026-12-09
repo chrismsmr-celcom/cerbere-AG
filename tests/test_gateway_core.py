@@ -652,11 +652,14 @@ def test_redis_taint_registry_is_shared_across_instances_and_scopes():
                     list(self.hashes.get(values_key, {}).values()),
                 ]
             if script == _RECORD_OBSERVATION_SCRIPT:
-                events_key, encrypted, maximum, _ttl = args
+                events_key, values_key, encrypted, maximum, _ttl = args
+                values = list(self.hashes.get(values_key, {}).values())
+                if not values:
+                    return [[], []]
                 events = self.lists.setdefault(events_key, [])
                 events.append(encrypted)
                 self.lists[events_key] = events[-int(maximum):]
-                return list(self.lists[events_key])
+                return [values, list(self.lists[events_key])]
             if script == _CLEAR_SCOPE_SCRIPT:
                 values_key, revision_key, scopes_key, events_key, scope_id = args
                 self.hashes.pop(values_key, None)
@@ -741,11 +744,13 @@ def test_redis_taint_registry_capacity_is_atomic_and_never_evicts():
             if script == _SNAPSHOT_SCRIPT:
                 return [str(self.revision).encode(), list(self.values.values())]
             if script == _RECORD_OBSERVATION_SCRIPT:
-                events_key, encrypted, maximum, _ttl = args
+                events_key, _values_key, encrypted, maximum, _ttl = args
+                if not self.values:
+                    return [[], []]
                 events = self.lists.setdefault(events_key, [])
                 events.append(encrypted)
                 self.lists[events_key] = events[-int(maximum):]
-                return list(self.lists[events_key])
+                return [list(self.values.values()), list(self.lists[events_key])]
             raise AssertionError("Unexpected Redis script")
 
     backend = RedisTaintStore(MinimalRedis(), Fernet.generate_key(), max_entries=1)
@@ -826,11 +831,14 @@ def test_redis_taint_registry_shares_fragment_history_between_workers(monkeypatc
                     list(self.hashes.get(values_key, {}).values()),
                 ]
             if script == _RECORD_OBSERVATION_SCRIPT:
-                events_key, encrypted, maximum, _ttl = args
+                events_key, values_key, encrypted, maximum, _ttl = args
+                values = list(self.hashes.get(values_key, {}).values())
+                if not values:
+                    return [[], []]
                 events = self.lists.setdefault(events_key, [])
                 events.append(encrypted)
                 self.lists[events_key] = events[-int(maximum):]
-                return list(self.lists[events_key])
+                return [values, list(self.lists[events_key])]
             raise AssertionError("Unexpected Redis script")
 
     monkeypatch.setenv("AGENTGUARD_TAINT_MICRO_HITS", "4")
