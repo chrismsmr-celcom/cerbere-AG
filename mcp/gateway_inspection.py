@@ -187,7 +187,7 @@ class ResponseInspector:
                     self.taints.register(match, scope=scope)
 
             should_redact = (
-                not self.redact_secrets if ptype == "API_KEY" else self.redact_pii
+                self.redact_secrets if ptype == "API_KEY" else self.redact_pii
             )
             if should_redact:
                 redacted = re.sub(pattern, f"[REDACTED_{ptype}]", redacted)
