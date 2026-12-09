@@ -6,12 +6,11 @@ Deux rôles :
    avant qu'il n'entre dans le contexte de l'agent (PII et secrets redactés,
    comme mcp_server.py mais appliqué AUTOMATIQUEMENT à chaque résultat).
 
-2. TaintRegistry : mémorise (en mémoire de la gateway, jamais envoyé au
-   collector) les valeurs sensibles vues dans les résultats d'outils internes.
-   Avant chaque appel vers un serveur marqué `external: true`, les arguments
-   sont comparés aux taints — en clair, base64, hex ou URL-encodé — et
-   l'appel est bloqué s'il en contient un. Réutilise la logique de taint.py
-   du SDK mais à l'échelle de la gateway, sans modification du code agent.
+2. TaintRegistry : mémorise les valeurs sensibles vues dans les résultats
+   d'outils internes. Les valeurs restent en mémoire et ne sont jamais envoyées
+   au collector. Le registre est partitionné par (tenant_id, org_id) afin
+   qu'un client ne puisse ni observer ni déclencher les taints d'un autre.
+   Les agents d'une même organisation partagent leur provenance de taint.
 """
 
 from __future__ import annotations
@@ -20,7 +19,11 @@ import base64
 import binascii
 import json
 import re
+import threading
 import urllib.parse
+from typing import TypeAlias
+
+TaintScope: TypeAlias = tuple[str, str] | None
 
 # Mêmes familles de motifs que mcp_server.py (cohérence du produit).
 PII_PATTERNS: dict[str, str] = {
@@ -54,56 +57,96 @@ def _encodings(value: str) -> set[str]:
     return {f for f in forms if f}
 
 
+def _validate_scope(scope: TaintScope) -> TaintScope:
+    if scope is None:
+        return None
+    if (
+        not isinstance(scope, tuple)
+        or len(scope) != 2
+        or not all(isinstance(part, str) and part.strip() for part in scope)
+    ):
+        raise ValueError("taint scope must be a (tenant_id, org_id) tuple")
+    return (scope[0].strip(), scope[1].strip())
+
+
 class TaintRegistry:
-    """Registre mémoire des valeurs sensibles traversant la gateway."""
+    """Registre mémoire borné, thread-safe et isolé par tenant/organisation.
+
+    La limite max_entries s'applique à chaque scope, pas à l'ensemble des
+    tenants. Le scope None conserve le comportement historique des appels
+    directs et des tests unitaires qui n'ont pas d'identité multi-tenant.
+    """
 
     def __init__(self, max_entries: int = 4096) -> None:
-        self._taints: list[str] = []
+        if isinstance(max_entries, bool) or not isinstance(max_entries, int) or max_entries < 1:
+            raise ValueError("max_entries must be a positive integer")
+        self._taints: dict[TaintScope, list[str]] = {}
         self._max = max_entries
+        self._lock = threading.RLock()
 
-    def register(self, value: str) -> None:
-        value = value.strip()
-        if len(value) < MIN_TAINT_LENGTH or value in self._taints:
+    def register(self, value: str, scope: TaintScope = None) -> None:
+        scope = _validate_scope(scope)
+        if not isinstance(value, str):
             return
-        self._taints.append(value)
-        if len(self._taints) > self._max:
-            self._taints.pop(0)
+        value = value.strip()
+        if len(value) < MIN_TAINT_LENGTH:
+            return
+        with self._lock:
+            entries = self._taints.setdefault(scope, [])
+            if value in entries:
+                return
+            entries.append(value)
+            if len(entries) > self._max:
+                entries.pop(0)
+            if not entries:
+                self._taints.pop(scope, None)
 
-    def matching_values(self, arguments: dict) -> list[str]:
-        """Return all registered sensitive values found in an argument payload."""
-        if not self._taints:
-            return []
+    @staticmethod
+    def _serialize(arguments: dict) -> str:
         try:
-            blob = json.dumps(arguments, ensure_ascii=False, default=str)
+            return json.dumps(arguments, ensure_ascii=False, default=str)
         except Exception:
-            blob = str(arguments)
+            return str(arguments)
+
+    def matching_values(
+        self, arguments: dict, scope: TaintScope = None
+    ) -> list[str]:
+        """Return registered sensitive values found in an argument payload."""
+        scope = _validate_scope(scope)
+        with self._lock:
+            taints = tuple(self._taints.get(scope, ()))
+        if not taints:
+            return []
+        blob = self._serialize(arguments)
         return [
-            taint
-            for taint in self._taints
+            taint for taint in taints
             if any(form in blob for form in _encodings(taint))
         ]
 
-    def find_in_arguments(self, arguments: dict) -> str | None:
-        """Retourne le premier taint présent dans les arguments, sinon None.
-
-        Compare le texte sérialisé des arguments aux formes clair/base64/
-        hex/URL de chaque taint. Volontairement linéaire et borné : le
-        registre est petit et les appels doivent rester rapides.
-        """
-        if not self._taints:
+    def find_in_arguments(
+        self, arguments: dict, scope: TaintScope = None
+    ) -> str | None:
+        """Retourne le premier taint du scope présent dans les arguments."""
+        scope = _validate_scope(scope)
+        with self._lock:
+            taints = tuple(self._taints.get(scope, ()))
+        if not taints:
             return None
-        try:
-            blob = json.dumps(arguments, ensure_ascii=False, default=str)
-        except Exception:
-            blob = str(arguments)
-        for taint in self._taints:
+        blob = self._serialize(arguments)
+        for taint in taints:
             for form in _encodings(taint):
                 if form in blob:
                     return taint
         return None
 
-    def clear(self) -> None:
-        self._taints.clear()
+    def clear(self, scope: TaintScope = None) -> None:
+        """Clear one scope, or the complete registry when scope is omitted."""
+        scope = _validate_scope(scope)
+        with self._lock:
+            if scope is None:
+                self._taints.clear()
+            else:
+                self._taints.pop(scope, None)
 
 
 class ResponseInspector:
@@ -114,8 +157,11 @@ class ResponseInspector:
         self.redact_secrets = redact_secrets
         self.taints = TaintRegistry()
 
-    def inspect_text(self, text: str) -> tuple[str, list[str]]:
+    def inspect_text(
+        self, text: str, scope: TaintScope = None
+    ) -> tuple[str, list[str]]:
         """Retourne (texte_redacté, types_trouvés) et enregistre les taints."""
+        scope = _validate_scope(scope)
         findings: list[str] = []
         redacted = text
 
@@ -132,17 +178,18 @@ class ResponseInspector:
             findings.append(ptype)
             redacted = re.sub(pattern, f"[REDACTED_{ptype}]", redacted)
             if is_secret:
-                for m in matches:
-                    self.taints.register(m)
+                for match in matches:
+                    self.taints.register(match, scope=scope)
 
         return redacted, findings
 
-    def inspect_content(self, content: list) -> list:
+    def inspect_content(self, content: list, scope: TaintScope = None) -> list:
         """Applique inspect_text à chaque élément textuel d'un résultat MCP."""
+        scope = _validate_scope(scope)
         for item in content:
-            text = getattr(item, "text", None)
-            if isinstance(text, str) and text:
-                redacted, _ = self.inspect_text(text)
+            item_text = getattr(item, "text", None)
+            if isinstance(item_text, str) and item_text:
+                redacted, _ = self.inspect_text(item_text, scope=scope)
                 try:
                     item.text = redacted
                 except Exception:  # pragma: no cover - content figé
