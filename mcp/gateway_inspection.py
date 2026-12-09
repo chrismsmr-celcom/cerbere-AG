@@ -381,8 +381,7 @@ class ResponseInspector:
         return (
             mime.startswith("text/")
             or mime in cls.TEXTUAL_MIME_TYPES
-            or mime.endswith("+json")
-            or mime.endswith("+xml")
+            or mime.endswith(("+json", "+xml"))
         )
 
     def inspect_content_with_findings(
