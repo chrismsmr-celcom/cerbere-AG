@@ -265,9 +265,7 @@ class TaintRegistry:
                 )
             for event in events:
                 payload = json.loads(event)
-                label = tracker.level_in(
-                    payload, external=True, scan_patterns=False
-                )
+                label = tracker.level_in(payload, external=True, scan_patterns=False)
                 if label.level >= TaintLevel.CONFIDENTIAL:
                     return f"fragmented_sensitive_data:{label.source}"
             return None

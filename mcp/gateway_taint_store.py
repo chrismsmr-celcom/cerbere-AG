@@ -198,9 +198,7 @@ class RedisTaintStore:
             version = int(result[0])
             if int(result[1]) == 0:
                 return version, None
-            values = [
-                self._fernet.decrypt(item).decode("utf-8") for item in result[2]
-            ]
+            values = [self._fernet.decrypt(item).decode("utf-8") for item in result[2]]
             return version, values
         except Exception as exc:
             raise TaintStoreError("Persistent taint snapshot failed") from exc
@@ -239,9 +237,7 @@ class RedisTaintStore:
                 values = [
                     self._fernet.decrypt(item).decode("utf-8") for item in result[2]
                 ]
-            events = [
-                self._fernet.decrypt(item).decode("utf-8") for item in result[3]
-            ]
+            events = [self._fernet.decrypt(item).decode("utf-8") for item in result[3]]
             return version, values, events
         except Exception as exc:
             raise TaintStoreError("Persistent taint observation failed") from exc
