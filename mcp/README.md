@@ -188,7 +188,7 @@ docker compose --profile taint-store up -d redis-taint
 
 The service uses its own persistent volume, password, AOF persistence and
 `maxmemory-policy noeviction`. Its host port is bound to loopback only
-(`127.0.0.1:6380)); the existing collector rate-limiter Redis remains separate
+(`127.0.0.1:6380`); the existing collector rate-limiter Redis remains separate
 and keeps its cache eviction policy.
 
 When the gateway runs directly on the Docker host, point it at the dedicated
