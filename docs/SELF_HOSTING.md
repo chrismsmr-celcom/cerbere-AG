@@ -289,17 +289,58 @@ history. Do not use the collector's rate-limiter Redis for this security state.
 
 ## Upgrading
 
-```bash
-# 1. back up first (see above)
-docker compose exec -T postgres pg_dump -U agentguard agentguard | gzip > cerbere-before-upgrade.sql.gz
+Run these commands from your local `cerbere-AG` repository directory. Back up your
+database and keep a copy of `.env` before upgrading (see [Backup and restore](#backup-and-restore)).
 
-# 2. pull and restart the published application image
+```bash
+# 1. Get the latest source and documentation
+git pull origin main
+
+# 2. Download the latest self-hosted collector image
 docker compose pull collector
+
+# 3. Recreate/update the services with the new image
 docker compose up -d
 
-# 3. check the database schema
+# 4. Confirm that the containers are running
+docker compose ps
+
+# 5. Inspect collector startup logs
+docker compose logs --tail=100 collector
+
+# 6. Check the database migration status
 docker compose exec collector python -m collector.cli migrate --status
 ```
+
+**Important:** never use `docker compose down -v` as an upgrade or troubleshooting
+step. The `-v` option deletes persistent Docker volumes, including your PostgreSQL
+database and the application data volume.
+
+### Verify BYOK after an upgrade
+
+After the collector is running:
+
+1. Open your Cerbere AG dashboard.
+2. Go to **Settings → AI Models**.
+3. Select your LLM provider (for example, DeepSeek or OpenAI).
+4. Enter your provider API key.
+5. Save the configuration and test the connection.
+
+After saving the provider credential, verify that the encryption key was created
+inside the persistent application data volume:
+
+```bash
+docker compose exec collector ls -l /data/agentguard-secrets-encryption.key
+```
+
+The file should exist and have restrictive permissions (`600`). It is created
+automatically on first BYOK use; it will not necessarily exist before the first
+provider credential is saved.
+
+The expected result is that users can save their own LLM provider API keys without
+setting `AGENTGUARD_SECRETS_ENCRYPTION_KEY` themselves. Keep the generated key
+file backed up separately from PostgreSQL. Do not delete the `agentguard_data`
+volume: losing the key makes previously saved BYOK credentials impossible to decrypt.
 
 For production, pin the image in `.env` to a release tag instead of using `latest`:
 
