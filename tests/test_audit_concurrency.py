@@ -193,6 +193,7 @@ def test_distributed_writer_lock_failure_marks_audit_degraded(tmp_path, monkeypa
     assert log.status()["last_error"] == "writer_lock_failed"
     assert not (tmp_path / "audit.jsonl").exists()
 
+
 def test_audit_stats_exposes_degraded_writer_and_checkpoint_health(tmp_path):
     from agentguard.audit import ImmutableAuditLog
 
