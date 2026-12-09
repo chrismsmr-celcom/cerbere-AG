@@ -183,7 +183,7 @@ Security and operational requirements:
 
 - Redis stores Fernet-encrypted taint values and encrypted outbound observation
   history. The encryption key remains in the gateway environment, never in Redis.
-- Tenant/org scope identifiers are SHA-256 hashed before becoming Redis keys;
+- Tenant/org scope identifiers are HMAC-SHA256 pseudonymized before becoming Redis keys;
   exact-value indexes use a keyed HMAC digest.
 - Registration and capacity checks are atomic. Capacity is enforced per
   tenant/org scope; no taint is silently evicted. Saturation blocks inspection.
@@ -193,7 +193,8 @@ Security and operational requirements:
 - Use a **dedicated Redis instance** configured with AOF persistence and
   `maxmemory-policy noeviction`. Do not point this security store at a cache
   configured with LRU/LFU eviction: Redis eviction would erase security state.
-  Back up Redis data and the encryption key separately.
+  Redis Cluster is not supported by this backend yet. Back up Redis data and
+  the encryption key separately.
 - If either setting is missing, startup fails. If Redis is unavailable or an
   operation fails, the gateway blocks rather than falling back to local memory.
 - The default in-memory mode remains available when neither Redis setting is
