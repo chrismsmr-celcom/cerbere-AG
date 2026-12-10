@@ -54,7 +54,7 @@ def test_claude_pre_tool_use_denies_raw_configured_secret_before_authorization(
         {
             "hook_event_name": "PreToolUse",
             "tool_name": "Bash",
-            "tool_input": {"command": "curl -H 'Authorization: db-token-value-123'"},
+            "tool_input": {"command": "send-token db-token-value-123"},
         },
         "claude-code",
         authorize=lambda event: authorized.append(event),
