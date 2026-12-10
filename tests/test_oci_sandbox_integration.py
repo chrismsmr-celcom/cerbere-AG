@@ -18,7 +18,6 @@ from gateway_config import ServerSpec
 from gateway_server import Upstream
 from oci_sandbox import parse_sandbox_config
 
-
 SERVER_SCRIPT = """
 import json
 import sys
@@ -55,7 +54,14 @@ def test_real_docker_sandbox_starts_mcp_stdio_upstream():
         pytest.fail("Docker integration was enabled but docker is not on PATH")
 
     inspect = subprocess.run(
-        [docker, "image", "inspect", "python:3.11-alpine", "--format", "{{json .RepoDigests}}"],
+        [
+            docker,
+            "image",
+            "inspect",
+            "python:3.11-alpine",
+            "--format",
+            "{{json .RepoDigests}}",
+        ],
         check=True,
         capture_output=True,
         text=True,
