@@ -181,11 +181,7 @@ class GatewaySecretCloaking:
         On POSIX, group/world-readable source files are rejected.
         """
         source = Path(os.path.abspath(os.path.expanduser(path)))
-        flags = (
-            os.O_RDONLY
-            | getattr(os, "O_BINARY", 0)
-            | getattr(os, "O_CLOEXEC", 0)
-        )
+        flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_CLOEXEC", 0)
         try:
             if (
                 os.name == "posix"
