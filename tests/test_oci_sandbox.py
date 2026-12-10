@@ -5,6 +5,7 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "mcp"))
 
+from gateway_config import ConfigError, load_config
 from oci_sandbox import (
     SandboxError,
     build_sandbox_command,
@@ -86,3 +87,26 @@ def test_sandbox_rejects_unbounded_resources_and_unsafe_mount_path():
 def test_sandbox_disabled_by_default_for_legacy_configs():
     assert parse_sandbox_config(None, label="fs") is None
     assert parse_sandbox_config(False, label="fs") is None
+
+
+def test_gateway_config_loads_sandbox_and_rejects_invalid_sandbox(tmp_path, monkeypatch):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    raw = {
+        "transport": "stdio",
+        "servers": [{
+            "label": "fs",
+            "command": ["node", "server.js"],
+            "allowed_tools": ["read_file"],
+            "sandbox": {"image": IMAGE, "workspace": str(workspace)}
+        }]
+    }
+    monkeypatch.setenv("CERBERE_GATEWAY_CONFIG_JSON", __import__("json").dumps(raw))
+    config = load_config()
+    assert config.servers[0].sandbox.image == IMAGE
+    assert config.servers[0].sandbox.workspace == str(workspace.resolve())
+
+    raw["servers"][0]["sandbox"]["image"] = "latest"
+    monkeypatch.setenv("CERBERE_GATEWAY_CONFIG_JSON", __import__("json").dumps(raw))
+    with pytest.raises(ConfigError, match="sha256 digest"):
+        load_config()
