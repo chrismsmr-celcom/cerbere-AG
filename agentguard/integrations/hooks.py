@@ -258,7 +258,11 @@ def run_hook(
                 "Raw configured secret material is not accepted in native tool arguments"
             )
 
-        if agent == "claude-code" and event.event_name == "PreToolUse" and has_secret_reference:
+        if (
+            agent == "claude-code"
+            and event.event_name == "PreToolUse"
+            and has_secret_reference
+        ):
             from agentguard.integrations.decision_bridge import enforcement_mode
 
             if enforcement_mode() != "enforce":

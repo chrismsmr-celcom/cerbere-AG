@@ -186,7 +186,6 @@ def test_reference_cli_lists_only_opaque_reference_and_scope(
     assert secret not in output
 
 
-
 def test_native_jit_reference_is_denied_in_observe_mode(
     native_secret_environment, monkeypatch
 ):
