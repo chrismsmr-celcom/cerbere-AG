@@ -141,7 +141,8 @@ def test_file_binding_requires_oci_sandbox_and_stays_outside_workspace(tmp_path)
         "workspace": str(workspace),
     }
     config_path.write_text(json.dumps(base), encoding="utf-8")
-    assert load_config(str(config_path)).servers[0].secret_bindings[0]["source_type"] == "file"
+    loaded = load_config(str(config_path))
+    assert loaded.servers[0].secret_bindings[0]["source_type"] == "file"
 
     base["servers"][0]["secret_bindings"][0]["file"] = str(workspace / "inside-secret")
     config_path.write_text(json.dumps(base), encoding="utf-8")
