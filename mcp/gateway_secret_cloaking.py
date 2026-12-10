@@ -114,8 +114,13 @@ class GatewaySecretCloaking:
                         if not source_path.is_absolute():
                             raise ValueError("Secret source file path must be absolute")
                         if spec.sandbox.workspace:
-                            workspace = Path(spec.sandbox.workspace).resolve(strict=True)
-                            if source_path == workspace or workspace in source_path.parents:
+                            workspace = Path(spec.sandbox.workspace).resolve(
+                                strict=True
+                            )
+                            if (
+                                source_path == workspace
+                                or workspace in source_path.parents
+                            ):
                                 raise ValueError(
                                     "Secret source file must be outside the sandbox workspace"
                                 )
