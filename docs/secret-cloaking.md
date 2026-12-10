@@ -171,18 +171,13 @@ Do not advertise Secret Cloaking as shipped until the end-to-end integration tes
 - The implementation sequence and end-to-end proof requirements are testable.
 
 
-## 14. Current experimental MCP prototype
+## 14. Current opt-in MCP gateway implementation
 
-The current prototype is opt-in through `AGENTGUARD_MCP_SECRET_BINDINGS` and requires `AGENTGUARD_ENFORCEMENT_MODE=enforce`; observe mode is rejected because it cannot guarantee that policy denials prevent secret resolution.
-It registers explicitly named environment variables in the gateway process,
-removes those variables from the upstream subprocess environment, replaces
-matching values in MCP text results with random opaque references, and resolves
-a reference only when it occupies the exact configured tool argument path.
-Resolution happens only after the normal tool-call authorization succeeds and
-is bound to that successful authorization-attempt ID. Registered plaintext
-arguments are rejected before policy evaluation or telemetry. A denied or
-failed resolution blocks forwarding; only one reference is currently allowed
-per tool call to avoid partial multi-reference consumption.
+The current implementation is opt-in through `secret_bindings` in the multi-upstream gateway configuration and requires `AGENTGUARD_ENFORCEMENT_MODE=enforce`; observe mode is rejected because it cannot guarantee that policy denials prevent secret resolution.
+
+It registers explicitly named environment variables in an encrypted SQLite store, removes those variables and gateway key material from upstream subprocess environments, and replaces matching values in plain MCP text results, embedded text resources and textual base64 resource blobs with random opaque references. A reference resolves only when it occupies the exact configured tool argument path. Resolution happens only after the normal tool-call authorization succeeds and is bound to that authorization-attempt ID through a short-lived Ed25519-signed grant. The grant binds identity, reference version, exact tool and argument path, canonical operation digest, audience, expiry and one-use nonce. Grant consumption and the reference use counter are atomic in SQLite. Registered plaintext arguments are rejected before policy evaluation or telemetry. A denied or failed resolution blocks forwarding; only one reference is currently allowed per tool call to avoid partial multi-reference consumption.
+
+The older `agentguard.secret_registry.SecretRegistry` remains a process-local test/prototype primitive; it is not the storage backend used by the current multi-upstream gateway.
 
 Example configuration:
 
@@ -203,13 +198,10 @@ registered source variable is removed from its inherited environment.
 
 - One environment variable maps to one upstream tool and one exact argument path
   per gateway process.
-- The registry and values are process-local and unencrypted; restart loses all
-  registrations. There is no durable rotation/revocation service.
-- The authorization-attempt ID is local correlation, not a signed or persisted
-  policy decision grant.
-- Only MCP text result blocks are cloaked. Images, binary/resource results,
-  direct shell/filesystem/provider calls and paths bypassing this gateway are
-  not covered.
+- Secret values are encrypted at rest in SQLite with AES-256-GCM; AES and Ed25519 private keys remain external to the database. Stable binding identity preserves references and use quotas across gateway restarts when the same protected database and keys are reused.
+- Signed grants are short-lived, audience-bound and consumed once; revocation and use limits are enforced by the store. Operator key rotation, KMS integration, retention cleanup and multi-replica coordination beyond a shared SQLite file remain open.
+- Plain text blocks, embedded text resources and textual base64 resource blobs are cloaked. Images, audio, binary resources and unknown extension blocks are not transformed; the default response inspector blocks opaque content.
+- Direct shell/filesystem/provider calls and paths bypassing this gateway are not covered.
 - The gateway host process and its environment remain trusted. A downstream
   tool that receives a secret can still misuse it.
 - The prototype does not prove universal absence of plaintext from every model
