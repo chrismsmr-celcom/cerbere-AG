@@ -55,7 +55,7 @@ The file path is resolved on the gateway host. The value is registered in the en
 - One final line ending (LF or CRLF) is removed, which supports common mounted-secret file conventions.
 - On POSIX, group-readable, group-writable, world-readable or world-writable files are rejected; use mode `0600` or stricter.
 - Windows ACLs are not inspected by this implementation. Administrators must restrict the file ACL to the gateway service identity and trusted administrators.
-- The source file is read at gateway startup. Replacing the file does not rotate the stored secret in a running gateway; restart after controlled source rotation, then revoke/retire the old reference according to policy.
+- The source file is read at gateway startup. Replacing the file does not rotate the stored secret in a running gateway. After a controlled source-file change and gateway restart, the stable binding detects the changed value, revokes the previous stored reference and registers a new one; references issued before rotation must no longer resolve.
 
 The upstream receives the plaintext only in the exact authorized tool argument after policy allows the operation. The gateway does not pass the source file path or file contents through the upstream environment.
 
