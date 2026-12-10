@@ -46,7 +46,7 @@ def parse_sandbox_config(raw: Any, *, label: str) -> SandboxConfig | None:
     if not isinstance(raw, dict):
         raise SandboxError(f"Server '{label}': sandbox must be an object")
     runtime = raw.get("runtime", "docker")
-    if runtime not in {"docker", "podman"}:
+    if not isinstance(runtime, str) or runtime not in {"docker", "podman"}:
         raise SandboxError(
             f"Server '{label}': sandbox runtime must be docker or podman"
         )
@@ -56,7 +56,7 @@ def parse_sandbox_config(raw: Any, *, label: str) -> SandboxConfig | None:
             f"Server '{label}': sandbox image must be pinned by sha256 digest"
         )
     network = raw.get("network", "none")
-    if network not in {"none", "bridge"}:
+    if not isinstance(network, str) or network not in {"none", "bridge"}:
         raise SandboxError(f"Server '{label}': sandbox network must be none or bridge")
     memory = raw.get("memory", "512m")
     if not isinstance(memory, str) or not _MEMORY.fullmatch(memory):
