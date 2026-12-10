@@ -133,7 +133,9 @@ def withhold_value(value: Any) -> Any:
             safe_key = (
                 key
                 if isinstance(key, str) and key in _SAFE_OUTPUT_KEYS
-                else f"withheld_{index}" if isinstance(key, str) else key
+                else f"withheld_{index}"
+                if isinstance(key, str)
+                else key
             )
             output[safe_key] = withhold_value(item)
         return output
