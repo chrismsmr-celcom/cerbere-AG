@@ -32,7 +32,7 @@ Cerbere already has useful building blocks, but they do not yet implement Secret
 | `agentguard/taint.py` | Pattern-based classification and in-process tracking of sensitive values; default rules can deny secret data at external sinks | Does not replace values in model-visible tool results or provide a scoped secret-reference registry |
 | `agentguard/masking.py` | Redacts sensitive strings in spans before collector transmission; HMAC tokens are irreversible in default `redact` mode | Operates on telemetry payloads, not as a universal prompt/tool-result transformation |
 | `agentguard/vault.py` | Incident-only sealed capture: SDK encrypts to a collector-held public key; a human administrator can reveal during the incident TTL | Not a general-purpose runtime secret store and not a just-in-time reinjection service |
-| Native hooks | Normalize selected host events and authorize pre-tool actions through the shared decision bridge | Current adapters do not universally rewrite tool results before those results reach the model |
+| Native hooks | Normalize selected host events, authorize pre-tool actions, reject configured raw secrets in tool arguments, and apply host-specific result handling | Claude Code rewrites supported PostToolUse results; Codex withholds a secret-bearing PostToolUse result; Cursor has no result hook in this adapter. Coverage is experimental and environment-source-only |
 | MCP gateway | Can enforce calls routed through the gateway | Cannot protect direct tool, shell, filesystem or provider paths that bypass it |
 
 **Important:** enabling span masking or incident capture does not mean secrets are hidden from the model. The current native hook adapters also do not provide universal interception of file/environment read results.
