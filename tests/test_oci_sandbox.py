@@ -187,7 +187,11 @@ def test_upstream_connect_launches_oci_runtime_instead_of_host_command(monkeypat
     )
     upstream = Upstream(
         spec,
-        env={"PATH": "/usr/bin", "DOCKER_HOST": "unix:///run/user/1000/docker.sock", "GITHUB_TOKEN": "host-secret"},
+        env={
+            "PATH": "/usr/bin",
+            "DOCKER_HOST": "unix:///run/user/1000/docker.sock",
+            "GITHUB_TOKEN": "host-secret",
+        },
     )
     asyncio.run(upstream.connect())
     params = captured["params"]
