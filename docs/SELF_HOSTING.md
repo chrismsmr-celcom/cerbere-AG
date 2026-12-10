@@ -12,7 +12,7 @@ agents' prompts, tool calls and decisions stay in your PostgreSQL database.
 ## Quick start (about 5 minutes)
 
 ```bash
-git clone https://github.com/chrismsmr-celcom/cerbere-AG.git
+git clone https://github.com/christopherdikesa/cerbere-AG.git
 cd cerbere-AG
 
 ./scripts/selfhost-init.sh            # writes .env with random secrets
@@ -37,7 +37,7 @@ running before continuing. The Docker CLI must be available in PowerShell.
 **1. Clone the repository and enter its directory:**
 
 ```powershell
-git clone https://github.com/chrismsmr-celcom/cerbere-AG.git
+git clone https://github.com/christopherdikesa/cerbere-AG.git
 Set-Location cerbere-AG
 ```
 
@@ -408,7 +408,7 @@ volume: losing the key makes previously saved BYOK credentials impossible to dec
 For production, pin the image in `.env` to a release tag instead of using `latest`:
 
 ```dotenv
-CERBERE_IMAGE=ghcr.io/chrismsmr-celcom/cerbere-ag:vX.Y.Z
+CERBERE_IMAGE=ghcr.io/christopherdikesa/cerbere-ag:vX.Y.Z
 ```
 
 To roll back, change that value to the previous release tag, then run `docker compose pull collector` and `docker compose up -d`. If the newer release already migrated the database, restore the pre-upgrade backup first; older code cannot safely run against a newer schema.
