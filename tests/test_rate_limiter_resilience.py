@@ -19,12 +19,14 @@ def test_limiter_storage_errors_are_not_swallowed_or_fallbacked(app):
     assert app.config["RATELIMIT_IN_MEMORY_FALLBACK_ENABLED"] is False
 
     with app.test_request_context("/__test_rate_limiter_storage_error"):
-        response = app.handle_user_exception(StorageError("redis storage failed"))
+        response = app.make_response(
+            app.handle_user_exception(StorageError("redis storage failed"))
+        )
     assert response.status_code == 503
     assert response.get_json() == {"error": "rate_limit_backend_unavailable"}
 
     with app.test_request_context("/__test_rate_limiter_redis_error"):
-        response = app.handle_user_exception(RedisError("redis OOM"))
+        response = app.make_response(app.handle_user_exception(RedisError("redis OOM")))
     assert response.status_code == 503
     assert response.get_json() == {"error": "rate_limit_backend_unavailable"}
 
