@@ -261,7 +261,9 @@ def load_config(path: str | None = None) -> GatewayConfig:
                     raise ConfigError(
                         f"Server '{label}': file-backed secret bindings require an OCI sandbox"
                     )
-                source_path = Path(source["source_id"]).expanduser().resolve(strict=False)
+                # Normalize without resolving symlinks; the runtime opener rejects
+                # a symlink at the final path component with O_NOFOLLOW.
+                source_path = Path(os.path.abspath(os.path.expanduser(source["source_id"])))
                 if sandbox_config.workspace:
                     workspace = Path(sandbox_config.workspace).resolve(strict=True)
                     if source_path == workspace or workspace in source_path.parents:
