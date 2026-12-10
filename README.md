@@ -208,6 +208,7 @@ The native hooks delegate to the existing AgentGuard SDK and policy engine; they
 | **LangChain / LangGraph** | `guard_llm_call` around the model call | [`examples/langchain_example.py`](examples/langchain_example.py) |
 | **CrewAI** | `guard_tool_call` around each tool, tool allowlist as policy | [`examples/crewai_example.py`](examples/crewai_example.py) (follows the documented CrewAI API, not run in CI) |
 | **Claude Code** | Native PreToolUse hook + MCP | [Hook setup](docs/coding-agent-integrations.md) · snippet below |
+| **Native Secret Cloaking** | Explicit environment-backed native hook filtering | [Setup, host differences and limits](docs/coding-agent-integrations.md#native-secret-cloaking-environment-sources) |
 | **Cursor** | Native tool, shell and MCP hooks + MCP | [Hook setup](docs/coding-agent-integrations.md) · snippet below |
 | **OpenAI, Anthropic, DeepSeek SDKs** | Decorators around your call | [`examples/example_agent.py`](examples/example_agent.py) |
 
