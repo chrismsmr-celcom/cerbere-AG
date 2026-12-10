@@ -146,6 +146,63 @@ pip install "cerbere-ag-mcp[gateway-http,gateway-redis,secret-cloaking]"   # HTT
 }
 ```
 
+### OCI Linux Sandbox (per upstream)
+
+A server entry may opt into an OCI sandbox. This launches the MCP upstream inside
+Docker or Podman and keeps the gateway process outside that container. The sandbox
+is intentionally opt-in for backwards compatibility; an upstream without a
+`sandbox` object still launches as a normal local subprocess.
+
+```json
+{
+  "label": "filesystem",
+  "command": ["node", "/opt/mcp/server.js", "/workspace"],
+  "allowed_tools": ["read_file", "list_directory"],
+  "sandbox": {
+    "runtime": "docker",
+    "image": "registry.example/mcp-filesystem@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "workspace": "/srv/agent-workspace",
+    "mount_path": "/workspace",
+    "workspace_read_only": true,
+    "network": "none",
+    "memory": "512m",
+    "cpus": 1,
+    "pids_limit": 128,
+    "user": "10001:10001",
+    "env_allowlist": []
+  }
+}
+```
+
+Replace the example image digest with the real digest of an image you have
+already pulled. The gateway uses `--pull=never`; it will not fetch mutable tags
+or silently update the image. The command and its arguments run inside that
+image. The workspace is the only host path mounted, read-only by default. Set
+`workspace_read_only: false` only when the upstream must write to that directory.
+No host home directory, Docker socket, or other host paths are mounted.
+
+The default profile applies a read-only root filesystem, non-root UID/GID,
+dropped Linux capabilities, `no-new-privileges`, the runtime's default seccomp
+profile, a private PID namespace with a PID limit, CPU and memory limits, and a
+no-network namespace. `/tmp` is a bounded tmpfs mounted with `noexec`,
+`nosuid` and `nodev`. Only names in `env_allowlist` are passed into the
+container. The OCI CLI itself receives only the small host-side environment
+needed to locate a rootless runtime or daemon; that environment is not copied
+into the container.
+
+`network: "bridge"` explicitly enables the runtime's default bridged network
+and should be used only when the upstream requires outbound access. `host`,
+`none` alternatives, arbitrary runtime flags and root users are rejected.
+The image must be pinned by a SHA-256 digest; missing runtime, invalid config,
+missing allowlisted variables or missing workspace paths stop gateway startup.
+
+**Host boundary:** use rootless Docker or rootless Podman where possible. A
+rootful Docker daemon remains a privileged host trust boundary; the container
+profile does not protect against a compromised daemon or kernel. Never mount
+`/var/run/docker.sock` into an upstream container. This MVP has not yet been
+validated by a dedicated container-escape test suite; treat it as defense in
+depth, not as a substitute for host isolation or mandatory access controls.
+
 Règles de validation (fail-closed au démarrage) :
 
 - chaque serveur doit avoir un `label` unique, une `command` non vide et une

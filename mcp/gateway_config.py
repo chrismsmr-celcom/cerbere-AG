@@ -45,6 +45,8 @@ import os
 from dataclasses import dataclass, field
 from typing import Any
 
+from oci_sandbox import SandboxConfig, SandboxError, parse_sandbox_config
+
 from agentguard.tool_contracts import DataClass, ToolContract, ToolContractRegistry
 
 
@@ -60,6 +62,7 @@ class ServerSpec:
     budget: float | None = None
     external: bool = False  # si true : taint tracking bloque tout secret en entrée
     secret_bindings: list[dict[str, Any]] = field(default_factory=list)
+    sandbox: SandboxConfig | None = None
 
     @property
     def allow_all(self) -> bool:
@@ -229,6 +232,10 @@ def load_config(path: str | None = None) -> GatewayConfig:
                     "max_uses": max_uses,
                 }
             )
+        try:
+            sandbox_config = parse_sandbox_config(entry.get("sandbox"), label=label)
+        except SandboxError as exc:
+            raise ConfigError(str(exc)) from exc
         servers.append(
             ServerSpec(
                 label=label,
@@ -239,6 +246,7 @@ def load_config(path: str | None = None) -> GatewayConfig:
                 else None,
                 external=bool(entry.get("external", False)),
                 secret_bindings=validated_bindings,
+                sandbox=sandbox_config,
             )
         )
 
