@@ -8,7 +8,7 @@ Cerbere integrates with the documented Codex command-hook protocol. The adapter 
 |---|---|---|
 | `PreToolUse` | Evaluate tool arguments before the host executes the tool | Yes: allow or deny |
 | `PermissionRequest` | Evaluate the pending permission request | Yes: allow or deny the request |
-| `PostToolUse` | Record a bounded result event | No: the action has already run |
+| `PostToolUse` | Record a bounded result event; withhold results containing configured raw secrets | No: the action has already run |
 | `SessionStart`, `SessionEnd` | Record session lifecycle | No |
 | `SubagentStart`, `SubagentStop` | Record subagent lifecycle | No |
 
@@ -63,7 +63,42 @@ approval and telemetry failure semantics.
 - Codex hooks run alongside other matching hooks. A separate hook may still run even when Cerbere denies.
 - Do not treat hooks as a replacement for Codex sandboxing, least-privilege OS permissions, or network controls.
 
-The adapter intentionally does not ingest raw tool responses or transcript contents. It records bounded metadata and the host session ID for event correlation.
+The adapter does not send raw tool responses to the collector. It records bounded metadata and the host session ID for event correlation.
+
+## Native Secret Cloaking
+
+Configure environment-variable **names** whose values must never appear in the
+model-visible tool input or result:
+
+```bash
+export AGENTGUARD_SECRET_ENV_VARS="DATABASE_URL,INTERNAL_API_TOKEN"
+```
+
+PowerShell:
+
+```powershell
+$env:AGENTGUARD_SECRET_ENV_VARS = "DATABASE_URL,INTERNAL_API_TOKEN"
+```
+
+The selected variables must be inherited by the Codex hook process, must exist,
+and must contain at least four characters. If a configured source is missing
+or invalid, pre-tool calls are denied and PostToolUse results are blocked.
+
+- `PreToolUse` and `PermissionRequest`: raw configured secret material in
+  tool arguments is denied before execution.
+- `PostToolUse`: if the result contains a configured secret, Cerbere returns
+  Codex's supported blocking feedback response. This replaces the raw result
+  presented to the model; it does not undo the completed tool action.
+- Codex's current command-hook protocol does not support arbitrary
+  `updatedMCPToolOutput` replacement. Cerbere therefore withholds the entire
+  result rather than returning a partially rewritten result.
+
+This filter handles explicitly configured UTF-8 environment values in
+JSON-compatible text. It does not discover unknown secrets or scan binary,
+encoded, compressed, image or audio data. It does not scrub host logs or
+third-party telemetry that captured the original tool result before the hook.
+Use environment expansion in commands rather than pasting secret values into
+prompts or tool arguments.
 
 ## Verify
 
