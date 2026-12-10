@@ -123,3 +123,78 @@ def test_gateway_config_loads_sandbox_and_rejects_invalid_sandbox(
     monkeypatch.setenv("CERBERE_GATEWAY_CONFIG_JSON", __import__("json").dumps(raw))
     with pytest.raises(ConfigError, match="sha256 digest"):
         load_config()
+
+
+def test_upstream_connect_launches_oci_runtime_instead_of_host_command(monkeypatch):
+    import asyncio
+    import types
+
+    import oci_sandbox
+    from gateway_config import ServerSpec
+    from gateway_server import Upstream
+
+    captured = {}
+
+    class FakeParameters:
+        def __init__(self, command, args, env):
+            self.command = command
+            self.args = args
+            self.env = env
+
+    class FakeContext:
+        async def __aenter__(self):
+            return object(), object()
+
+        async def __aexit__(self, *_):
+            return None
+
+    class FakeSession:
+        def __init__(self, *_):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_):
+            return None
+
+        async def initialize(self):
+            return None
+
+    def fake_stdio_client(params):
+        captured["params"] = params
+        return FakeContext()
+
+    mcp_module = types.ModuleType("mcp")
+    mcp_module.ClientSession = FakeSession
+    mcp_module.StdioServerParameters = FakeParameters
+    client_module = types.ModuleType("mcp.client")
+    stdio_module = types.ModuleType("mcp.client.stdio")
+    stdio_module.stdio_client = fake_stdio_client
+    monkeypatch.setitem(sys.modules, "mcp", mcp_module)
+    monkeypatch.setitem(sys.modules, "mcp.client", client_module)
+    monkeypatch.setitem(sys.modules, "mcp.client.stdio", stdio_module)
+    monkeypatch.setattr(oci_sandbox.shutil, "which", lambda _: "/usr/bin/docker")
+
+    sandbox = parse_sandbox_config({"image": IMAGE}, label="fs")
+    spec = ServerSpec(
+        label="fs",
+        command=["node", "server.js"],
+        allowed_tools=["read_file"],
+        sandbox=sandbox,
+    )
+    upstream = Upstream(
+        spec,
+        env={"PATH": "/usr/bin", "DOCKER_HOST": "unix:///run/user/1000/docker.sock", "GITHUB_TOKEN": "host-secret"},
+    )
+    asyncio.run(upstream.connect())
+    params = captured["params"]
+    assert params.command == "/usr/bin/docker"
+    assert params.args[0:4] == ["run", "--rm", "-i", "--pull=never"]
+    assert params.args[-4:] == [IMAGE, "--", "node", "server.js"]
+    assert params.env == {
+        "PATH": "/usr/bin",
+        "DOCKER_HOST": "unix:///run/user/1000/docker.sock",
+    }
+    assert "GITHUB_TOKEN" not in params.env
+    asyncio.run(upstream.close())
