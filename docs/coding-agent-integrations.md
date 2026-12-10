@@ -70,6 +70,18 @@ settings rather than replacing the file:
           }
         ]
       }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cerbere-agent-hook --agent claude-code",
+            "timeout": 30
+          }
+        ]
+      }
     ]
   }
 }
