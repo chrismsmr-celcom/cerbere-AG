@@ -14,6 +14,24 @@ from typing import Any
 
 _REDACTION = "[[CERBERE_SECRET_REDACTED]]"
 _ENV_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+_SAFE_OUTPUT_KEYS = {
+    "stdout",
+    "stderr",
+    "interrupted",
+    "isImage",
+    "type",
+    "text",
+    "content",
+    "isError",
+    "structuredContent",
+    "mimeType",
+    "resource",
+    "uri",
+    "blob",
+    "annotations",
+    "meta",
+    "_meta",
+}
 
 
 @dataclass(frozen=True)
@@ -112,7 +130,11 @@ def withhold_value(value: Any) -> Any:
     if isinstance(value, Mapping):
         output = {}
         for index, (key, item) in enumerate(value.items()):
-            safe_key = f"withheld_{index}" if isinstance(key, str) else key
+            safe_key = (
+                key
+                if isinstance(key, str) and key in _SAFE_OUTPUT_KEYS
+                else f"withheld_{index}" if isinstance(key, str) else key
+            )
             output[safe_key] = withhold_value(item)
         return output
     return value
