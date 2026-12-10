@@ -18,6 +18,8 @@ dans les spans ("mcp:<label>:<tool>" côté AgentGuard).
 from __future__ import annotations
 
 import argparse
+import base64
+import binascii
 import asyncio
 import contextvars
 import hashlib
@@ -771,14 +773,55 @@ class CerbereGateway:
                             identity, label, item_text
                         )
                         if safe_text != item_text:
-                            if hasattr(item, "model_copy"):
-                                item = item.model_copy(update={"text": safe_text})
-                            elif hasattr(item, "copy"):
-                                item = item.copy(update={"text": safe_text})
-                            else:
-                                raise RuntimeError(
-                                    "Unsupported MCP content type for safe secret cloaking"
+                            item = inspector._replace(item, text=safe_text)
+
+                    # EmbeddedResource carries its model-visible text one level
+                    # below the content block. Cloak it before generic response
+                    # inspection, which cannot know operator-registered values.
+                    embedded = getattr(item, "resource", None)
+                    if embedded is not None:
+                        resource_text = getattr(embedded, "text", None)
+                        if isinstance(resource_text, str):
+                            safe_resource_text = self.secret_cloaking.cloak_text(
+                                identity, label, resource_text
+                            )
+                            if safe_resource_text != resource_text:
+                                embedded = inspector._replace(
+                                    embedded, text=safe_resource_text
                                 )
+                                item = inspector._replace(item, resource=embedded)
+                        else:
+                            # Textual resource blobs are base64 on the MCP wire.
+                            # Decode only declared textual MIME types; malformed
+                            # or binary resources remain subject to the inspector's
+                            # existing fail-closed opaque-content policy.
+                            blob = getattr(embedded, "blob", None)
+                            mime = (
+                                getattr(embedded, "mimeType", None)
+                                or getattr(embedded, "mime_type", None)
+                                or ""
+                            )
+                            if isinstance(blob, str) and inspector._is_textual_mime(mime):
+                                try:
+                                    decoded = base64.b64decode(
+                                        blob, validate=True
+                                    ).decode("utf-8")
+                                except (ValueError, UnicodeDecodeError, binascii.Error):
+                                    decoded = None
+                                if decoded is not None:
+                                    safe_blob_text = self.secret_cloaking.cloak_text(
+                                        identity, label, decoded
+                                    )
+                                    if safe_blob_text != decoded:
+                                        embedded = inspector._replace(
+                                            embedded,
+                                            blob=base64.b64encode(
+                                                safe_blob_text.encode("utf-8")
+                                            ).decode("ascii"),
+                                        )
+                                        item = inspector._replace(
+                                            item, resource=embedded
+                                        )
                     protected_content.append(item)
                 content, content_findings = inspector.inspect_content_with_findings(
                     protected_content, scope=taint_scope
