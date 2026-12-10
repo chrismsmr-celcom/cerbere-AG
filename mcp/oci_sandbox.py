@@ -97,8 +97,6 @@ def parse_sandbox_config(raw: Any, *, label: str) -> SandboxConfig | None:
         raise SandboxError(f"Server '{label}': sandbox env_allowlist must contain environment names")
     if len(set(env_allowlist)) != len(env_allowlist):
         raise SandboxError(f"Server '{label}': sandbox env_allowlist contains duplicates")
-    if env_allowlist and workspace is None and raw.get("workspace_read_only") not in (None, True, False):
-        raise SandboxError(f"Server '{label}': invalid workspace_read_only")
     return SandboxConfig(
         runtime=runtime,
         image=image,
@@ -151,4 +149,16 @@ def build_sandbox_command(
     for name, value in forwarded.items():
         args.extend(["--env", f"{name}={value}"])
     args.extend([config.image, "--", *command])
-    return executable, args, {}
+    # These variables configure the host-side OCI CLI only; they are never
+    # passed into the container unless separately named in env_allowlist.
+    runtime_env = {
+        name: str(source_env[name])
+        for name in (
+            "HOME", "PATH", "DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CONFIG",
+            "DOCKER_TLS_VERIFY", "DOCKER_CERT_PATH", "CONTAINER_HOST",
+            "CONTAINERS_CONF", "REGISTRY_AUTH_FILE", "XDG_RUNTIME_DIR",
+            "TMPDIR",
+        )
+        if name in source_env
+    }
+    return executable, args, runtime_env
