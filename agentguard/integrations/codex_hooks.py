@@ -164,7 +164,12 @@ def run_codex_hook(
             contains_raw_secret,
         )
 
-        cloaker = NativeSecretCloaker.from_environment()
+        cloaking_event = event.event_kind == "tool.pre" or event_name == "PostToolUse"
+        cloaker = (
+            NativeSecretCloaker.from_environment()
+            if cloaking_event
+            else NativeSecretCloaker(secrets=())
+        )
         if event.event_kind == "tool.pre" and cloaker.enabled:
             if contains_raw_secret(event.arguments, cloaker):
                 raise PermissionError(
