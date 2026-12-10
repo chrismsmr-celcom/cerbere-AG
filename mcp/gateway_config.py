@@ -205,9 +205,13 @@ def load_config(path: str | None = None) -> GatewayConfig:
                     f"Server '{label}': each secret binding requires a non-empty "
                     "source, 'tool' and 'argument_path'"
                 )
-            if source_type == "file" and not Path(file_path).expanduser().is_absolute():
+            if source_type == "file" and (
+                not isinstance(file_path, str)
+                or not file_path.strip()
+                or not Path(file_path).expanduser().is_absolute()
+            ):
                 raise ConfigError(
-                    f"Server '{label}': secret binding file path must be absolute"
+                    f"Server '{label}': secret binding file path must be an absolute path"
                 )
             source_key = (source_type, source_id)
             if source_key in seen_sources:
