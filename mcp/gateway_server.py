@@ -477,8 +477,6 @@ class CerbereGateway:
                     f"Server '{label}' is not allowed for this agent identity"
                 )
 
-            spec = config.server(label)
-
             guard = guards.get(identity)
             guard.guard_tool_call(
                 f"mcp:{label}:{tool}",
