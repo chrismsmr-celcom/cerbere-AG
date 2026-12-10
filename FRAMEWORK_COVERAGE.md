@@ -20,8 +20,8 @@ The detailed, maintained status and event boundaries live in
 | Custom Python agents | AgentGuard SDK and decorators | **Available** | Only LLM and tool execution points explicitly wrapped by the application |
 | MCP clients | Cerbere advisory MCP server | **Available** | Security checks the agent explicitly invokes; not automatic interception |
 | MCP clients | Cerbere MCP Gateway | **Available** | MCP tool calls routed through the configured gateway; configured response inspection |
-| Claude Code | Native PreToolUse hook | **Experimental** | Matched pre-tool events received by the hook |
-| Cursor | Native hooks | **Experimental** | Configured preToolUse, beforeShellExecution and beforeMCPExecution events |
+| Claude Code | Native PreToolUse + PostToolUse hooks | **Experimental** | Pre-tool authorization; configured environment-secret rejection in arguments; supported PostToolUse output rewriting |
+| Cursor | Native hooks | **Experimental** | Configured preToolUse, beforeShellExecution and beforeMCPExecution; configured environment-secret rejection in inputs; no result rewriting |
 | Gemini CLI, Copilot, OpenCode, Cline, Continue, Goose, OpenHands and other MCP clients | Standard MCP connection | **Protocol-compatible** | Only calls routed through the configured MCP server or gateway |
 | OpenAI Codex | Native lifecycle adapter | **Planned** | No native adapter shipped |
 | LangChain / LangGraph, CrewAI, OpenAI Agents SDK, Google ADK, Pydantic AI | Framework-specific adapters | **Planned** | Use the documented Python SDK instrumentation patterns only where the application explicitly wraps execution |
