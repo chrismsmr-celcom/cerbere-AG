@@ -9,7 +9,7 @@ name: mcp
 on:
   push:
     branches: [main]
-    paths: ["mcp/**", "tests/test_gateway*.py", "tests/test_mcp_gateway*.py", "tests/test_server_budget_ledger.py", ".github/workflows/mcp.yml"]
+    paths: ["mcp/**", "tests/test_gateway*.py", "tests/test_mcp_gateway*.py", "tests/test_server_budget_ledger.py", "tests/test_oci_sandbox*.py", ".github/workflows/mcp.yml"]
     tags: ["v*"]
   pull_request:
     paths: ["mcp/**", "tests/test_gateway*.py", "tests/test_mcp_gateway*.py", "tests/test_server_budget_ledger.py", ".github/workflows/mcp.yml"]
@@ -56,7 +56,16 @@ jobs:
                  tests/test_mcp_gateway_secret_cloaking.py \
                  tests/test_mcp_gateway_stdio_secret_cloaking.py \
                  tests/test_mcp_gateway_multi_upstream_secret_cloaking_e2e.py \
-                 tests/test_server_budget_ledger.py -v
+                 tests/test_server_budget_ledger.py \
+                 tests/test_oci_sandbox.py -v
+
+      - name: Pull immutable image for OCI sandbox integration
+        run: docker pull python:3.11-alpine
+
+      - name: Real Docker MCP stdio sandbox smoke test
+        env:
+          AGENTGUARD_SANDBOX_INTEGRATION: "1"
+        run: pytest tests/test_oci_sandbox_integration.py -v
 
       - name: Smoke stdio (config inline, fail-closed attendu sans amont)
         run: |
