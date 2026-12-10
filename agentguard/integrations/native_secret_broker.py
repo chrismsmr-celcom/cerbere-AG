@@ -312,7 +312,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     try:
         json.dump(broker.list_references(), sys.stdout, indent=2)
-        sys.stdout.write("\\n")
+        sys.stdout.write("\n")
     finally:
         broker.close()
     return 0
