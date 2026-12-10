@@ -20,8 +20,13 @@ from __future__ import annotations
 import argparse
 import asyncio
 import contextvars
+import hashlib
 import json
+import math
+import os
 import sys
+import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 from uuid import uuid4
@@ -69,48 +74,247 @@ def resolve_http_identity(
 # Tarif blended par défaut (USD / million de tokens) pour le budget par serveur.
 DEFAULT_PRICE_PER_MTOK = 3.0
 
+_RESERVE_SCRIPT = """
+local expired = redis.call('ZRANGEBYSCORE', KEYS[4], '-inf', ARGV[1])
+for _, rid in ipairs(expired) do
+  local amount = tonumber(redis.call('HGET', KEYS[3], rid) or '0')
+  if amount > 0 then redis.call('INCRBYFLOAT', KEYS[2], -amount) end
+  redis.call('HDEL', KEYS[3], rid)
+  redis.call('ZREM', KEYS[4], rid)
+end
+local spent = tonumber(redis.call('GET', KEYS[1]) or '0')
+local reserved = tonumber(redis.call('GET', KEYS[2]) or '0')
+local amount = tonumber(ARGV[2])
+if spent + reserved + amount > tonumber(ARGV[3]) + 0.000000000001 then
+  return {0, spent}
+end
+redis.call('HSET', KEYS[3], ARGV[4], ARGV[2])
+redis.call('ZADD', KEYS[4], ARGV[5], ARGV[4])
+redis.call('INCRBYFLOAT', KEYS[2], ARGV[2])
+return {1, spent}
+"""
+
+_SETTLE_SCRIPT = """
+local state = redis.call('GET', KEYS[5])
+local spent = tonumber(redis.call('GET', KEYS[1]) or '0')
+if state then
+  if state == 'settled' then return {2, spent} end
+  return {-1, spent}
+end
+local reserved = tonumber(redis.call('HGET', KEYS[3], ARGV[1]) or '0')
+if reserved > 0 then
+  redis.call('INCRBYFLOAT', KEYS[2], -reserved)
+  redis.call('HDEL', KEYS[3], ARGV[1])
+  redis.call('ZREM', KEYS[4], ARGV[1])
+end
+local total = tonumber(redis.call('INCRBYFLOAT', KEYS[1], ARGV[2]))
+redis.call('SET', KEYS[5], 'settled', 'EX', ARGV[3])
+return {1, total}
+"""
+
+_RELEASE_SCRIPT = """
+local state = redis.call('GET', KEYS[5])
+if state then
+  if state == 'released' then return 2 end
+  return 0
+end
+local reserved = tonumber(redis.call('HGET', KEYS[3], ARGV[1]) or '0')
+if reserved > 0 then
+  redis.call('INCRBYFLOAT', KEYS[2], -reserved)
+  redis.call('HDEL', KEYS[3], ARGV[1])
+  redis.call('ZREM', KEYS[4], ARGV[1])
+end
+redis.call('SET', KEYS[5], 'released', 'EX', ARGV[2])
+return 1
+"""
+
 
 class ServerBudgetLedger:
-    """Budget USD par (identité, serveur amont).
+    """Atomic per-agent/upstream budget ledger; Redis enables durable shared state."""
 
-    Estimation heuristique : ~4 caractères par token, tarif blended
-    configurable (défaut 3 $/Mtok). Volontairement conservateur : le but
-    est de borner le coût d'un serveur bruyant, pas de facturer au token.
-    Fail-closed : budget épuisé ⇒ SecurityException avant tout forward.
-    """
+    RESERVATION_TTL = 86400
+    DONE_TTL = 86400
 
-    def __init__(self, price_per_mtok: float = DEFAULT_PRICE_PER_MTOK) -> None:
-        self._spent: dict[tuple[str, str], float] = {}
-        self._price_per_token = price_per_mtok / 1_000_000.0
+    def __init__(self, price_per_mtok: float = DEFAULT_PRICE_PER_MTOK,
+                 redis_url: str | None = None, key_prefix: str = "cerbere:budget:v1",
+                 redis_client: Any | None = None) -> None:
+        if not math.isfinite(float(price_per_mtok)) or float(price_per_mtok) < 0:
+            raise ValueError("price_per_mtok must be finite and non-negative")
+        if not key_prefix or any(ch.isspace() for ch in key_prefix):
+            raise ValueError("key_prefix must be a non-empty token")
+        self._price_per_token = float(price_per_mtok) / 1_000_000.0
+        self._prefix = key_prefix
+        self._redis = redis_client
+        self._lock = threading.RLock()
+        self._spent: dict[str, float] = {}
+        self._reserved: dict[str, float] = {}
+        self._reservations: dict[str, dict[str, Any]] = {}
+        self._done: dict[str, tuple[str, float]] = {}
+        if self._redis is None and redis_url:
+            try:
+                import redis
+                self._redis = redis.Redis.from_url(
+                    redis_url, socket_timeout=2.0, decode_responses=True
+                )
+                self._redis.ping()
+            except Exception as exc:
+                raise RuntimeError(
+                    "Configured budget Redis is unavailable; refusing memory fallback"
+                ) from exc
+
+    @staticmethod
+    def _identity(agent_id: str) -> dict[str, Any]:
+        return {"tenant_id": "default", "org_id": "default", "agent_id": agent_id}
+
+    def _scope(self, identity: dict[str, Any], label: str) -> str:
+        parts = [identity.get("tenant_id", "default"),
+                 identity.get("org_id", "default"),
+                 identity.get("agent_id", "default"), label]
+        return hashlib.sha256(json.dumps(parts, ensure_ascii=False).encode()).hexdigest()
+
+    def _keys(self, scope: str) -> tuple[str, str, str, str, str]:
+        root = f"{self._prefix}:{{{scope}}}"
+        return (root + ":spent", root + ":reserved", root + ":reservations",
+                root + ":expiry", root + ":done")
+
+    @property
+    def redis_available(self) -> bool:
+        return self._redis is not None
 
     @staticmethod
     def _texts(*parts: Any) -> str:
-        out: list[str] = []
-        for p in parts:
-            if isinstance(p, str) and p:
-                out.append(p)
-        return " ".join(out)
+        return " ".join(p for p in parts if isinstance(p, str) and p)
 
     def estimate_usd(self, *texts: Any) -> float:
-        total_chars = len(self._texts(*texts))
-        return (total_chars / 4.0) * self._price_per_token
+        return (len(self._texts(*texts)) / 4.0) * self._price_per_token
+
+    def _prune(self, scope: str, now: float) -> None:
+        expired = [rid for rid, row in self._reservations.items()
+                   if row["scope"] == scope and row["expires"] <= now]
+        for rid in expired:
+            row = self._reservations.pop(rid)
+            self._reserved[scope] = max(0.0, self._reserved.get(scope, 0.0) - row["amount"])
+            self._done[rid] = ("expired", now + self.DONE_TTL)
+        for rid, (_state, expiry) in list(self._done.items()):
+            if expiry <= now:
+                self._done.pop(rid, None)
+
+    def reserve(self, identity: dict[str, Any], label: str, budget: float,
+                estimated_cost: float) -> dict[str, Any] | None:
+        budget, amount = float(budget), max(float(estimated_cost), 0.000001)
+        if not math.isfinite(budget) or budget < 0 or not math.isfinite(amount):
+            raise ValueError("budget and estimated_cost must be finite")
+        scope, rid, now = self._scope(identity, label), uuid4().hex, time.time()
+        expiry = now + self.RESERVATION_TTL
+        if self._redis is not None:
+            keys = self._keys(scope)
+            try:
+                result = self._redis.eval(_RESERVE_SCRIPT, 4, *keys[:4],
+                                          now, amount, budget, rid, expiry)
+            except Exception as exc:
+                raise SecurityException("Budget backend unavailable; blocked fail-closed") from exc
+            if int(result[0]) != 1:
+                return None
+        else:
+            with self._lock:
+                self._prune(scope, now)
+                spent, reserved = self._spent.get(scope, 0.0), self._reserved.get(scope, 0.0)
+                if spent + reserved + amount > budget + 1e-12:
+                    return None
+                self._reserved[scope] = reserved + amount
+                self._reservations[rid] = {"scope": scope, "amount": amount, "expires": expiry}
+        return {"reservation_id": rid, "scope": scope, "amount": amount}
+
+    def settle(self, reservation: dict[str, Any], actual_cost: float, budget: float) -> bool:
+        actual, budget = max(0.0, float(actual_cost)), float(budget)
+        if not math.isfinite(actual) or not math.isfinite(budget) or budget < 0:
+            raise ValueError("actual_cost and budget must be finite")
+        scope, rid, now = reservation["scope"], reservation["reservation_id"], time.time()
+        if self._redis is not None:
+            keys = self._keys(scope)
+            try:
+                result = self._redis.eval(_SETTLE_SCRIPT, 5, keys[0], keys[1], keys[2],
+                    keys[3], keys[4] + ":" + rid, rid, actual, self.DONE_TTL)
+            except Exception as exc:
+                raise SecurityException("Budget settlement failed; response withheld") from exc
+            state, spent = int(result[0]), float(result[1])
+            return state in (1, 2) and spent <= budget + 1e-12
+        with self._lock:
+            self._prune(scope, now)
+            done = self._done.get(rid)
+            if done:
+                return done[0] == "settled" and self._spent.get(scope, 0.0) <= budget + 1e-12
+            row = self._reservations.pop(rid, None)
+            if row is None:
+                return False
+            self._reserved[scope] = max(0.0, self._reserved.get(scope, 0.0) - row["amount"])
+            spent = self._spent.get(scope, 0.0) + actual
+            self._spent[scope] = spent
+            self._done[rid] = ("settled", now + self.DONE_TTL)
+            return spent <= budget + 1e-12
+
+    def release(self, reservation: dict[str, Any]) -> bool:
+        scope, rid, now = reservation["scope"], reservation["reservation_id"], time.time()
+        if self._redis is not None:
+            keys = self._keys(scope)
+            try:
+                return int(self._redis.eval(_RELEASE_SCRIPT, 5, keys[0], keys[1], keys[2],
+                    keys[3], keys[4] + ":" + rid, rid, self.DONE_TTL)) in (1, 2)
+            except Exception as exc:
+                raise SecurityException("Budget release failed; blocked fail-closed") from exc
+        with self._lock:
+            self._prune(scope, now)
+            done = self._done.get(rid)
+            if done:
+                return done[0] == "released"
+            row = self._reservations.pop(rid, None)
+            if row is None:
+                return False
+            self._reserved[scope] = max(0.0, self._reserved.get(scope, 0.0) - row["amount"])
+            self._done[rid] = ("released", now + self.DONE_TTL)
+            return True
+
+    def get_spent(self, identity: dict[str, Any], label: str) -> float:
+        scope = self._scope(identity, label)
+        if self._redis is not None:
+            try:
+                return float(self._redis.get(self._keys(scope)[0]) or 0.0)
+            except Exception as exc:
+                raise SecurityException("Budget read failed; blocked fail-closed") from exc
+        with self._lock:
+            self._prune(scope, time.time())
+            return self._spent.get(scope, 0.0)
 
     def check(self, agent_id: str, label: str, budget: float) -> None:
-        spent = self._spent.get((agent_id, label), 0.0)
-        if spent >= budget:
-            sys.stderr.write(
-                f"[cerbere-ag-gateway] BUDGET {label} exhausted for '{agent_id}': "
-                f"${spent:.4f} >= ${budget:.2f}\n"
-            )
+        identity, scope = self._identity(agent_id), None
+        scope = self._scope(identity, label)
+        spent = self.get_spent(identity, label)
+        if self._redis is not None:
+            try:
+                reserved = float(self._redis.get(self._keys(scope)[1]) or 0.0)
+            except Exception as exc:
+                raise SecurityException("Budget read failed; blocked fail-closed") from exc
+        else:
+            with self._lock:
+                reserved = self._reserved.get(scope, 0.0)
+        if spent + reserved >= float(budget):
             raise SecurityException(
-                f"Per-server budget exhausted for '{label}' "
-                f"(${spent:.4f} spent >= ${budget:.2f} allowed)"
+                f"Per-server budget exhausted for {label}: {spent + reserved:.4f} >= {float(budget):.2f}"
             )
 
     def charge(self, agent_id: str, label: str, amount: float) -> float:
-        key = (agent_id, label)
-        self._spent[key] = self._spent.get(key, 0.0) + amount
-        return self._spent[key]
+        identity = self._identity(agent_id)
+        scope, amount = self._scope(identity, label), max(0.0, float(amount))
+        if not math.isfinite(amount):
+            raise ValueError("amount must be finite")
+        if self._redis is not None:
+            try:
+                return float(self._redis.incrbyfloat(self._keys(scope)[0], amount))
+            except Exception as exc:
+                raise SecurityException("Budget charge failed; blocked fail-closed") from exc
+        with self._lock:
+            self._spent[scope] = self._spent.get(scope, 0.0) + amount
+            return self._spent[scope]
 
 
 class GuardPool:
@@ -204,7 +408,9 @@ class CerbereGateway:
             taints=TaintRegistry.from_environment(),
             opaque_content_action=config.opaque_content_action,
         )
-        self.server_budgets = ServerBudgetLedger()
+        self.server_budgets = ServerBudgetLedger(
+            redis_url=os.environ.get("AGENTGUARD_BUDGET_REDIS_URL")
+        )
         self.upstreams: dict[str, Upstream] = {}
         self.executor = ThreadPoolExecutor(max_workers=config.workers)
         self._tools_cache: list | None = None
@@ -265,10 +471,7 @@ class CerbereGateway:
                     f"Server '{label}' is not allowed for this agent identity"
                 )
 
-            # Budget par serveur (fail-closed) : vérifié avant l'enforcement.
             spec = config.server(label)
-            if spec.budget is not None:
-                ledger.check(identity["agent_id"], label, spec.budget)
 
             guard = guards.get(identity)
             guard.guard_tool_call(
@@ -389,20 +592,40 @@ class CerbereGateway:
                         f"[cerbere-ag-gateway] BLOCKED {name}: {outcome.reason}\\n"
                     )
                     raise RuntimeError(f"Blocked by CerbereAG: {outcome.reason}")
+            # Reserve estimated input usage before authorization and forwarding.
+            budget_reservation = None
+            request_cost = 0.0
+            if spec.budget is not None:
+                request_cost = ledger.estimate_usd(
+                    json.dumps(args, ensure_ascii=False, default=str)
+                )
+                try:
+                    budget_reservation = ledger.reserve(
+                        identity, label, spec.budget, request_cost
+                    )
+                except SecurityException as exc:
+                    raise RuntimeError(str(exc)) from exc
+                if budget_reservation is None:
+                    raise RuntimeError(
+                        f"Blocked by CerbereAG: budget exhausted or reserved for '{label}'"
+                    )
+
             # 4. Enforcement AgentGuard avant tout forward — fail-closed
             try:
-                # run_in_executor ne propage pas automatiquement les ContextVars.
-                # Sans copie, l'identité HTTP retombe sur l'identité stdio par défaut.
                 request_context = contextvars.copy_context()
                 authorization_attempt_id = await loop.run_in_executor(
                     executor, request_context.run, _authorize, label, tool, args
                 )
             except (ApprovalRequiredException, SecurityException) as exc:
+                if budget_reservation is not None:
+                    ledger.release(budget_reservation)
                 approval_id = getattr(exc, "approval_id", None)
                 suffix = f" (approval_id={approval_id})" if approval_id else ""
                 sys.stderr.write(f"[cerbere-ag-gateway] BLOCKED {name}: {exc}\n")
                 raise RuntimeError(f"Blocked by CerbereAG: {exc}{suffix}") from exc
             except Exception as exc:
+                if budget_reservation is not None:
+                    ledger.release(budget_reservation)
                 sys.stderr.write(
                     f"[cerbere-ag-gateway] DENIED {name}: authorization unavailable (fail-closed)\n"
                 )
@@ -416,6 +639,8 @@ class CerbereGateway:
                     identity, label, tool, args, authorization_attempt_id
                 )
             except Exception as exc:
+                if budget_reservation is not None:
+                    ledger.release(budget_reservation)
                 sys.stderr.write(
                     f"[cerbere-ag-gateway] BLOCKED {name}: secret resolution failed\\n"
                 )
@@ -427,6 +652,9 @@ class CerbereGateway:
             try:
                 result = await up.session.call_tool(tool, forwarded_args)
             except Exception as exc:
+                # A timeout can occur after an upstream side effect; do not refund it.
+                if budget_reservation is not None:
+                    ledger.settle(budget_reservation, request_cost, spec.budget)
                 safe_error = self.secret_cloaking.cloak_text(identity, label, str(exc))
                 raise RuntimeError(safe_error or "Upstream tool call failed") from None
 
@@ -434,6 +662,7 @@ class CerbereGateway:
             # security stage completes successfully. Registry saturation or an
             # inspection error must fail the whole tool call, never return a
             # partially inspected content list.
+            raw_content = []
             try:
                 raw_content = list(result.content)
                 protected_content = []
@@ -462,6 +691,11 @@ class CerbereGateway:
                     content, block_on_injection=True
                 )
             except Exception:
+                if budget_reservation is not None:
+                    raw_texts = [getattr(item, "text", "") or "" for item in raw_content]
+                    ledger.settle(
+                        budget_reservation, request_cost + ledger.estimate_usd(*raw_texts), spec.budget
+                    )
                 sys.stderr.write(
                     f"[cerbere-ag-gateway] BLOCKED {name}: result inspection failed (fail-closed)\\n"
                 )
@@ -477,19 +711,20 @@ class CerbereGateway:
                     f"[cerbere-ag-gateway] result inspection {name}: {', '.join(categories)}\\n"
                 )
 
-            # 6. Budget par serveur : charge heuristique (arguments + réponse)
-            if spec.budget is not None:
-                agent_id = _identity()["agent_id"]
-                response_texts = [getattr(c, "text", "") or "" for c in content]
-                cost = ledger.estimate_usd(
-                    json.dumps(args, ensure_ascii=False, default=str),
-                    *response_texts,
-                )
-                spent = ledger.charge(agent_id, label, cost)
+            # 7. Commit estimated usage before returning upstream content.
+            if budget_reservation is not None:
+                response_texts = [getattr(item, "text", "") or "" for item in content]
+                actual_cost = request_cost + ledger.estimate_usd(*response_texts)
+                within_budget = ledger.settle(budget_reservation, actual_cost, spec.budget)
+                spent = ledger.get_spent(identity, label)
                 sys.stderr.write(
-                    f"[cerbere-ag-gateway] budget '{label}' for '{agent_id}': "
-                    f"+${cost:.6f} → ${spent:.4f} / ${spec.budget:.2f}\n"
+                    f"[cerbere-ag-gateway] budget '{label}' for '{identity['agent_id']}': "
+                    f"estimated {actual_cost:.6f} USD; total {spent:.4f} / {spec.budget:.2f} USD\n"
                 )
+                if not within_budget:
+                    raise RuntimeError(
+                        f"Blocked by CerbereAG: estimated budget exhausted for '{label}'; result withheld"
+                    )
 
             if result.isError:
                 text = " ".join(getattr(c, "text", "") for c in content).strip()
