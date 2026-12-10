@@ -252,7 +252,9 @@ quota is one use; configure `max_uses` explicitly when a workflow needs more.
 Only one reference per tool call is currently supported.
 
 The native hook process briefly handles plaintext and returns it to the host
-in `updatedInput`; the model-visible input remains opaque. This is not an OS
+in `updatedInput`; the model-visible input remains opaque. Environment values
+listed in native bindings are also included in supported Claude Code/Codex
+PostToolUse result cloaking. This is not an OS
 sandbox: the target tool and host process necessarily receive the value.
 Claude Code transcript/debug retention of rewritten inputs has not been
 independently audited. Because the configured source environment is inherited
