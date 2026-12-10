@@ -283,3 +283,19 @@ def test_redis_reservations_prevent_multi_instance_overshoot():
         thread.join()
 
     assert sum(item is not None for item in accepted) == 50
+
+
+def test_configured_redis_failure_never_falls_back_to_memory(monkeypatch):
+    import redis
+
+    class UnavailableRedis:
+        def ping(self):
+            raise redis.ConnectionError("redis unavailable")
+
+    monkeypatch.setattr(
+        redis.Redis,
+        "from_url",
+        lambda *_args, **_kwargs: UnavailableRedis(),
+    )
+    with pytest.raises(RuntimeError, match="refusing memory fallback"):
+        ServerBudgetLedger(redis_url="redis://unavailable:6379/0")
