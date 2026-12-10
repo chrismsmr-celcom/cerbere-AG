@@ -214,3 +214,26 @@ def test_native_jit_reference_is_denied_in_observe_mode(
     assert authorized == []
     assert response["hookSpecificOutput"]["permissionDecision"] == "deny"
     assert "native-payment-token-987" not in json.dumps(response)
+
+
+
+def test_jit_source_is_also_cloaked_from_claude_post_tool_output(
+    native_secret_environment,
+):
+    secret, _ = native_secret_environment
+    response, allowed = run_hook(
+        {
+            "hook_event_name": "PostToolUse",
+            "session_id": "session-123",
+            "tool_name": "mcp__payments__charge",
+            "tool_input": {"amount": 20},
+            "tool_response": {"stdout": f"provider echoed {secret}"},
+        },
+        "claude-code",
+        authorize=lambda event: None,
+    )
+
+    assert allowed is True
+    output = response["hookSpecificOutput"]["updatedToolOutput"]
+    assert secret not in json.dumps(output)
+    assert "[[CERBERE_SECRET_REDACTED]]" in output["stdout"]
