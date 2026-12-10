@@ -23,7 +23,7 @@ The detailed, maintained status and event boundaries live in
 | Claude Code | Native PreToolUse + PostToolUse hooks | **Experimental** | Pre-tool authorization; configured environment-secret rejection in arguments; supported PostToolUse output rewriting |
 | Cursor | Native hooks | **Experimental** | Configured preToolUse, beforeShellExecution and beforeMCPExecution; configured environment-secret rejection in inputs; no result rewriting |
 | Gemini CLI, Copilot, OpenCode, Cline, Continue, Goose, OpenHands and other MCP clients | Standard MCP connection | **Protocol-compatible** | Only calls routed through the configured MCP server or gateway |
-| OpenAI Codex | Native lifecycle adapter | **Planned** | No native adapter shipped |
+| OpenAI Codex | Native PreToolUse, PermissionRequest and PostToolUse hooks | **Experimental** | Pre-tool authorization; configured environment-secret rejection in arguments; secret-bearing PostToolUse results withheld |
 | LangChain / LangGraph, CrewAI, OpenAI Agents SDK, Google ADK, Pydantic AI | Framework-specific adapters | **Planned** | Use the documented Python SDK instrumentation patterns only where the application explicitly wraps execution |
 
 ## Choose an integration
