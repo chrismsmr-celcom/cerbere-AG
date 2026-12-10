@@ -171,6 +171,8 @@ def test_upstream_connect_launches_oci_runtime_instead_of_host_command(monkeypat
     client_module = types.ModuleType("mcp.client")
     stdio_module = types.ModuleType("mcp.client.stdio")
     stdio_module.stdio_client = fake_stdio_client
+    mcp_module.client = client_module
+    client_module.stdio = stdio_module
     monkeypatch.setitem(sys.modules, "mcp", mcp_module)
     monkeypatch.setitem(sys.modules, "mcp.client", client_module)
     monkeypatch.setitem(sys.modules, "mcp.client.stdio", stdio_module)
