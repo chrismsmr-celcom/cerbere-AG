@@ -44,6 +44,41 @@ class NativeSecretBroker:
         self.audience = audience
 
     @classmethod
+    def reject_configured_raw_values(cls, arguments: dict[str, Any]) -> None:
+        """Reject configured plaintext before policy telemetry, without opening the store."""
+        raw = os.getenv("AGENTGUARD_NATIVE_SECRET_BINDINGS", "").strip()
+        if not raw:
+            return
+        try:
+            bindings = json.loads(raw)
+        except json.JSONDecodeError:
+            raise ValueError("AGENTGUARD_NATIVE_SECRET_BINDINGS must be valid JSON") from None
+        if not isinstance(bindings, list) or not bindings or len(bindings) > 128:
+            raise ValueError("Native secret bindings must be a non-empty JSON array (max 128)")
+        values = []
+        for item in bindings:
+            if not isinstance(item, dict) or not isinstance(item.get("env"), str):
+                raise ValueError("Each native secret binding requires an environment variable name")
+            value = os.environ.get(item["env"])
+            if not value or len(value) < 4:
+                raise RuntimeError("A configured native secret source is unavailable")
+            values.append(value)
+
+        def inspect(value: Any) -> None:
+            if isinstance(value, str):
+                if any(secret in value for secret in values):
+                    raise PermissionError("Raw configured secret material is not accepted in native tool arguments")
+            elif isinstance(value, dict):
+                for key, child in value.items():
+                    inspect(key)
+                    inspect(child)
+            elif isinstance(value, (list, tuple)):
+                for child in value:
+                    inspect(child)
+
+        inspect(arguments)
+
+    @classmethod
     def from_environment(
         cls, *, agent_id: str, session_id: str | None
     ) -> NativeSecretBroker:
