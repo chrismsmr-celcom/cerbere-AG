@@ -114,8 +114,9 @@ def test_claude_post_tool_use_withholds_result_if_cloaking_cannot_load(monkeypat
 
     assert allowed is False
     output = response["hookSpecificOutput"]["updatedToolOutput"]
-    assert "potentially sensitive original output" not in str(output)
-    assert "withheld" in str(output)
+    assert "stdout" in output
+    assert "potentially sensitive original output" not in output["stdout"]
+    assert "withheld" in output["stdout"]
 
 
 def test_codex_pre_tool_use_denies_raw_configured_secret(monkeypatch):
