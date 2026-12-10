@@ -12,6 +12,7 @@ from flask import Flask, jsonify
 from flask_cors import CORS
 from itsdangerous import URLSafeTimedSerializer
 from limits.errors import StorageError
+from redis.exceptions import RedisError
 
 from collector.db import get_db
 from collector.extensions import limiter
@@ -432,6 +433,7 @@ def create_app() -> Flask:
     # ==========================================================
 
     @app.errorhandler(StorageError)
+    @app.errorhandler(RedisError)
     def handle_rate_limiter_storage_error(error):
         logger.error(
             "rate_limiter_storage_unavailable",
