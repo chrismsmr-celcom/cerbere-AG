@@ -181,11 +181,42 @@ class GatewaySecretCloaking:
         On POSIX, group/world-readable source files are rejected.
         """
         source = Path(path)
-        flags = os.O_RDONLY | getattr(os, "O_BINARY", 0)
-        if hasattr(os, "O_NOFOLLOW"):
-            flags |= os.O_NOFOLLOW
+        flags = (
+            os.O_RDONLY
+            | getattr(os, "O_BINARY", 0)
+            | getattr(os, "O_CLOEXEC", 0)
+        )
         try:
-            descriptor = os.open(str(source), flags)
+            if (
+                os.name == "posix"
+                and os.open in os.supports_dir_fd
+                and hasattr(os, "O_DIRECTORY")
+                and hasattr(os, "O_NOFOLLOW")
+            ):
+                # Walk each path component relative to an already-open directory.
+                # This rejects symlinks in parent directories as well as at the file.
+                parts = source.parts
+                directory_fd = os.open(
+                    source.anchor, flags | os.O_DIRECTORY | os.O_NOFOLLOW
+                )
+                try:
+                    for component in parts[1:-1]:
+                        next_fd = os.open(
+                            component,
+                            flags | os.O_DIRECTORY | os.O_NOFOLLOW,
+                            dir_fd=directory_fd,
+                        )
+                        os.close(directory_fd)
+                        directory_fd = next_fd
+                    descriptor = os.open(
+                        parts[-1], flags | os.O_NOFOLLOW, dir_fd=directory_fd
+                    )
+                finally:
+                    os.close(directory_fd)
+            else:
+                if hasattr(os, "O_NOFOLLOW"):
+                    flags |= os.O_NOFOLLOW
+                descriptor = os.open(str(source), flags)
         except OSError:
             raise ValueError(
                 "Configured Secret Cloaking source file cannot be opened safely"
