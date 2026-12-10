@@ -1,9 +1,9 @@
 services:
   collector:
-    image: ${CERBERE_IMAGE:-ghcr.io/chrismsmr-celcom/cerbere-ag:latest}
+    image: ${CERBERE_IMAGE:-ghcr.io/christopherdikesa/cerbere-ag:latest}
     container_name: agentguard-collector
     ports:
-       - "8081:8080"
+       - "8080:8080"
     environment:
       # ── CORE ──────────────────────────────────────────────────
       PORT: 8080

@@ -150,3 +150,30 @@ def test_no_deepseek_env_var_anywhere():
         assert "DEEPSEEK_API_KEY" not in src, (
             f"DEEPSEEK_API_KEY ne doit plus apparaître dans {path}"
         )
+
+
+# ==============================================================
+# 4. Self-hosted published port — documentation and Compose agree
+# ==============================================================
+
+
+def test_selfhost_published_port_matches_documented_urls():
+    """The host port must match the 8080 URLs in the self-hosting guide."""
+    compose = _read("docker-compose.yml")
+    guide = _read("docs/SELF_HOSTING.md")
+    readme = _read("README.md")
+
+    assert '- "8080:8080"' in compose
+    assert '- "8081:8080"' not in compose
+    assert "http://localhost:8080" in guide
+    assert "http://localhost:8080" in readme
+
+
+def test_selfhost_image_matches_publish_workflow():
+    """Compose pulls the same GHCR package that the workflow publishes."""
+    compose = _read("docker-compose.yml")
+    workflow = _read(".github/workflows/publish-container.yml")
+
+    assert "ghcr.io/christopherdikesa/cerbere-ag:latest" in compose
+    assert "images: ghcr.io/${{ github.repository_owner }}/cerbere-ag" in workflow
+    assert "ghcr.io/chrismsmr-celcom/cerbere-ag" not in compose + workflow
