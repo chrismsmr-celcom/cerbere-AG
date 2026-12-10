@@ -213,9 +213,7 @@ def run_hook(
 ) -> tuple[dict[str, Any], bool]:
     """Return (host response, allowed). Any uncertainty is a denial."""
     event_name = (
-        str(payload.get("hook_event_name") or "")
-        if isinstance(payload, dict)
-        else ""
+        str(payload.get("hook_event_name") or "") if isinstance(payload, dict) else ""
     )
     try:
         event = normalize_hook_event(payload, agent)
@@ -237,9 +235,9 @@ def run_hook(
             and cloaker.enabled
             and contains_raw_secret(event.arguments, cloaker)
         ):
-                raise PermissionError(
-                    "Raw configured secret material is not accepted in native tool arguments"
-                )
+            raise PermissionError(
+                "Raw configured secret material is not accepted in native tool arguments"
+            )
 
         (authorize or _authorize)(event)
 

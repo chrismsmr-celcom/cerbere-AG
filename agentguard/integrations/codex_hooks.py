@@ -175,9 +175,9 @@ def run_codex_hook(
             and cloaker.enabled
             and contains_raw_secret(event.arguments, cloaker)
         ):
-                raise PermissionError(
-                    "Raw configured secret material is not accepted in native tool arguments"
-                )
+            raise PermissionError(
+                "Raw configured secret material is not accepted in native tool arguments"
+            )
 
         (authorize or _authorize_codex)(event)
 

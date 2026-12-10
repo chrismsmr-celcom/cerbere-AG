@@ -35,7 +35,9 @@ class NativeSecretCloaker:
 
         names = [item.strip() for item in raw_names.split(",")]
         if len(names) > 128 or any(not _ENV_NAME.fullmatch(name) for name in names):
-            raise ValueError("AGENTGUARD_SECRET_ENV_VARS contains an invalid variable name")
+            raise ValueError(
+                "AGENTGUARD_SECRET_ENV_VARS contains an invalid variable name"
+            )
         if len(set(names)) != len(names):
             raise ValueError("AGENTGUARD_SECRET_ENV_VARS contains duplicate names")
 
@@ -90,7 +92,9 @@ class NativeSecretCloaker:
                     changed = changed or key_changed
                 clean_value, item_changed = self.cloak_value(item)
                 if clean_key in output:
-                    raise ValueError("Secret cloaking would create a duplicate object key")
+                    raise ValueError(
+                        "Secret cloaking would create a duplicate object key"
+                    )
                 output[clean_key] = clean_value
                 changed = changed or item_changed
             return output, changed
