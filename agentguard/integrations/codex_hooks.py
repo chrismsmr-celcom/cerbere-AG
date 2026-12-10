@@ -179,7 +179,19 @@ def run_codex_hook(
                 "Raw configured secret material is not accepted in native tool arguments"
             )
 
-        (authorize or _authorize_codex)(event)
+        try:
+            (authorize or _authorize_codex)(event)
+        except Exception as exc:
+            if event_name == "PostToolUse":
+                # Telemetry failure cannot retroactively block a completed tool
+                # call. Secret-source failures remain fail-closed below.
+                return {
+                    "systemMessage": (
+                        "Cerbere could not deliver PostToolUse telemetry: "
+                        f"{str(exc).strip() or 'unknown telemetry error'}"
+                    )
+                }, False
+            raise
 
         if event_name == "PostToolUse" and cloaker.enabled:
             tool_response = payload.get("tool_response")
