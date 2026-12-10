@@ -42,7 +42,7 @@ and `docker compose ps`.
 
 ## Important: image update vs source build
 
-The default `docker-compose.yml` sets `image: ghcr.io/chrismsmr-celcom/cerbere-ag:latest`
+The default `docker-compose.yml` sets `image: ghcr.io/christopherdikesa/cerbere-ag:latest`
 (or the value of `CERBERE_IMAGE`). It has no `build:` configuration.
 Consequently, `docker compose up --build` does **not** build your local checkout
 into the running image. To install a published update, use `docker compose pull
