@@ -89,6 +89,9 @@ def parse_sandbox_config(raw: Any, *, label: str) -> SandboxConfig | None:
         if any(char in str(host_path) for char in (":", ",")):
             raise SandboxError(f"Server '{label}': sandbox workspace path contains unsafe characters")
         workspace = str(host_path)
+    workspace_read_only = raw.get("workspace_read_only", True)
+    if not isinstance(workspace_read_only, bool):
+        raise SandboxError(f"Server '{label}': workspace_read_only must be a boolean")
     env_allowlist = raw.get("env_allowlist", [])
     if not isinstance(env_allowlist, list) or any(
         not isinstance(name, str) or not _ENV_NAME.fullmatch(name)
@@ -102,7 +105,7 @@ def parse_sandbox_config(raw: Any, *, label: str) -> SandboxConfig | None:
         image=image,
         workspace=workspace,
         mount_path=mount_path,
-        workspace_read_only=bool(raw.get("workspace_read_only", True)),
+        workspace_read_only=workspace_read_only,
         network=network,
         memory=memory,
         cpus=float(cpus),
