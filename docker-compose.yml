@@ -60,7 +60,8 @@ services:
       AGENTGUARD_CORS_ORIGINS: ${AGENTGUARD_CORS_ORIGINS:-http://localhost:8080}
       AGENTGUARD_RATE_LIMIT: ${AGENTGUARD_RATE_LIMIT:-120 per minute}
       AGENTGUARD_SPAN_RATE_LIMIT: ${AGENTGUARD_SPAN_RATE_LIMIT:-30 per minute}
-      AGENTGUARD_LIMITER_STORAGE: redis://redis:6379/0
+      AGENTGUARD_LIMITER_STORAGE: redis://redis-limiter:6379/0
+      AGENTGUARD_JUDGE_CACHE_REDIS_URL: redis://redis:6379/0
 
       # ── DETECTION ─────────────────────────────────────────────
       AGENTGUARD_USE_ML: ${AGENTGUARD_USE_ML:-false}
@@ -102,6 +103,8 @@ services:
       postgres:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      redis-limiter:
         condition: service_healthy
     restart: unless-stopped
     read_only: true
@@ -175,6 +178,31 @@ services:
     networks:
       - agentguard_network
 
+  # Dedicated rate-limit state. noeviction prevents Redis from silently
+  # evicting counters; exhausted memory makes the limiter fail closed (HTTP 503).
+  redis-limiter:
+    image: redis:7-alpine
+    container_name: agentguard-rate-limit-redis
+    command: >
+      redis-server
+      --appendonly yes
+      --maxmemory 128mb
+      --maxmemory-policy noeviction
+    volumes:
+      - redis_limiter_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+    networks:
+      - agentguard_network
+
   # Separate security-state Redis: never share the rate-limiter cache.
   # Start explicitly with: docker compose --profile taint-store up -d redis-taint
   redis-taint:
@@ -212,6 +240,7 @@ volumes:
   agentguard_data:
   postgres_data:
   redis_data:
+  redis_limiter_data:
   redis_taint_data:
 
 networks:
