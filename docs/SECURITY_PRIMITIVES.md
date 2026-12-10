@@ -56,9 +56,13 @@ not prove that every production request passes through it.
   not establish that the source events were truthful or complete.
 - Dashboard visualizations show evidence collected by Cerbere. They do not
   imply that every primitive has a dashboard configuration surface.
-- Secret Cloaking is a design target, not a shipped end-to-end guarantee. Do not
-  describe telemetry masking, taint tracking or incident capture as preventing
-  secrets from entering model context; see [the Secret Cloaking threat model](secret-cloaking.md).
+- Native Secret Cloaking is experimental and source-explicit. It filters only
+  operator-selected environment values at supported native hook boundaries.
+  Claude Code result replacement and Codex result withholding have different
+  semantics; Cursor has no post-tool result filter. The MCP gateway's encrypted
+  store and signed grants are a separate execution path. Do not describe these
+  controls as universal discovery or OS-level interception; see
+  [the Secret Cloaking threat model](SECRET_CLOAKING_THREAT_MODEL.md).
 
 ## Required change checklist
 
