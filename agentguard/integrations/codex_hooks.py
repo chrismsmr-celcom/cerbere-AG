@@ -141,7 +141,9 @@ def _codex_response(event_name: str, allowed: bool, reason: str = "") -> dict[st
             }
         }
     if event_name == "PostToolUse" and not allowed:
-        return {"systemMessage": reason}
+        # Codex cannot currently accept an arbitrary replacement tool payload.
+        # A blocking PostToolUse response replaces the raw result with feedback.
+        return {"decision": "block", "reason": reason}
     if not allowed:
         return {"systemMessage": reason}
     return {}
@@ -157,12 +159,37 @@ def run_codex_hook(
     )
     try:
         event = normalize_codex_event(payload)
+        from agentguard.integrations.native_secret_cloaking import (
+            NativeSecretCloaker,
+            contains_raw_secret,
+        )
+
+        cloaker = NativeSecretCloaker.from_environment()
+        if event.event_kind == "tool.pre" and cloaker.enabled:
+            if contains_raw_secret(event.arguments, cloaker):
+                raise PermissionError(
+                    "Raw configured secret material is not accepted in native tool arguments"
+                )
+
         (authorize or _authorize_codex)(event)
+
+        if event_name == "PostToolUse" and cloaker.enabled:
+            tool_response = payload.get("tool_response")
+            if tool_response is not None:
+                _, changed = cloaker.cloak_value(tool_response)
+                if changed:
+                    return _codex_response(
+                        "PostToolUse",
+                        False,
+                        "Cerbere withheld a tool result containing configured secret material. "
+                        "Use an approved secret-backed workflow instead of exposing the value.",
+                    ), False
+
         return _codex_response(event.event_name, True), True
     except Exception as exc:
         reason = f"Blocked by Cerbere: {str(exc).strip() or 'authorization failed'}"
-        # Enforcement events deny before execution. Telemetry failures only
-        # produce a warning because completed host actions cannot be undone.
+        # Enforcement events deny before execution. For PostToolUse, a block
+        # replaces the model-visible result; it cannot undo the completed action.
         return _codex_response(event_name, False, reason), False
 
 
