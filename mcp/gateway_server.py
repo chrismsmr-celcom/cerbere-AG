@@ -102,11 +102,10 @@ if state then
   return {-1, spent}
 end
 local reserved = tonumber(redis.call('HGET', KEYS[3], ARGV[1]) or '0')
-if reserved > 0 then
-  redis.call('INCRBYFLOAT', KEYS[2], -reserved)
-  redis.call('HDEL', KEYS[3], ARGV[1])
-  redis.call('ZREM', KEYS[4], ARGV[1])
-end
+if reserved <= 0 then return {-1, spent} end
+redis.call('INCRBYFLOAT', KEYS[2], -reserved)
+redis.call('HDEL', KEYS[3], ARGV[1])
+redis.call('ZREM', KEYS[4], ARGV[1])
 local total = tonumber(redis.call('INCRBYFLOAT', KEYS[1], ARGV[2]))
 redis.call('SET', KEYS[5], 'settled', 'EX', ARGV[3])
 return {1, total}
