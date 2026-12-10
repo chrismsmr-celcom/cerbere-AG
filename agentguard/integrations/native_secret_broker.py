@@ -161,6 +161,15 @@ class NativeSecretBroker:
             store.close()
             raise
 
+    def reject_raw_secrets(self, arguments: dict[str, Any]) -> None:
+        cloaker = MCPSecretStoreCloaker(
+            self.store, self.signer, self.references, self.secrets_by_value,
+            tenant_id=self.tenant_id, org_id=self.org_id, agent_id=self.agent_id,
+            session_id=self.session_id, audience=self.audience,
+            authorization_check=lambda **_: False,
+        )
+        cloaker.reject_raw_secrets(arguments)
+
     def resolve_arguments(
         self, arguments: dict[str, Any], *, tool_name: str
     ) -> dict[str, Any]:
