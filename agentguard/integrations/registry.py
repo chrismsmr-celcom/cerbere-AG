@@ -63,7 +63,7 @@ _INTEGRATIONS = (
             "agent.delegate",
         ),
         enforcement=("tool.pre",),
-        notes="PreToolUse and PermissionRequest enforce through the shared policy engine; PostToolUse and session/subagent lifecycle hooks are telemetry only. Hook coverage is not a complete sandbox boundary.",
+        notes="PreToolUse and PermissionRequest enforce through the shared policy engine and reject configured raw environment secrets in inputs; PostToolUse withholds results containing configured secrets. Session/subagent lifecycle hooks are telemetry only; this is not a complete sandbox boundary.",
     ),
     Integration(
         id="mcp-gateway",
