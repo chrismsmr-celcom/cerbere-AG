@@ -75,7 +75,9 @@ def resolve_http_identity(
 DEFAULT_PRICE_PER_MTOK = 3.0
 
 _RESERVE_SCRIPT = """
-local expired = redis.call('ZRANGEBYSCORE', KEYS[4], '-inf', ARGV[1])
+local redis_time = redis.call('TIME')
+local now = tonumber(redis_time[1]) + tonumber(redis_time[2]) / 1000000
+local expired = redis.call('ZRANGEBYSCORE', KEYS[4], '-inf', now)
 for _, rid in ipairs(expired) do
   local amount = tonumber(redis.call('HGET', KEYS[3], rid) or '0')
   if amount > 0 then redis.call('INCRBYFLOAT', KEYS[2], -amount) end
@@ -88,9 +90,9 @@ local amount = tonumber(ARGV[2])
 if spent + reserved + amount > tonumber(ARGV[3]) + 0.000000000001 then
   return {0, spent}
 end
-redis.call('HSET', KEYS[3], ARGV[4], ARGV[2])
-redis.call('ZADD', KEYS[4], ARGV[5], ARGV[4])
-redis.call('INCRBYFLOAT', KEYS[2], ARGV[2])
+redis.call('HSET', KEYS[3], ARGV[3], ARGV[1])
+redis.call('ZADD', KEYS[4], now + tonumber(ARGV[4]), ARGV[3])
+redis.call('INCRBYFLOAT', KEYS[2], ARGV[1])
 return {1, spent}
 """
 
