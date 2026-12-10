@@ -1,4 +1,5 @@
 """Native hook JIT secret resolution tests."""
+
 import base64
 import json
 import os

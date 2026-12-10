@@ -4,6 +4,7 @@ The hook authorizes the opaque-reference request first, then resolves one exact
 argument leaf for the host tool. This adapter currently targets Claude Code,
 whose PreToolUse protocol supports updatedInput.
 """
+
 from __future__ import annotations
 
 import base64
@@ -52,13 +53,19 @@ class NativeSecretBroker:
         try:
             bindings = json.loads(raw)
         except json.JSONDecodeError:
-            raise ValueError("AGENTGUARD_NATIVE_SECRET_BINDINGS must be valid JSON") from None
+            raise ValueError(
+                "AGENTGUARD_NATIVE_SECRET_BINDINGS must be valid JSON"
+            ) from None
         if not isinstance(bindings, list) or not bindings or len(bindings) > 128:
-            raise ValueError("Native secret bindings must be a non-empty JSON array (max 128)")
+            raise ValueError(
+                "Native secret bindings must be a non-empty JSON array (max 128)"
+            )
         values = []
         for item in bindings:
             if not isinstance(item, dict) or not isinstance(item.get("env"), str):
-                raise ValueError("Each native secret binding requires an environment variable name")
+                raise ValueError(
+                    "Each native secret binding requires an environment variable name"
+                )
             value = os.environ.get(item["env"])
             if not value or len(value) < 4:
                 raise RuntimeError("A configured native secret source is unavailable")
@@ -67,7 +74,9 @@ class NativeSecretBroker:
         def inspect(value: Any) -> None:
             if isinstance(value, str):
                 if any(secret in value for secret in values):
-                    raise PermissionError("Raw configured secret material is not accepted in native tool arguments")
+                    raise PermissionError(
+                        "Raw configured secret material is not accepted in native tool arguments"
+                    )
             elif isinstance(value, dict):
                 for key, child in value.items():
                     inspect(key)
@@ -88,12 +97,20 @@ class NativeSecretBroker:
         try:
             bindings = json.loads(raw)
         except json.JSONDecodeError:
-            raise ValueError("AGENTGUARD_NATIVE_SECRET_BINDINGS must be valid JSON") from None
+            raise ValueError(
+                "AGENTGUARD_NATIVE_SECRET_BINDINGS must be valid JSON"
+            ) from None
         if not isinstance(bindings, list) or not bindings or len(bindings) > 128:
-            raise ValueError("Native secret bindings must be a non-empty JSON array (max 128)")
+            raise ValueError(
+                "Native secret bindings must be a non-empty JSON array (max 128)"
+            )
         required_env = {
-            "AGENTGUARD_SECRET_STORE_PATH": os.getenv("AGENTGUARD_SECRET_STORE_PATH", "").strip(),
-            "AGENTGUARD_SECRET_STORE_KEY_B64": os.getenv("AGENTGUARD_SECRET_STORE_KEY_B64", "").strip(),
+            "AGENTGUARD_SECRET_STORE_PATH": os.getenv(
+                "AGENTGUARD_SECRET_STORE_PATH", ""
+            ).strip(),
+            "AGENTGUARD_SECRET_STORE_KEY_B64": os.getenv(
+                "AGENTGUARD_SECRET_STORE_KEY_B64", ""
+            ).strip(),
             "AGENTGUARD_SECRET_GRANT_PRIVATE_KEY_B64": os.getenv(
                 "AGENTGUARD_SECRET_GRANT_PRIVATE_KEY_B64", ""
             ).strip(),
@@ -101,7 +118,9 @@ class NativeSecretBroker:
             "AGENTGUARD_ORG_ID": os.getenv("AGENTGUARD_ORG_ID", "").strip(),
         }
         if not all(required_env.values()):
-            raise RuntimeError("Native secret resolution requires the encrypted store keys and tenant/org identity")
+            raise RuntimeError(
+                "Native secret resolution requires the encrypted store keys and tenant/org identity"
+            )
         try:
             encryption_key = base64.b64decode(
                 required_env["AGENTGUARD_SECRET_STORE_KEY_B64"], validate=True
@@ -110,7 +129,9 @@ class NativeSecretBroker:
                 required_env["AGENTGUARD_SECRET_GRANT_PRIVATE_KEY_B64"], validate=True
             )
         except (ValueError, base64.binascii.Error):
-            raise ValueError("Native Secret Cloaking keys must be valid base64") from None
+            raise ValueError(
+                "Native Secret Cloaking keys must be valid base64"
+            ) from None
         if len(encryption_key) != 32 or len(signing_key) != 32:
             raise ValueError("Native Secret Cloaking keys must decode to 32 bytes")
 
@@ -142,16 +163,22 @@ class NativeSecretBroker:
                     isinstance(value, str) and value.strip()
                     for value in (env_name, tool_name, argument_path)
                 ):
-                    raise ValueError("Each native secret binding requires env, tool and argument_path")
+                    raise ValueError(
+                        "Each native secret binding requires env, tool and argument_path"
+                    )
                 if tool_name.startswith("mcp__"):
                     parts = tool_name.split("__", 2)
                     if len(parts) == 3 and parts[1] and parts[2]:
                         tool_name = f"mcp:{parts[1]}:{parts[2]}"
                 value = os.environ.get(env_name)
                 if not value or len(value) < 4:
-                    raise RuntimeError(f"Configured native secret source '{env_name}' is unavailable")
+                    raise RuntimeError(
+                        f"Configured native secret source '{env_name}' is unavailable"
+                    )
                 if value in secrets_by_value:
-                    raise ValueError("Duplicate plaintext values are not allowed in native bindings")
+                    raise ValueError(
+                        "Duplicate plaintext values are not allowed in native bindings"
+                    )
                 identity = {
                     "tenant_id": tenant_id,
                     "org_id": org_id,
@@ -198,9 +225,15 @@ class NativeSecretBroker:
 
     def reject_raw_secrets(self, arguments: dict[str, Any]) -> None:
         cloaker = MCPSecretStoreCloaker(
-            self.store, self.signer, self.references, self.secrets_by_value,
-            tenant_id=self.tenant_id, org_id=self.org_id, agent_id=self.agent_id,
-            session_id=self.session_id, audience=self.audience,
+            self.store,
+            self.signer,
+            self.references,
+            self.secrets_by_value,
+            tenant_id=self.tenant_id,
+            org_id=self.org_id,
+            agent_id=self.agent_id,
+            session_id=self.session_id,
+            audience=self.audience,
             authorization_check=lambda **_: False,
         )
         cloaker.reject_raw_secrets(arguments)

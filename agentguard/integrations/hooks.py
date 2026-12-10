@@ -229,8 +229,10 @@ def run_hook(
         native_bindings_configured = bool(
             os.getenv("AGENTGUARD_NATIVE_SECRET_BINDINGS", "").strip()
         )
-        if agent == "claude-code" and event.event_name == "PreToolUse" and (
-            native_bindings_configured or has_secret_reference
+        if (
+            agent == "claude-code"
+            and event.event_name == "PreToolUse"
+            and (native_bindings_configured or has_secret_reference)
         ):
             from agentguard.integrations.native_secret_broker import NativeSecretBroker
 
@@ -258,7 +260,11 @@ def run_hook(
 
         (authorize or _authorize)(event)
 
-        if agent == "claude-code" and event.event_name == "PreToolUse" and has_secret_reference:
+        if (
+            agent == "claude-code"
+            and event.event_name == "PreToolUse"
+            and has_secret_reference
+        ):
             from agentguard.integrations.native_secret_broker import NativeSecretBroker
 
             broker = NativeSecretBroker.from_environment(
