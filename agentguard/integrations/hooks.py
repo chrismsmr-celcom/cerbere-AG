@@ -212,12 +212,53 @@ def run_hook(
     authorize: Callable[[NormalizedHookEvent], None] | None = None,
 ) -> tuple[dict[str, Any], bool]:
     """Return (host response, allowed). Any uncertainty is a denial."""
+    event_name = (
+        str(payload.get("hook_event_name") or "")
+        if isinstance(payload, dict)
+        else ""
+    )
     try:
         event = normalize_hook_event(payload, agent)
+        from agentguard.integrations.native_secret_cloaking import (
+            NativeSecretCloaker,
+            contains_raw_secret,
+        )
+
+        cloaker = NativeSecretCloaker.from_environment()
+        if event.event_kind == "tool.pre" and cloaker.enabled:
+            if contains_raw_secret(event.arguments, cloaker):
+                raise PermissionError(
+                    "Raw configured secret material is not accepted in native tool arguments"
+                )
+
         (authorize or _authorize)(event)
+
+        if agent == "claude-code" and event_name == "PostToolUse":
+            tool_response = payload.get("tool_response")
+            if tool_response is not None and cloaker.enabled:
+                updated, changed = cloaker.cloak_value(tool_response)
+                if changed:
+                    return {
+                        "hookSpecificOutput": {
+                            "hookEventName": "PostToolUse",
+                            "updatedToolOutput": updated,
+                        }
+                    }, True
+
         return _host_response(agent, True, ""), True
     except Exception as exc:
         reason = str(exc).strip() or "Cerbere could not authorize this action"
+        if agent == "claude-code" and event_name == "PostToolUse":
+            # A PostToolUse failure cannot undo the tool. Replace its model-visible
+            # result with a shape-preserving withheld value rather than leaking it.
+            from agentguard.integrations.native_secret_cloaking import withhold_value
+
+            return {
+                "hookSpecificOutput": {
+                    "hookEventName": "PostToolUse",
+                    "updatedToolOutput": withhold_value(payload.get("tool_response")),
+                }
+            }, False
         return _host_response(agent, False, f"Blocked by Cerbere: {reason}"), False
 
 
