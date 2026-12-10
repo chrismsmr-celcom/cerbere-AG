@@ -1,6 +1,6 @@
 # Secret Cloaking — threat model and data-flow contract
 
-**Status:** experimental MCP prototype; not a production or universal Secret Cloaking implementation.
+**Status:** opt-in MCP gateway capability with explicit environment-variable and sandbox-isolated file sources; limited coverage, not universal or production-certified Secret Cloaking. See [file-backed source requirements](secret-cloaking-file-sources.md).
 
 ## 1. Objective
 
