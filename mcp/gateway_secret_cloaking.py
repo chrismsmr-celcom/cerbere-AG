@@ -180,7 +180,7 @@ class GatewaySecretCloaking:
         File-backed bindings are accepted only for OCI-sandboxed upstreams.
         On POSIX, group/world-readable source files are rejected.
         """
-        source = Path(path)
+        source = Path(os.path.abspath(os.path.expanduser(path)))
         flags = (
             os.O_RDONLY
             | getattr(os, "O_BINARY", 0)
