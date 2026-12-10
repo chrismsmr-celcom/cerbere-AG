@@ -204,3 +204,33 @@ def test_upstream_connect_launches_oci_runtime_instead_of_host_command(monkeypat
     }
     assert "GITHUB_TOKEN" not in params.env
     asyncio.run(upstream.close())
+
+
+def test_host_runtime_environment_is_separate_from_container_environment():
+    cfg = parse_sandbox_config(
+        {"image": IMAGE, "env_allowlist": ["APP_SETTING"]}, label="fs"
+    )
+    _, args, runtime_env = build_sandbox_command(
+        cfg,
+        ["server"],
+        {
+            "PATH": "/usr/bin",
+            "DOCKER_HOST": "unix:///run/user/1000/docker.sock",
+            "APP_SETTING": "enabled",
+            "AWS_SECRET_ACCESS_KEY": "host-only-secret",
+        },
+        runtime_binary="/usr/bin/docker",
+    )
+    assert runtime_env["DOCKER_HOST"] == "unix:///run/user/1000/docker.sock"
+    assert runtime_env["PATH"] == "/usr/bin"
+    assert "--env" in args
+    assert "APP_SETTING=enabled" in args
+    assert "DOCKER_HOST" not in " ".join(args)
+    assert "AWS_SECRET_ACCESS_KEY" not in " ".join(args)
+
+
+def test_sandbox_rejects_non_string_runtime_and_network_values():
+    with pytest.raises(SandboxError, match="runtime"):
+        parse_sandbox_config({"image": IMAGE, "runtime": []}, label="fs")
+    with pytest.raises(SandboxError, match="network"):
+        parse_sandbox_config({"image": IMAGE, "network": []}, label="fs")
