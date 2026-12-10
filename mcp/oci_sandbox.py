@@ -94,7 +94,10 @@ def parse_sandbox_config(raw: Any, *, label: str) -> SandboxConfig | None:
     if workspace is not None:
         if not isinstance(workspace, str) or not workspace.strip():
             raise SandboxError(f"Server '{label}': sandbox workspace must be a path")
-        host_path = Path(workspace).expanduser().resolve(strict=True)
+        try:
+            host_path = Path(workspace).expanduser().resolve(strict=True)
+        except OSError as exc:
+            raise SandboxError(f"Server '{label}': sandbox workspace does not exist") from exc
         if not host_path.is_dir():
             raise SandboxError(
                 f"Server '{label}': sandbox workspace must be a directory"
