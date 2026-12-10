@@ -104,7 +104,22 @@ class GatewaySecretCloaking:
                             )
                         self._source_env_names.add(source_id)
                     elif source_type == "file":
-                        secret_value = self._read_secret_file(source_id)
+                        if spec.sandbox is None:
+                            raise ValueError(
+                                "File-backed Secret Cloaking requires an OCI-sandboxed upstream"
+                            )
+                        source_path = Path(
+                            os.path.abspath(os.path.expanduser(source_id))
+                        )
+                        if not source_path.is_absolute():
+                            raise ValueError("Secret source file path must be absolute")
+                        if spec.sandbox.workspace:
+                            workspace = Path(spec.sandbox.workspace).resolve(strict=True)
+                            if source_path == workspace or workspace in source_path.parents:
+                                raise ValueError(
+                                    "Secret source file must be outside the sandbox workspace"
+                                )
+                        secret_value = self._read_secret_file(str(source_path))
                     else:
                         raise ValueError("Unsupported Secret Cloaking source type")
                     if secret_value in secrets_by_value:
