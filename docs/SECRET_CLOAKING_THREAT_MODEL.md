@@ -35,7 +35,7 @@ Cerbere already has useful building blocks, but they do not yet implement Secret
 | Native hooks | Normalize selected host events, authorize pre-tool actions, reject configured raw secrets in tool arguments, and apply host-specific result handling | Claude Code rewrites supported PostToolUse results; Codex withholds a secret-bearing PostToolUse result; Cursor has no result hook in this adapter. Coverage is experimental and environment-source-only |
 | MCP gateway | Can enforce calls routed through the gateway | Cannot protect direct tool, shell, filesystem or provider paths that bypass it |
 
-**Important:** enabling span masking or incident capture does not mean secrets are hidden from the model. The current native hook adapters also do not provide universal interception of file/environment read results.
+**Important:** enabling span masking or incident capture does not mean secrets are hidden from the model. Native hook cloaking is an explicit-value filter for configured environment variables, not universal interception of file/environment reads. It only changes supported model-visible tool results; it does not scrub earlier host telemetry, logs or other side channels.
 
 ## 3. Threat model
 
