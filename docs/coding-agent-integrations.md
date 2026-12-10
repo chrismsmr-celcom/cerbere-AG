@@ -165,9 +165,11 @@ $env:AGENTGUARD_SECRET_ENV_VARS = "DATABASE_URL,STRIPE_SECRET_KEY,INTERNAL_API_T
 
 The hook process must inherit the selected variables. Each configured variable
 must exist and contain at least four characters; otherwise the hook fails
-closed. Duplicate names and malformed names are rejected. Secret values are
-held only in hook-process memory and are never copied into hook output or
-telemetry by this feature.
+closed. Duplicate names and malformed names are rejected. Values shorter than
+four characters are intentionally unsupported; use a dedicated credential
+provider or another protected execution boundary for short PINs or codes.
+Secret values are held only in hook-process memory and are never copied into
+hook output or telemetry by this feature.
 
 - **PreToolUse:** if a tool argument contains a configured raw secret, Cerbere
   denies the call before it reaches the host tool. Use environment expansion
