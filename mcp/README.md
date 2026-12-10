@@ -179,6 +179,40 @@ MIME type (not payload bytes). This is an explicit reduction in protection:
 Cerbere cannot inspect image/audio semantics or arbitrary binary data. The
 default is `block`; invalid values reject gateway configuration at startup.
 
+
+### Atomic and persistent per-server budgets
+
+Per-server budgets are reserved before an upstream call. The reservation is scoped by
+tenant, organization, agent identity and upstream label, so concurrent requests and
+separate gateway instances cannot all pass against the same remaining amount.
+
+For shared state across workers or restarts, install the Redis extra and configure a
+dedicated Redis database on a persistent, non-evicting security-state Redis instance:
+
+```bash
+pip install "cerbere-ag-mcp[gateway-redis]"
+AGENTGUARD_BUDGET_REDIS_URL=redis://:PASSWORD@redis-host:6379/6
+```
+
+Use AOF persistence and `maxmemory-policy noeviction`. Do not point budget state at a
+cache configured for LRU/LFU eviction. The Redis URL is optional for local single-process
+development; without it, reservations are thread-safe but in-memory and are lost on
+restart. When the URL is configured, connection or command failures block budgeted
+calls; the gateway never silently falls back to memory. The budget Redis URL is
+removed from every upstream subprocess environment.
+
+The gateway reserves the estimated input cost before authorization and forwarding.
+After the upstream returns, it settles the reservation using the estimated input plus
+text response size. Authorization or secret-resolution denials release the reservation.
+An upstream timeout is charged at least the request estimate because the upstream may
+have completed a side effect before the connection failed. If the settled estimate
+exceeds the configured budget, the response is withheld.
+
+This is a conservative character-based USD estimate, not provider billing or an exact
+cost guarantee. It does not undo an upstream side effect that has already happened.
+Outstanding reservations expire after 24 hours; this intentionally favors temporary
+fail-closed denial over silently freeing a possibly active request.
+
 ### Distributed and persistent taint registry (optional)
 
 By default, taints and fragment history live in the gateway process. For an HTTP

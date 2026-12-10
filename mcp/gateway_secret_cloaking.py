@@ -174,6 +174,7 @@ class GatewaySecretCloaking:
                         "AGENTGUARD_SECRET_",
                         "AGENTGUARD_MCP_SECRET_",
                         "AGENTGUARD_TAINT_",
+                        "AGENTGUARD_BUDGET_",
                     )
                 )
                 or name.startswith("AGENTGUARD_")
