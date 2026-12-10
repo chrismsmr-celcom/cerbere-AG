@@ -1,10 +1,10 @@
 # Secret Cloaking: threat model and data-flow design
 
-**Status: opt-in MCP gateway capability; limited source and transport coverage, not universal Secret Cloaking.**
+**Status: opt-in MCP gateway capability plus experimental native-hook output cloaking; limited source and host coverage, not universal Secret Cloaking.**
 
 The current multi-upstream MCP gateway integrates an encrypted SQLite secret store in `agentguard/secret_store.py`, Ed25519-signed one-use resolution grants, explicit environment-variable and protected file bindings, identity/upstream scoping, result cloaking, and just-in-time argument reinjection after the shared policy decision. File bindings require an OCI-sandboxed upstream and a source file outside its mounted workspace; POSIX source files must not grant group/other access. The supported execution boundary remains the configured MCP gateway path.
 
-**Current limitations:** source registration is explicit; file bindings do not intercept arbitrary filesystem access and are only isolated from the upstream by the configured OCI sandbox boundary. No native coding-agent hook, direct shell, browser or provider adapter is covered. The gateway process necessarily holds plaintext briefly during authorized resolution. Only supported textual MCP result content can be transformed; opaque binary content is blocked by the default response inspector rather than searched for registered secrets. Windows ACLs are not inspected. Key rotation/KMS, retention cleanup and multi-replica coordination beyond the shared SQLite database are not implemented. Do not describe this as universal or production-certified Secret Cloaking.
+**Current limitations:** source registration is explicit. File bindings do not intercept arbitrary filesystem access and are isolated from the upstream only by the configured OCI sandbox boundary. Native hooks currently inspect only explicitly configured environment-variable values: Claude Code can rewrite supported PostToolUse output, Codex can withhold a secret-bearing PostToolUse result, and Cursor has pre-execution input checks only. Native hooks do not resolve opaque references into authorized tool arguments and do not cover every host event. The gateway process necessarily holds plaintext briefly during authorized resolution. Only supported textual MCP result content is transformed; opaque binary content is not searched for registered secrets. Windows ACLs are not inspected. Key rotation/KMS, retention cleanup and multi-replica coordination beyond the shared SQLite database are not implemented. Do not describe this as universal or production-certified Secret Cloaking.
 
 This document defines the security boundary and implementation requirements for Secret Cloaking in Cerbere AG. The objective is to let an agent work with a protected resource without placing the underlying credential or secret value in the model-visible context.
 
@@ -32,10 +32,10 @@ Cerbere already has useful building blocks, but they do not yet implement Secret
 | `agentguard/taint.py` | Pattern-based classification and in-process tracking of sensitive values; default rules can deny secret data at external sinks | Does not replace values in model-visible tool results or provide a scoped secret-reference registry |
 | `agentguard/masking.py` | Redacts sensitive strings in spans before collector transmission; HMAC tokens are irreversible in default `redact` mode | Operates on telemetry payloads, not as a universal prompt/tool-result transformation |
 | `agentguard/vault.py` | Incident-only sealed capture: SDK encrypts to a collector-held public key; a human administrator can reveal during the incident TTL | Not a general-purpose runtime secret store and not a just-in-time reinjection service |
-| Native hooks | Normalize selected host events and authorize pre-tool actions through the shared decision bridge | Current adapters do not universally rewrite tool results before those results reach the model |
+| Native hooks | Normalize selected host events, authorize pre-tool actions, reject configured raw secrets in tool arguments, and apply host-specific result handling | Claude Code rewrites supported PostToolUse results; Codex withholds a secret-bearing PostToolUse result; Cursor has no result hook in this adapter. Coverage is experimental and environment-source-only |
 | MCP gateway | Can enforce calls routed through the gateway | Cannot protect direct tool, shell, filesystem or provider paths that bypass it |
 
-**Important:** enabling span masking or incident capture does not mean secrets are hidden from the model. The current native hook adapters also do not provide universal interception of file/environment read results.
+**Important:** enabling span masking or incident capture does not mean secrets are hidden from the model. Native hook cloaking is an explicit-value filter for configured environment variables, not universal interception of file/environment reads. It only changes supported model-visible tool results; it does not scrub earlier host telemetry, logs or other side channels.
 
 ## 3. Threat model
 

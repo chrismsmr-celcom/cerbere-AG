@@ -27,9 +27,9 @@ This document is the integration coverage reference. It distinguishes a working 
 
 | Agent | Connection method | Status | Current coverage |
 |---|---|---|---|
-| Claude Code | Native hooks; MCP also available | **Experimental** | `PreToolUse` enforces; `PostToolUse`, `PostToolUseFailure`, session and subagent lifecycle are telemetry |
-| Cursor | Native hooks; MCP also available | **Experimental** | `preToolUse`, `beforeShellExecution`, `beforeMCPExecution` enforce; no result/lifecycle hooks |
-| OpenAI Codex | Native command hooks | **Experimental** | `PreToolUse` and `PermissionRequest` enforce; `PostToolUse`, session and subagent lifecycle are telemetry |
+| Claude Code | Native hooks; MCP also available | **Experimental** | `PreToolUse` enforces; configured raw environment secrets are rejected in inputs; supported `PostToolUse` results are rewritten before model delivery; `PostToolUseFailure` and lifecycle remain telemetry |
+| Cursor | Native hooks; MCP also available | **Experimental** | `preToolUse`, `beforeShellExecution`, `beforeMCPExecution` enforce and reject configured raw environment secrets in inputs; no result/lifecycle hooks |
+| OpenAI Codex | Native command hooks | **Experimental** | `PreToolUse` and `PermissionRequest` enforce and reject configured raw environment secrets in inputs; secret-bearing `PostToolUse` results are withheld; session and subagent lifecycle are telemetry |
 | Gemini CLI | MCP where supported by the client configuration | **Protocol-compatible** | MCP-routed calls only; no dedicated native hook adapter |
 | GitHub Copilot | MCP where supported by the client/product surface | **Protocol-compatible** | MCP-routed calls only; no dedicated native hook adapter |
 | OpenCode | MCP where supported by the client configuration | **Protocol-compatible** | MCP-routed calls only; no dedicated native hook adapter |
@@ -73,6 +73,16 @@ There are currently no dedicated vendor-specific adapters for business-agent pro
 4. **No complete multi-agent delegation adapter is shipped.** Cross-agent delegation, scoped authority propagation, hierarchical revocation and complete cross-agent lineage remain roadmap work.
 5. **Fail-closed behavior is configuration- and integration-specific.** Review the relevant hook or gateway documentation and test collector outages, timeouts, malformed events and missing credentials before production use.
 6. **Defense in depth remains necessary.** Keep least-privilege host permissions, credential isolation, network controls and OS/container sandboxing. Cerbere is not an OS sandbox and does not guarantee detection of every attack.
+
+### Native Secret Cloaking boundary
+
+Native hook cloaking is opt-in and uses the operator-selected environment
+variable names in `AGENTGUARD_SECRET_ENV_VARS`. Claude Code can rewrite
+supported PostToolUse results. Codex blocks a secret-bearing PostToolUse result
+because its current command-hook protocol does not support arbitrary result
+replacement. Cursor currently checks inputs only. This is explicit-value
+filtering, not secret discovery, filesystem interception or universal output
+sanitization. See [native hook setup and limitations](docs/coding-agent-integrations.md).
 
 ## Setup documentation
 

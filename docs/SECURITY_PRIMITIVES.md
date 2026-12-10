@@ -21,8 +21,8 @@ not prove that every production request passes through it.
 | Immutable audit ledger | `agentguard/audit.py`, `collector/audit_routes.py` | SHA-256 chained append-only events. PostgreSQL uses a shared advisory writer lock across processes/replicas; file-only JSONL uses an OS process lock on one host. Configured PostgreSQL failures and required checkpoint-signing failures are fail-closed. External anti-truncation anchoring still depends on a separately configured anchor. | Audit stats, query and chain verification endpoints; degraded state and checkpoint failure counters are exposed by the audit log status. |
 | Attestation bundles | `agentguard/attestation.py` | Canonical JSON digest and optional Ed25519 signature verification. | No dedicated attestation explorer is currently documented. |
 | MCP Gateway | `collector/mcp_gateway.py`, `mcp/` | Governs traffic routed through the configured gateway. The default taint registry is process-local and partitioned by tenant+org; an optional encrypted Redis backend shares taints and bounded fragment history across gateway instances/restarts. Redis must use `noeviction`; backend errors and saturation fail closed. Direct upstream connections bypass the gateway. | Integrations/Connect plus received events and decisions. |
-| Secret Cloaking | Design: `docs/SECRET_CLOAKING_THREAT_MODEL.md`; existing building blocks: `agentguard/taint.py`, `agentguard/masking.py`, `agentguard/vault.py` | Not shipped as model-context tokenization or just-in-time secret reinjection. Span masking and incident recovery are separate controls. | No Secret Cloaking configuration surface is currently shipped. |
-| Native coding-agent hooks | `agentguard/integrations/hooks.py` | Claude Code and Cursor coverage is experimental and host-event dependent. | Connect snippets and resulting events; no claim of complete host coverage. |
+| Secret Cloaking | `agentguard/integrations/native_secret_cloaking.py`, MCP gateway `mcp/gateway_secret_cloaking.py`, `agentguard/secret_store.py` | Experimental native-hook filtering for explicitly configured environment values: Claude Code rewrites supported PostToolUse results; Codex withholds secret-bearing PostToolUse results; Cursor checks pre-tool inputs. The MCP gateway separately supports encrypted references, signed grants, environment and sandbox-isolated file bindings. Not universal discovery or JIT native-hook reinjection. | Environment-only configuration via `AGENTGUARD_SECRET_ENV_VARS`; gateway bindings configured in gateway config. No dashboard management surface. |
+| Native coding-agent hooks | `agentguard/integrations/hooks.py`, `agentguard/integrations/codex_hooks.py` | Claude Code, Cursor and Codex adapters are experimental. Pre-tool checks fail closed in enforce mode. Output cloaking is host-specific and only covers supported events. | Connect snippets and resulting events; no claim of complete host coverage. |
 
 ## Important implementation boundaries
 
@@ -56,9 +56,13 @@ not prove that every production request passes through it.
   not establish that the source events were truthful or complete.
 - Dashboard visualizations show evidence collected by Cerbere. They do not
   imply that every primitive has a dashboard configuration surface.
-- Secret Cloaking is a design target, not a shipped end-to-end guarantee. Do not
-  describe telemetry masking, taint tracking or incident capture as preventing
-  secrets from entering model context; see [the Secret Cloaking threat model](secret-cloaking.md).
+- Native Secret Cloaking is experimental and source-explicit. It filters only
+  operator-selected environment values at supported native hook boundaries.
+  Claude Code result replacement and Codex result withholding have different
+  semantics; Cursor has no post-tool result filter. The MCP gateway's encrypted
+  store and signed grants are a separate execution path. Do not describe these
+  controls as universal discovery or OS-level interception; see
+  [the Secret Cloaking threat model](SECRET_CLOAKING_THREAT_MODEL.md).
 
 ## Required change checklist
 

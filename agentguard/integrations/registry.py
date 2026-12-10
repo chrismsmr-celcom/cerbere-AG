@@ -37,7 +37,7 @@ _INTEGRATIONS = (
             "agent.delegate",
         ),
         enforcement=("tool.pre",),
-        notes="PreToolUse enforces; PostToolUse, PostToolUseFailure and lifecycle events are telemetry only.",
+        notes="PreToolUse enforces and rejects configured raw environment secrets; PostToolUse rewrites supported model-visible results using updatedToolOutput; PostToolUseFailure and lifecycle events remain telemetry-only.",
     ),
     Integration(
         id="cursor",
@@ -47,7 +47,7 @@ _INTEGRATIONS = (
         surfaces=("native_hooks", "mcp"),
         events=("tool.pre",),
         enforcement=("tool.pre",),
-        notes="preToolUse, beforeShellExecution and beforeMCPExecution normalize to tool.pre; result and lifecycle hooks are not included.",
+        notes="preToolUse, beforeShellExecution and beforeMCPExecution normalize to tool.pre and reject configured raw environment secrets in inputs; result and lifecycle hooks are not included.",
     ),
     Integration(
         id="codex",
@@ -63,7 +63,7 @@ _INTEGRATIONS = (
             "agent.delegate",
         ),
         enforcement=("tool.pre",),
-        notes="PreToolUse and PermissionRequest enforce through the shared policy engine; PostToolUse and session/subagent lifecycle hooks are telemetry only. Hook coverage is not a complete sandbox boundary.",
+        notes="PreToolUse and PermissionRequest enforce through the shared policy engine and reject configured raw environment secrets in inputs; PostToolUse withholds results containing configured secrets. Session/subagent lifecycle hooks are telemetry only; this is not a complete sandbox boundary.",
     ),
     Integration(
         id="mcp-gateway",

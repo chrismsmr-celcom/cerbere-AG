@@ -23,9 +23,9 @@ sees traffic routed through that gateway.
 
 | Host | Native events handled | Enforced before execution | Telemetry only |
 |---|---|---|---|
-| Claude Code | PreToolUse, PostToolUse, PostToolUseFailure, SessionStart, SessionEnd, SubagentStart, SubagentStop | PreToolUse | Tool results and session/subagent lifecycle |
+| Claude Code | PreToolUse, PostToolUse, PostToolUseFailure, SessionStart, SessionEnd, SubagentStart, SubagentStop | PreToolUse | PostToolUse output can be rewritten before it reaches the model; lifecycle telemetry |
 | Cursor | preToolUse, beforeShellExecution, beforeMCPExecution | All three pre-execution hooks | No result or lifecycle hooks in this adapter |
-| Codex | PreToolUse, PermissionRequest, PostToolUse, SessionStart, SessionEnd, SubagentStart, SubagentStop | PreToolUse, PermissionRequest | Tool results and session/subagent lifecycle |
+| Codex | PreToolUse, PermissionRequest, PostToolUse, SessionStart, SessionEnd, SubagentStart, SubagentStop | PreToolUse, PermissionRequest | PostToolUse can withhold a secret-bearing result; lifecycle telemetry |
 
 The lifecycle hooks report bounded metadata; they do not grant, revoke or
 propagate subagent permissions. Cross-agent authority inheritance and complete
@@ -67,6 +67,18 @@ settings rather than replacing the file:
             "type": "command",
             "command": "cerbere-agent-hook --agent claude-code",
             "timeout": 310
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cerbere-agent-hook --agent claude-code",
+            "timeout": 30
           }
         ]
       }
@@ -134,6 +146,56 @@ tool name cannot accidentally share a policy entry.
 Register these exact names in the agent's Cerbere tool policy. Do not rely on
 a display label or a user-supplied agent name as an authorization identity;
 the agent-scoped API key remains the credential.
+
+## Native Secret Cloaking (environment sources)
+
+The native adapters can inspect explicitly selected environment-variable values
+before tool arguments are authorized and before supported tool results are
+returned to the model. Configure the variable **names**, never their values:
+
+~~~bash
+export AGENTGUARD_SECRET_ENV_VARS="DATABASE_URL,STRIPE_SECRET_KEY,INTERNAL_API_TOKEN"
+~~~
+
+PowerShell:
+
+~~~powershell
+$env:AGENTGUARD_SECRET_ENV_VARS = "DATABASE_URL,STRIPE_SECRET_KEY,INTERNAL_API_TOKEN"
+~~~
+
+The hook process must inherit the selected variables. Each configured variable
+must exist and contain at least four characters; otherwise the hook fails
+closed. Duplicate names and malformed names are rejected. Values shorter than
+four characters are intentionally unsupported; use a dedicated credential
+provider or another protected execution boundary for short PINs or codes.
+Secret values are held only in hook-process memory and are never copied into
+hook output or telemetry by this feature.
+
+- **PreToolUse:** if a tool argument contains a configured raw secret, Cerbere
+  denies the call before it reaches the host tool. Use environment expansion
+  inside the tool command (for example, `curl -H "Authorization: Bearer $INTERNAL_API_TOKEN"`)
+  rather than pasting the value into the prompt or command arguments.
+- **Claude Code PostToolUse:** matching strings in the JSON tool result are
+  replaced with `[[CERBERE_SECRET_REDACTED]]` through the host's
+  `updatedToolOutput` response, before the result is sent to the model. The
+  output structure is preserved. If the cloaker cannot load its configured
+  sources, string content is withheld rather than passed through.
+- **Codex PostToolUse:** the current command-hook protocol does not expose a
+  supported arbitrary tool-output replacement field. If a configured secret
+  is found (or configured sources cannot be loaded), Cerbere returns a
+  blocking PostToolUse feedback response so the original result is withheld
+  from the model. The tool has already executed; this does not undo side effects.
+- **Cursor:** this adapter currently enforces pre-execution input checks only;
+  it does not rewrite tool results.
+
+This is an explicit-value filter, not secret discovery. It does not scan
+encoded, compressed, encrypted, binary, image or audio payloads; it does not
+intercept arbitrary OS reads or network traffic; and it does not scrub host
+logs or third-party telemetry captured before the hook. Tool output has already
+been produced when PostToolUse runs. Keep least-privilege permissions and host
+sandboxing enabled. See the host protocol references:
+[Claude Code hooks](https://code.claude.com/docs/en/hooks) and
+[Codex hooks](https://developers.openai.com/codex/hooks).
 
 ## Security limitations
 
