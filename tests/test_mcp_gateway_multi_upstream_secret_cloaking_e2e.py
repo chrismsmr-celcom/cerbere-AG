@@ -100,7 +100,11 @@ def test_multi_upstream_secret_cloaking_stdio_round_trip_and_isolation(tmp_path)
                     {
                         "label": "db",
                         "command": [sys.executable, "-c", _UPSTREAM],
-                        "allowed_tools": ["read_credential", "read_credential_resource", "query"],
+                        "allowed_tools": [
+                            "read_credential",
+                            "read_credential_resource",
+                            "query",
+                        ],
                         "secret_bindings": [
                             {
                                 "env": "DATABASE_PASSWORD",
@@ -159,9 +163,7 @@ def test_multi_upstream_secret_cloaking_stdio_round_trip_and_isolation(tmp_path)
             assert placeholder.startswith("[[CERBERE_SECRET:")
             assert secret not in placeholder
 
-            resource_result = await client.call_tool(
-                "db__read_credential_resource", {}
-            )
+            resource_result = await client.call_tool("db__read_credential_resource", {})
             assert not resource_result.isError
             resource_text = resource_result.content[0].resource.text
             assert secret not in resource_text
