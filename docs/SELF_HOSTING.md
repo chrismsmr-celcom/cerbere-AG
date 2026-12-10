@@ -93,6 +93,7 @@ Create an API key in the dashboard before connecting an agent.
 docker compose logs --tail 100 collector
 docker compose logs --tail 100 postgres
 docker compose logs --tail 100 redis
+docker compose logs --tail 100 redis-limiter
 ```
 
 Do not run `docker compose down -v` to troubleshoot: the `-v` flag deletes
@@ -124,6 +125,8 @@ All settings are environment variables in `.env`. The essentials:
 | `AGENTGUARD_CORS_ORIGINS` | Origins allowed to call the API from a browser. Required in production mode. |
 | `AGENTGUARD_COOKIE_SECURE` | Set `true` once you serve over HTTPS. Default `false` so a plain-HTTP evaluation works. |
 | `AGENTGUARD_TRUSTED_PROXIES` | Number of reverse proxies in front of Cerbere (usually `1`). Without it, rate limits see the proxy's IP for every client. |
+| `AGENTGUARD_LIMITER_STORAGE` | Dedicated persistent Redis for rate-limit counters; use `noeviction` and AOF. Redis write failures return 503. |
+| `AGENTGUARD_JUDGE_CACHE_REDIS_URL` | Separate best-effort Redis cache for LLM Judge verdicts; cache failures do not change enforcement. |
 | `AGENTGUARD_SIGNUP_ENABLED` | Public `/signup`. Keep `false`: it creates an admin workspace for any visitor. |
 | `AGENTGUARD_PASSWORD_LOGIN_ENABLED` | Password sign-in. Default `true`. |
 | `AGENTGUARD_MAGIC_LINK_ENABLED` | Email sign-in links. Default `false` in Compose; needs `AGENTGUARD_SMTP_HOST`. |
@@ -428,6 +431,7 @@ You can also apply migrations by hand without restarting: `docker compose exec c
 - [ ] `AGENTGUARD_SIGNUP_ENABLED=false`
 - [ ] `.env` is private (mode 600) and backed up outside the server
 - [ ] PostgreSQL and Redis ports are not published (they are not, by default)
+- [ ] Rate-limit Redis uses AOF + `noeviction`; the collector has no in-memory fallback for limiter failures
 - [ ] Regular `pg_dump` backups, with a restore test
 - [ ] If persistent MCP taints are enabled: dedicated no-eviction Redis backups and a separately protected Fernet key
 - [ ] LLM judge endpoint is one you control, or the judge is disabled
