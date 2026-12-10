@@ -46,7 +46,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from agentguard.tool_contracts import DataClass, ToolContract, ToolContractRegistry
-from oci_sandbox import SandboxConfig, parse_sandbox_config
+from oci_sandbox import SandboxConfig, SandboxError, parse_sandbox_config
 
 
 class ConfigError(Exception):
@@ -231,6 +231,10 @@ def load_config(path: str | None = None) -> GatewayConfig:
                     "max_uses": max_uses,
                 }
             )
+        try:
+            sandbox_config = parse_sandbox_config(entry.get("sandbox"), label=label)
+        except SandboxError as exc:
+            raise ConfigError(str(exc)) from exc
         servers.append(
             ServerSpec(
                 label=label,
@@ -241,7 +245,7 @@ def load_config(path: str | None = None) -> GatewayConfig:
                 else None,
                 external=bool(entry.get("external", False)),
                 secret_bindings=validated_bindings,
-                sandbox=parse_sandbox_config(entry.get("sandbox"), label=label),
+                sandbox=sandbox_config,
             )
         )
 
