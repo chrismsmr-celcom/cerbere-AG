@@ -37,7 +37,7 @@ _INTEGRATIONS = (
             "agent.delegate",
         ),
         enforcement=("tool.pre",),
-        notes="PreToolUse enforces; PostToolUse, PostToolUseFailure and lifecycle events are telemetry only.",
+        notes="PreToolUse enforces and rejects configured raw environment secrets; PostToolUse rewrites supported model-visible results using updatedToolOutput; PostToolUseFailure and lifecycle events remain telemetry-only.",
     ),
     Integration(
         id="cursor",
