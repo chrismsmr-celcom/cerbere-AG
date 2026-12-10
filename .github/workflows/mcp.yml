@@ -54,6 +54,7 @@ jobs:
                  tests/test_mcp_gateway_enforcement.py \
                  tests/test_mcp_gateway_whitelist.py \
                  tests/test_mcp_gateway_secret_cloaking.py \
+                 tests/test_mcp_gateway_file_secret_cloaking.py \
                  tests/test_mcp_gateway_stdio_secret_cloaking.py \
                  tests/test_mcp_gateway_multi_upstream_secret_cloaking_e2e.py \
                  tests/test_server_budget_ledger.py \

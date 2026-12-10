@@ -6,6 +6,8 @@ import base64
 import hashlib
 import json
 import os
+import stat
+from pathlib import Path
 from typing import Any
 
 
@@ -92,12 +94,39 @@ class GatewaySecretCloaking:
                 references: dict[str, dict[str, Any]] = {}
                 secrets_by_value: dict[str, str] = {}
                 for binding in spec.secret_bindings:
-                    env_name = binding["env"]
-                    secret_value = os.environ.get(env_name)
-                    if not secret_value:
-                        raise ValueError(
-                            f"Configured secret environment variable is missing: {env_name}"
+                    source_type = binding.get("source_type", "environment")
+                    source_id = binding.get("source_id", binding.get("env", ""))
+                    if source_type == "environment":
+                        secret_value = os.environ.get(source_id)
+                        if not secret_value:
+                            raise ValueError(
+                                f"Configured secret environment variable is missing: {source_id}"
+                            )
+                        self._source_env_names.add(source_id)
+                    elif source_type == "file":
+                        if spec.sandbox is None:
+                            raise ValueError(
+                                "File-backed Secret Cloaking requires an OCI-sandboxed upstream"
+                            )
+                        source_path = Path(
+                            os.path.abspath(os.path.expanduser(source_id))
                         )
+                        if not source_path.is_absolute():
+                            raise ValueError("Secret source file path must be absolute")
+                        if spec.sandbox.workspace:
+                            workspace = Path(spec.sandbox.workspace).resolve(
+                                strict=True
+                            )
+                            if (
+                                source_path == workspace
+                                or workspace in source_path.parents
+                            ):
+                                raise ValueError(
+                                    "Secret source file must be outside the sandbox workspace"
+                                )
+                        secret_value = self._read_secret_file(str(source_path))
+                    else:
+                        raise ValueError("Unsupported Secret Cloaking source type")
                     if secret_value in secrets_by_value:
                         raise ValueError(
                             f"Duplicate plaintext secret binding on upstream '{spec.label}'"
@@ -108,8 +137,8 @@ class GatewaySecretCloaking:
                         "org_id": identity["org_id"],
                         "agent_id": identity["agent_id"],
                         "server": spec.label,
-                        "source_type": "environment",
-                        "source_id": env_name,
+                        "source_type": source_type,
+                        "source_id": source_id,
                         "tool": binding["tool"],
                         "argument_path": binding["argument_path"],
                     }
@@ -124,8 +153,8 @@ class GatewaySecretCloaking:
                         tenant_id=str(identity["tenant_id"]),
                         org_id=str(identity["org_id"]),
                         agent_id=str(identity["agent_id"]),
-                        source_type="environment",
-                        source_id=env_name,
+                        source_type=source_type,
+                        source_id=source_id,
                         ttl_seconds=binding.get("ttl_seconds", 300),
                         max_uses=binding.get("max_uses", 1),
                         classification="SECRET",
@@ -138,12 +167,92 @@ class GatewaySecretCloaking:
                     }
                     secrets_by_value[secret_value] = stored.placeholder
                     self._global_secrets.setdefault(secret_value, stored.placeholder)
-                    self._source_env_names.add(env_name)
 
                 self._contexts[scope_key] = {
                     "references": references,
                     "secrets_by_value": secrets_by_value,
                 }
+
+    @staticmethod
+    def _read_secret_file(path: str, *, max_bytes: int = 65536) -> str:
+        """Read a bounded UTF-8 secret file without following symlinks.
+
+        File-backed bindings are accepted only for OCI-sandboxed upstreams.
+        On POSIX, group/world-readable source files are rejected.
+        """
+        source = Path(os.path.abspath(os.path.expanduser(path)))
+        flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_CLOEXEC", 0)
+        try:
+            if (
+                os.name == "posix"
+                and os.open in os.supports_dir_fd
+                and hasattr(os, "O_DIRECTORY")
+                and hasattr(os, "O_NOFOLLOW")
+            ):
+                # Walk each path component relative to an already-open directory.
+                # This rejects symlinks in parent directories as well as at the file.
+                parts = source.parts
+                directory_fd = os.open(
+                    source.anchor, flags | os.O_DIRECTORY | os.O_NOFOLLOW
+                )
+                try:
+                    for component in parts[1:-1]:
+                        next_fd = os.open(
+                            component,
+                            flags | os.O_DIRECTORY | os.O_NOFOLLOW,
+                            dir_fd=directory_fd,
+                        )
+                        os.close(directory_fd)
+                        directory_fd = next_fd
+                    descriptor = os.open(
+                        parts[-1], flags | os.O_NOFOLLOW, dir_fd=directory_fd
+                    )
+                finally:
+                    os.close(directory_fd)
+            else:
+                if hasattr(os, "O_NOFOLLOW"):
+                    flags |= os.O_NOFOLLOW
+                descriptor = os.open(str(source), flags)
+        except OSError:
+            raise ValueError(
+                "Configured Secret Cloaking source file cannot be opened safely"
+            ) from None
+        try:
+            metadata = os.fstat(descriptor)
+            if not stat.S_ISREG(metadata.st_mode):
+                raise ValueError("Secret Cloaking source must be a regular file")
+            if os.name == "posix" and metadata.st_mode & 0o077:
+                raise PermissionError(
+                    "Secret Cloaking source file permissions must not allow group or other access"
+                )
+            if metadata.st_size > max_bytes:
+                raise ValueError("Secret Cloaking source file exceeds the 64 KiB limit")
+            chunks = []
+            total = 0
+            while True:
+                chunk = os.read(descriptor, min(8192, max_bytes + 1 - total))
+                if not chunk:
+                    break
+                chunks.append(chunk)
+                total += len(chunk)
+                if total > max_bytes:
+                    raise ValueError(
+                        "Secret Cloaking source file exceeds the 64 KiB limit"
+                    )
+            try:
+                value = b"".join(chunks).decode("utf-8")
+            except UnicodeDecodeError:
+                raise ValueError(
+                    "Secret Cloaking source file must contain UTF-8 text"
+                ) from None
+            if value.endswith("\n"):
+                value = value[:-1]
+                value = value.removesuffix("\r")
+            if not value:
+                raise ValueError("Secret Cloaking source file is empty")
+            return value
+        finally:
+            os.close(descriptor)
 
     @staticmethod
     def _scope_key(identity: dict[str, Any], label: str) -> tuple[str, str, str, str]:

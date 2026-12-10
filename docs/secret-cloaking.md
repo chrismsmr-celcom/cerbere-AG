@@ -1,6 +1,6 @@
 # Secret Cloaking — threat model and data-flow contract
 
-**Status:** experimental MCP prototype; not a production or universal Secret Cloaking implementation.
+**Status:** opt-in MCP gateway capability with explicit environment-variable and sandbox-isolated file sources; limited coverage, not universal or production-certified Secret Cloaking. See [file-backed source requirements](secret-cloaking-file-sources.md).
 
 ## 1. Objective
 
@@ -175,7 +175,7 @@ Do not advertise Secret Cloaking as shipped until the end-to-end integration tes
 
 The current implementation is opt-in through `secret_bindings` in the multi-upstream gateway configuration and requires `AGENTGUARD_ENFORCEMENT_MODE=enforce`; observe mode is rejected because it cannot guarantee that policy denials prevent secret resolution.
 
-It registers explicitly named environment variables in an encrypted SQLite store, removes those variables and gateway key material from upstream subprocess environments, and replaces matching values in plain MCP text results, embedded text resources and textual base64 resource blobs with random opaque references. A reference resolves only when it occupies the exact configured tool argument path. Resolution happens only after the normal tool-call authorization succeeds and is bound to that authorization-attempt ID through a short-lived Ed25519-signed grant. The grant binds identity, reference version, exact tool and argument path, canonical operation digest, audience, expiry and one-use nonce. Grant consumption and the reference use counter are atomic in SQLite. Registered plaintext arguments are rejected before policy evaluation or telemetry. A denied or failed resolution blocks forwarding; only one reference is currently allowed per tool call to avoid partial multi-reference consumption.
+It registers explicit environment-variable bindings and OCI-sandbox-isolated file bindings in an encrypted SQLite store. Bound environment variables and gateway key material are removed from upstream subprocess environments. File bindings require an OCI sandbox and a source file outside its mounted workspace; the source file is not mounted into the upstream container. Matching values in plain MCP text results, embedded text resources and textual base64 resource blobs are replaced with random opaque references. A reference resolves only when it occupies the exact configured tool argument path. Resolution happens only after the normal tool-call authorization succeeds and is bound to that authorization-attempt ID through a short-lived Ed25519-signed grant. The grant binds identity, reference version, exact tool and argument path, canonical operation digest, audience, expiry and one-use nonce. Grant consumption and the reference use counter are atomic in SQLite. Registered plaintext arguments are rejected before policy evaluation or telemetry. A denied or failed resolution blocks forwarding; only one reference is currently allowed per tool call to avoid partial multi-reference consumption.
 
 The older `agentguard.secret_registry.SecretRegistry` remains a process-local test/prototype primitive; it is not the storage backend used by the current multi-upstream gateway.
 
@@ -209,3 +209,15 @@ registered source variable is removed from its inherited environment.
 
 Use synthetic credentials for validation. Do not deploy production secrets or
 describe this as a generally shipped Secret Cloaking capability.
+
+
+## 15. File-backed sources
+
+A binding may use exactly one source field:
+
+- `env`: read a named gateway environment variable (existing behavior).
+- `file`: read an absolute host file path (new behavior).
+
+File-backed bindings are rejected unless the upstream has an OCI sandbox. The source file must be outside the sandbox's mounted workspace, must be a regular non-empty UTF-8 file no larger than 64 KiB, and must not be group/other accessible on POSIX. Symlinks at the final path component are rejected on systems that support `O_NOFOLLOW`. Windows ACLs are not inspected.
+
+See [the complete file-source guide](secret-cloaking-file-sources.md) for configuration, permissions, rotation and platform-specific requirements. File registration happens at gateway startup; replacing the source file requires a controlled gateway restart and secret-reference lifecycle handling. This does not intercept direct filesystem, shell or provider access outside the configured gateway and sandbox.

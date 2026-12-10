@@ -43,6 +43,7 @@ from __future__ import annotations
 import json
 import os
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 from oci_sandbox import SandboxConfig, SandboxError, parse_sandbox_config
@@ -179,28 +180,45 @@ def load_config(path: str | None = None) -> GatewayConfig:
         if not isinstance(secret_bindings, list):
             raise ConfigError(f"Server '{label}': 'secret_bindings' must be a list")
         validated_bindings = []
-        seen_env_names = set()
+        seen_sources = set()
         for binding_index, binding in enumerate(secret_bindings):
             if not isinstance(binding, dict):
                 raise ConfigError(
                     f"Server '{label}': secret_bindings[{binding_index}] must be an object"
                 )
             env_name = binding.get("env")
+            file_path = binding.get("file")
             tool_name = binding.get("tool")
             argument_path = binding.get("argument_path")
+            if bool(env_name) == bool(file_path):
+                raise ConfigError(
+                    f"Server '{label}': each secret binding requires exactly one "
+                    "'env' or 'file' source"
+                )
+            source_type = "environment" if env_name else "file"
+            source_id = env_name if env_name else file_path
             if not all(
                 isinstance(value, str) and value.strip()
-                for value in (env_name, tool_name, argument_path)
+                for value in (source_id, tool_name, argument_path)
             ):
                 raise ConfigError(
-                    f"Server '{label}': each secret binding requires non-empty "
-                    "'env', 'tool' and 'argument_path'"
+                    f"Server '{label}': each secret binding requires a non-empty "
+                    "source, 'tool' and 'argument_path'"
                 )
-            if env_name in seen_env_names:
+            if source_type == "file" and (
+                not isinstance(file_path, str)
+                or not file_path.strip()
+                or not Path(file_path).expanduser().is_absolute()
+            ):
                 raise ConfigError(
-                    f"Server '{label}': each source environment variable may have one binding"
+                    f"Server '{label}': secret binding file path must be an absolute path"
                 )
-            seen_env_names.add(env_name)
+            source_key = (source_type, source_id)
+            if source_key in seen_sources:
+                raise ConfigError(
+                    f"Server '{label}': each secret source may have one binding"
+                )
+            seen_sources.add(source_key)
             if not ("*" in allowed or tool_name in allowed):
                 raise ConfigError(
                     f"Server '{label}': secret binding tool '{tool_name}' is not allowlisted"
@@ -225,7 +243,8 @@ def load_config(path: str | None = None) -> GatewayConfig:
                 )
             validated_bindings.append(
                 {
-                    "env": env_name,
+                    "source_type": source_type,
+                    "source_id": source_id,
                     "tool": tool_name,
                     "argument_path": argument_path,
                     "ttl_seconds": ttl_seconds,
@@ -236,6 +255,24 @@ def load_config(path: str | None = None) -> GatewayConfig:
             sandbox_config = parse_sandbox_config(entry.get("sandbox"), label=label)
         except SandboxError as exc:
             raise ConfigError(str(exc)) from exc
+        for source in validated_bindings:
+            if source["source_type"] == "file":
+                if sandbox_config is None:
+                    raise ConfigError(
+                        f"Server '{label}': file-backed secret bindings require an OCI sandbox"
+                    )
+                # Normalize without resolving symlinks; the runtime opener rejects
+                # a symlink at the final path component with O_NOFOLLOW.
+                source_path = Path(
+                    os.path.abspath(os.path.expanduser(source["source_id"]))
+                )
+                if sandbox_config.workspace:
+                    workspace = Path(sandbox_config.workspace).resolve(strict=True)
+                    if source_path == workspace or workspace in source_path.parents:
+                        raise ConfigError(
+                            f"Server '{label}': secret source file must be outside the sandbox workspace"
+                        )
+                source["source_id"] = str(source_path)
         servers.append(
             ServerSpec(
                 label=label,
