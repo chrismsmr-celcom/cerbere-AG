@@ -169,7 +169,6 @@ def test_native_reference_is_one_use(native_secret_environment):
     assert second["hookSpecificOutput"]["permissionDecision"] == "deny"
 
 
-
 def test_reference_cli_lists_only_opaque_reference_and_scope(
     native_secret_environment, capsys
 ):
