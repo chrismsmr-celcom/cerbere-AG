@@ -1,4 +1,4 @@
-"""File-backed Secret Cloaking source validation and isolation tests."""
+"""File-backed Secret Cloaking source, permission and symlink isolation tests."""
 
 import base64
 import json
