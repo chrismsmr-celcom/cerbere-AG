@@ -1,0 +1,88 @@
+import os
+import sys
+
+import pytest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "mcp"))
+
+from oci_sandbox import (
+    SandboxError,
+    build_sandbox_command,
+    parse_sandbox_config,
+)
+
+
+IMAGE = "registry.example/mcp-server@sha256:" + "a" * 64
+
+
+def test_sandbox_config_requires_digest_pinned_image():
+    with pytest.raises(SandboxError, match="sha256 digest"):
+        parse_sandbox_config({"image": "latest"}, label="fs")
+
+
+def test_sandbox_config_rejects_host_network_and_root_user():
+    with pytest.raises(SandboxError, match="network"):
+        parse_sandbox_config({"image": IMAGE, "network": "host"}, label="fs")
+    with pytest.raises(SandboxError, match="non-root"):
+        parse_sandbox_config({"image": IMAGE, "user": "0:0"}, label="fs")
+
+
+def test_sandbox_command_has_restrictive_defaults_and_no_host_env():
+    cfg = parse_sandbox_config({"image": IMAGE}, label="fs")
+    executable, args, env = build_sandbox_command(
+        cfg, ["node", "server.js"], {"GITHUB_TOKEN": "must-not-leak"},
+        runtime_binary="/usr/bin/docker",
+    )
+    assert executable == "/usr/bin/docker"
+    assert "--network=none" in args
+    assert "--read-only" in args
+    assert "--cap-drop=ALL" in args
+    assert "--security-opt=no-new-privileges:true" in args
+    assert "--pull=never" in args
+    assert args[-4:] == [IMAGE, "--", "node", "server.js"]
+    assert env == {}
+    assert "GITHUB_TOKEN" not in " ".join(args)
+
+
+def test_sandbox_mount_is_explicit_and_read_only_by_default(tmp_path):
+    cfg = parse_sandbox_config(
+        {"image": IMAGE, "workspace": str(tmp_path)}, label="fs"
+    )
+    _, args, _ = build_sandbox_command(cfg, ["server"], {}, runtime_binary="docker")
+    assert f"{tmp_path.resolve()}:/workspace:ro" in args
+
+
+def test_sandbox_workspace_can_be_explicitly_writable(tmp_path):
+    cfg = parse_sandbox_config(
+        {"image": IMAGE, "workspace": str(tmp_path), "workspace_read_only": False},
+        label="fs",
+    )
+    _, args, _ = build_sandbox_command(cfg, ["server"], {}, runtime_binary="docker")
+    assert f"{tmp_path.resolve()}:/workspace:rw" in args
+
+
+def test_sandbox_environment_is_allowlisted_and_missing_values_fail_closed():
+    cfg = parse_sandbox_config(
+        {"image": IMAGE, "env_allowlist": ["LANG", "APP_MODE"]}, label="fs"
+    )
+    _, args, env = build_sandbox_command(
+        cfg, ["server"], {"LANG": "C.UTF-8", "APP_MODE": "prod", "SECRET": "x"},
+        runtime_binary="docker",
+    )
+    assert args.count("--env") == 2
+    assert "SECRET" not in " ".join(args)
+    assert env == {}
+    with pytest.raises(SandboxError, match="missing"):
+        build_sandbox_command(cfg, ["server"], {"LANG": "C.UTF-8"}, runtime_binary="docker")
+
+
+def test_sandbox_rejects_unbounded_resources_and_unsafe_mount_path():
+    with pytest.raises(SandboxError):
+        parse_sandbox_config({"image": IMAGE, "cpus": 0}, label="fs")
+    with pytest.raises(SandboxError):
+        parse_sandbox_config({"image": IMAGE, "mount_path": "/tmp/../host"}, label="fs")
+
+
+def test_sandbox_disabled_by_default_for_legacy_configs():
+    assert parse_sandbox_config(None, label="fs") is None
+    assert parse_sandbox_config(False, label="fs") is None
