@@ -1,6 +1,6 @@
 # Secret Cloaking: threat model and data-flow design
 
-**Status: opt-in MCP gateway capability; limited source and transport coverage, not universal Secret Cloaking.**
+**Status: opt-in MCP gateway capability plus experimental native-hook output cloaking; limited source and host coverage, not universal Secret Cloaking.**
 
 The current multi-upstream MCP gateway integrates an encrypted SQLite secret store in `agentguard/secret_store.py`, Ed25519-signed one-use resolution grants, explicit environment-variable and protected file bindings, identity/upstream scoping, result cloaking, and just-in-time argument reinjection after the shared policy decision. File bindings require an OCI-sandboxed upstream and a source file outside its mounted workspace; POSIX source files must not grant group/other access. The supported execution boundary remains the configured MCP gateway path.
 
