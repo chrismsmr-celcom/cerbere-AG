@@ -47,7 +47,7 @@ _INTEGRATIONS = (
         surfaces=("native_hooks", "mcp"),
         events=("tool.pre",),
         enforcement=("tool.pre",),
-        notes="preToolUse, beforeShellExecution and beforeMCPExecution normalize to tool.pre; result and lifecycle hooks are not included.",
+        notes="preToolUse, beforeShellExecution and beforeMCPExecution normalize to tool.pre and reject configured raw environment secrets in inputs; result and lifecycle hooks are not included.",
     ),
     Integration(
         id="codex",
