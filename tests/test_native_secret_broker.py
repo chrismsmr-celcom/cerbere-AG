@@ -87,7 +87,7 @@ def test_claude_hook_resolves_reference_only_after_policy_authorization(
     assert output["permissionDecision"] == "allow"
     assert output["updatedInput"]["auth"]["token"] == secret
     assert secret not in json.dumps(seen[0].arguments)
-    assert secret not in database.read_bytes()
+    assert secret.encode() not in database.read_bytes()
 
 
 def test_raw_secret_is_rejected_before_policy_telemetry(
