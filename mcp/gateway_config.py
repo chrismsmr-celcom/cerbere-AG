@@ -42,8 +42,8 @@ from __future__ import annotations
 
 import json
 import os
-from pathlib import Path
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 from oci_sandbox import SandboxConfig, SandboxError, parse_sandbox_config
@@ -263,7 +263,9 @@ def load_config(path: str | None = None) -> GatewayConfig:
                     )
                 # Normalize without resolving symlinks; the runtime opener rejects
                 # a symlink at the final path component with O_NOFOLLOW.
-                source_path = Path(os.path.abspath(os.path.expanduser(source["source_id"])))
+                source_path = Path(
+                    os.path.abspath(os.path.expanduser(source["source_id"]))
+                )
                 if sandbox_config.workspace:
                     workspace = Path(sandbox_config.workspace).resolve(strict=True)
                     if source_path == workspace or workspace in source_path.parents:

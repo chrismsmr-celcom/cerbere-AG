@@ -167,7 +167,9 @@ class GatewaySecretCloaking:
         try:
             descriptor = os.open(str(source), flags)
         except OSError:
-            raise ValueError("Configured Secret Cloaking source file cannot be opened safely") from None
+            raise ValueError(
+                "Configured Secret Cloaking source file cannot be opened safely"
+            ) from None
         try:
             metadata = os.fstat(descriptor)
             if not stat.S_ISREG(metadata.st_mode):
@@ -187,15 +189,18 @@ class GatewaySecretCloaking:
                 chunks.append(chunk)
                 total += len(chunk)
                 if total > max_bytes:
-                    raise ValueError("Secret Cloaking source file exceeds the 64 KiB limit")
+                    raise ValueError(
+                        "Secret Cloaking source file exceeds the 64 KiB limit"
+                    )
             try:
                 value = b"".join(chunks).decode("utf-8")
             except UnicodeDecodeError:
-                raise ValueError("Secret Cloaking source file must contain UTF-8 text") from None
+                raise ValueError(
+                    "Secret Cloaking source file must contain UTF-8 text"
+                ) from None
             if value.endswith("\n"):
                 value = value[:-1]
-                if value.endswith("\r"):
-                    value = value[:-1]
+                value = value.removesuffix("\r")
             if not value:
                 raise ValueError("Secret Cloaking source file is empty")
             return value

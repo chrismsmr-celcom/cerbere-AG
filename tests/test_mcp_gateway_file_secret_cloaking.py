@@ -18,7 +18,9 @@ from gateway_secret_cloaking import GatewaySecretCloaking
 
 def _runtime(monkeypatch, tmp_path):
     monkeypatch.setenv("AGENTGUARD_ENFORCEMENT_MODE", "enforce")
-    monkeypatch.setenv("AGENTGUARD_SECRET_STORE_PATH", str(tmp_path / "secrets.sqlite3"))
+    monkeypatch.setenv(
+        "AGENTGUARD_SECRET_STORE_PATH", str(tmp_path / "secrets.sqlite3")
+    )
     monkeypatch.setenv(
         "AGENTGUARD_SECRET_STORE_KEY_B64", base64.b64encode(b"K" * 32).decode()
     )
