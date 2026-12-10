@@ -284,7 +284,10 @@ class NativeSecretBroker:
             }
             for placeholder, binding in sorted(
                 self.references.items(),
-                key=lambda item: (str(item[1]["tool_name"]), str(item[1]["argument_path"])),
+                key=lambda item: (
+                    str(item[1]["tool_name"]),
+                    str(item[1]["argument_path"]),
+                ),
             )
         ]
 
