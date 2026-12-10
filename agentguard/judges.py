@@ -181,7 +181,9 @@ class JudgeResult:
 
 def _shared_redis() -> Any | None:
     """Redis optionnel partage par les juges (cache de verdicts)."""
-    redis_url = os.getenv("AGENTGUARD_LIMITER_STORAGE")
+    redis_url = os.getenv("AGENTGUARD_JUDGE_CACHE_REDIS_URL") or os.getenv(
+        "AGENTGUARD_LIMITER_STORAGE"
+    )
     if not redis_url or redis_url == "memory://":
         return None
     try:

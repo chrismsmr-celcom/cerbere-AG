@@ -11,6 +11,8 @@ import structlog
 from flask import Flask, jsonify
 from flask_cors import CORS
 from itsdangerous import URLSafeTimedSerializer
+from limits.errors import StorageError
+from redis.exceptions import RedisError
 
 from collector.db import get_db
 from collector.extensions import limiter
@@ -238,10 +240,10 @@ def create_app() -> Flask:
             app.wsgi_app, x_for=trusted_proxies, x_proto=0, x_host=0, x_prefix=0
         )
 
-    # Une panne du stockage du limiteur (Redis) ne doit jamais faire tomber le site :
-    # repli sur la mémoire locale (limites par worker) et erreurs avalées.
-    app.config.setdefault("RATELIMIT_SWALLOW_ERRORS", True)
-    app.config.setdefault("RATELIMIT_IN_MEMORY_FALLBACK_ENABLED", True)
+    # Rate limiting is a security control: Redis failures must not silently
+    # downgrade to per-worker memory counters or be swallowed.
+    app.config["RATELIMIT_SWALLOW_ERRORS"] = False
+    app.config["RATELIMIT_IN_MEMORY_FALLBACK_ENABLED"] = False
     limiter.init_app(app)
 
     # Compatibility with existing code.
@@ -429,6 +431,15 @@ def create_app() -> Flask:
     # ==========================================================
     # GLOBAL ERROR HANDLER
     # ==========================================================
+
+    @app.errorhandler(StorageError)
+    @app.errorhandler(RedisError)
+    def handle_rate_limiter_storage_error(error):
+        logger.error(
+            "rate_limiter_storage_unavailable",
+            error_type=type(error).__name__,
+        )
+        return jsonify({"error": "rate_limit_backend_unavailable"}), 503
 
     @app.errorhandler(Exception)
     def handle_unexpected_error(error):
