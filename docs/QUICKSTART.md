@@ -18,7 +18,7 @@ Requirements: Python 3.10+. Docker 24+ with the Compose plugin is only needed fo
 No collector, no API key, no network. The demo shows an agent reading a `.env` file, then a prompt injection trying to send its content to an external server.
 
 ```bash
-git clone https://github.com/chrismsmr-celcom/cerbere-AG.git
+git clone https://github.com/christopherdikesa/cerbere-AG.git
 cd cerbere-AG
 pip install -e .
 python examples/taint_demo.py
@@ -97,7 +97,7 @@ row = guard.track_input(db.fetch_one(query), source="customer_db", level="CONFID
 The collector receives the traces, makes server-side decisions and serves the dashboard. The default stack is the collector, PostgreSQL and Redis.
 
 ```bash
-git clone https://github.com/chrismsmr-celcom/cerbere-AG.git
+git clone https://github.com/christopherdikesa/cerbere-AG.git
 cd cerbere-AG
 
 ./scripts/selfhost-init.sh            # writes .env with random secrets
