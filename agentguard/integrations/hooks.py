@@ -234,13 +234,10 @@ def run_hook(
         ):
             from agentguard.integrations.native_secret_broker import NativeSecretBroker
 
-            broker = NativeSecretBroker.from_environment(
-                agent_id=os.getenv("AGENTGUARD_AGENT_ID", "coding-agent"),
-                session_id=event.session_id,
-            )
-            # Reject plaintext before policy evaluation so it cannot enter
-            # decision telemetry. References remain opaque during authorization.
-            broker.reject_raw_secrets(event.arguments)
+            # Validate and scan sources before policy evaluation so plaintext
+            # cannot enter decision telemetry. Do not open the encrypted store
+            # unless this call actually contains an opaque reference.
+            NativeSecretBroker.reject_configured_raw_values(event.arguments)
 
         cloaking_event = event.event_kind == "tool.pre" or (
             agent == "claude-code" and event_name == "PostToolUse"
@@ -261,7 +258,13 @@ def run_hook(
 
         (authorize or _authorize)(event)
 
-        if broker is not None and has_secret_reference:
+        if agent == "claude-code" and event.event_name == "PreToolUse" and has_secret_reference:
+            from agentguard.integrations.native_secret_broker import NativeSecretBroker
+
+            broker = NativeSecretBroker.from_environment(
+                agent_id=os.getenv("AGENTGUARD_AGENT_ID", "coding-agent"),
+                session_id=event.session_id,
+            )
             updated_input = broker.resolve_arguments(
                 event.arguments, tool_name=event.tool_name
             )
