@@ -209,6 +209,7 @@ export AGENTGUARD_SECRET_GRANT_AUDIENCE="native-hooks"
 export AGENTGUARD_TENANT_ID="your-tenant"
 export AGENTGUARD_ORG_ID="your-org"
 export AGENTGUARD_AGENT_ID="coding-agent"
+export AGENTGUARD_ENFORCEMENT_MODE="enforce"
 export AGENTGUARD_NATIVE_SECRET_BINDINGS='[
   {
     "env": "PAYMENT_API_TOKEN",
