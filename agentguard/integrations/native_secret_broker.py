@@ -7,11 +7,13 @@ whose PreToolUse protocol supports updatedInput.
 
 from __future__ import annotations
 
+import argparse
 import base64
 import hashlib
 import json
 import os
 import secrets
+import sys
 from typing import Any
 
 from agentguard.integrations.mcp_secret_store import MCPSecretStoreCloaker
@@ -272,5 +274,46 @@ class NativeSecretBroker:
             authorization_attempt_id=attempt_id,
         )
 
+    def list_references(self) -> list[dict[str, str]]:
+        """Return opaque references and their non-secret execution scopes."""
+        return [
+            {
+                "reference": placeholder,
+                "tool": str(binding["tool_name"]),
+                "argument_path": str(binding["argument_path"]),
+            }
+            for placeholder, binding in sorted(
+                self.references.items(),
+                key=lambda item: (str(item[1]["tool_name"]), str(item[1]["argument_path"])),
+            )
+        ]
+
     def close(self) -> None:
         self.store.close()
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Print configured opaque references without printing secret values."""
+    parser = argparse.ArgumentParser(
+        description="List opaque Cerbere secret references for configured native hooks"
+    )
+    parser.add_argument(
+        "--agent-id",
+        default=os.getenv("AGENTGUARD_AGENT_ID", "coding-agent"),
+        help="Agent identity used by the native hook",
+    )
+    args = parser.parse_args(argv)
+    broker = NativeSecretBroker.from_environment(
+        agent_id=args.agent_id,
+        session_id=None,
+    )
+    try:
+        json.dump(broker.list_references(), sys.stdout, indent=2)
+        sys.stdout.write("\\n")
+    finally:
+        broker.close()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
