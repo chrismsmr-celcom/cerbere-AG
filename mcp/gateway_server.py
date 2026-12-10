@@ -232,7 +232,13 @@ class ServerBudgetLedger:
             keys = self._keys(scope)
             try:
                 result = self._redis.eval(
-                    _RESERVE_SCRIPT, 4, *keys[:4], amount, budget, rid, self.RESERVATION_TTL
+                    _RESERVE_SCRIPT,
+                    4,
+                    *keys[:4],
+                    amount,
+                    budget,
+                    rid,
+                    self.RESERVATION_TTL,
                 )
             except Exception as exc:
                 raise SecurityException(
