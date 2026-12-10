@@ -61,6 +61,10 @@ def parse_sandbox_config(raw: Any, *, label: str) -> SandboxConfig | None:
     memory = raw.get("memory", "512m")
     if not isinstance(memory, str) or not _MEMORY.fullmatch(memory):
         raise SandboxError(f"Server '{label}': sandbox memory must be e.g. 512m or 2g")
+    memory_match = re.fullmatch(r"([1-9][0-9]*)([kmg])", memory.lower())
+    memory_value = int(memory_match.group(1)) * {"k": 1024, "m": 1024**2, "g": 1024**3}[memory_match.group(2)]
+    if not 64 * 1024**2 <= memory_value <= 16 * 1024**3:
+        raise SandboxError(f"Server '{label}': sandbox memory must be between 64m and 16g")
     cpus = raw.get("cpus", 1.0)
     if isinstance(cpus, bool) or not isinstance(cpus, (int, float)):
         raise SandboxError(f"Server '{label}': sandbox cpus must be a number")
@@ -143,7 +147,7 @@ def build_sandbox_command(
         f"--memory={config.memory}",
         f"--cpus={config.cpus:g}",
         f"--user={config.user}",
-        "--tmpfs=/tmp:rw,noexec,nosuid,nodev,size=64m",
+        f"--tmpfs=/tmp:rw,noexec,nosuid,nodev,size=64m,uid={config.user.split(':', 1)[0]},gid={config.user.split(':', 1)[1]}",
         f"--network={config.network}",
     ]
     if config.workspace:
