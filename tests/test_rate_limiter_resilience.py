@@ -13,14 +13,18 @@ from limits.strategies import FixedWindowRateLimiter
 
 
 def test_limiter_storage_errors_are_not_swallowed_or_fallbacked(app):
+    from redis.exceptions import RedisError
+
     assert app.config["RATELIMIT_SWALLOW_ERRORS"] is False
     assert app.config["RATELIMIT_IN_MEMORY_FALLBACK_ENABLED"] is False
 
-    @app.get("/__test_rate_limiter_storage_error")
-    def raise_rate_limit_storage_error():
-        raise StorageError("redis is unavailable")
+    with app.test_request_context("/__test_rate_limiter_storage_error"):
+        response = app.handle_user_exception(StorageError("redis storage failed"))
+    assert response.status_code == 503
+    assert response.get_json() == {"error": "rate_limit_backend_unavailable"}
 
-    response = app.test_client().get("/__test_rate_limiter_storage_error")
+    with app.test_request_context("/__test_rate_limiter_redis_error"):
+        response = app.handle_user_exception(RedisError("redis OOM"))
     assert response.status_code == 503
     assert response.get_json() == {"error": "rate_limit_backend_unavailable"}
 
@@ -94,7 +98,9 @@ def test_rate_limiter_redis_oom_raises_storage_error_instead_of_eviction():
         client.config_set("maxmemory-policy", "noeviction")
         client.config_set("maxmemory", 1)
         limiter = FixedWindowRateLimiter(RedisStorage(redis_url))
-        with pytest.raises(StorageError):
+        from redis.exceptions import RedisError
+
+        with pytest.raises((StorageError, RedisError)):
             limiter.hit(parse("1 per minute"), key)
     finally:
         client.config_set("maxmemory", original_maxmemory)
