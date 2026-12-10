@@ -188,6 +188,85 @@ hook output or telemetry by this feature.
 - **Cursor:** this adapter currently enforces pre-execution input checks only;
   it does not rewrite tool results.
 
+### Claude Code just-in-time secret references (experimental)
+
+Claude Code `PreToolUse` can replace a complete argument value containing an
+opaque Cerbere reference with its plaintext value immediately before the host
+executes the tool. The model and policy decision receive the opaque reference;
+the tool receives the resolved value. This first native implementation is
+Claude Code-only. Cursor has no corresponding input-rewrite path in this
+adapter, and Codex support is not claimed here.
+
+Configure the encrypted store and signing keys in the hook process. Generate
+32-byte AES and Ed25519 private keys outside the repository; store them in a
+secret manager or protected runtime environment, not in project files:
+
+~~~bash
+export AGENTGUARD_SECRET_STORE_PATH="/var/lib/cerbere/secrets.db"
+export AGENTGUARD_SECRET_STORE_KEY_B64="<base64-encoded-32-byte-AES-key>"
+export AGENTGUARD_SECRET_GRANT_PRIVATE_KEY_B64="<base64-encoded-32-byte-Ed25519-private-key>"
+export AGENTGUARD_SECRET_GRANT_AUDIENCE="native-hooks"
+export AGENTGUARD_TENANT_ID="your-tenant"
+export AGENTGUARD_ORG_ID="your-org"
+export AGENTGUARD_AGENT_ID="coding-agent"
+export AGENTGUARD_ENFORCEMENT_MODE="enforce"
+export AGENTGUARD_NATIVE_SECRET_BINDINGS='[
+  {
+    "env": "PAYMENT_API_TOKEN",
+    "tool": "mcp:payments:charge",
+    "argument_path": "auth.token",
+    "ttl_seconds": 300,
+    "max_uses": 1
+  }
+]'
+~~~
+
+The binding's `tool` must match Cerbere's canonical tool name, and
+`argument_path` must identify the exact JSON leaf. JIT resolution is denied
+unless `AGENTGUARD_ENFORCEMENT_MODE=enforce`; observe mode cannot release a
+secret. Supply the reference as
+the entire value of that leaf:
+
+~~~json
+{
+  "auth": {
+    "token": "[[CERBERE_SECRET:<reference-id>]]"
+  },
+  "amount": 20
+}
+~~~
+
+After configuring the hook environment, install the SDK with its signing
+extra and run `cerbere-native-secret-ref` in the same protected environment.
+It prints only opaque references and their allowed tool/path scopes, never
+secret values. Give the relevant reference to the agent as the complete value
+of the configured argument leaf. The command also initializes or reuses the
+durable binding in the encrypted store.
+
+Use a real reference issued by the configured secret-binding workflow; the
+placeholder above is illustrative. The reference is scoped to tenant, org,
+agent, tool and argument path. Resolution requires a successful Cerbere
+PreToolUse decision and consumes a short-lived Ed25519 grant bound to the
+operation digest, audience, version and one-time nonce. The default binding
+quota is one use; configure `max_uses` explicitly when a workflow needs more.
+Only one reference per tool call is currently supported.
+
+The native hook process briefly handles plaintext and returns it to the host
+in `updatedInput`; the model-visible input remains opaque. Environment values
+listed in native bindings are also included in supported Claude Code/Codex
+PostToolUse result cloaking. This is not an OS
+sandbox: the target tool and host process necessarily receive the value.
+Claude Code transcript/debug retention of rewritten inputs has not been
+independently audited. Because the configured source environment is inherited
+from the host, other child processes may inherit those variables too; literal
+secret-value checks do not prevent shell expansion or arbitrary exfiltration.
+Do not use this experimental native path as the sole protection for production
+credentials. For stronger isolation, use the MCP gateway with its configured
+OCI sandbox. Keep tool permissions narrow, protect the hook process and its
+environment, and do not enable shell tracing or plaintext argument logging.
+The encrypted store requires the `signing` extra and operator-managed
+AES/Ed25519 keys.
+
 This is an explicit-value filter, not secret discovery. It does not scan
 encoded, compressed, encrypted, binary, image or audio payloads; it does not
 intercept arbitrary OS reads or network traffic; and it does not scrub host

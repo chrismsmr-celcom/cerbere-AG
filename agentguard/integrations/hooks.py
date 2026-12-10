@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -215,12 +216,30 @@ def run_hook(
     event_name = (
         str(payload.get("hook_event_name") or "") if isinstance(payload, dict) else ""
     )
+    broker = None
     try:
         event = normalize_hook_event(payload, agent)
         from agentguard.integrations.native_secret_cloaking import (
             NativeSecretCloaker,
             contains_raw_secret,
         )
+
+        serialized_arguments = json.dumps(event.arguments, ensure_ascii=False)
+        has_secret_reference = "[[CERBERE_SECRET:" in serialized_arguments
+        native_bindings_configured = bool(
+            os.getenv("AGENTGUARD_NATIVE_SECRET_BINDINGS", "").strip()
+        )
+        if (
+            agent == "claude-code"
+            and event.event_name == "PreToolUse"
+            and (native_bindings_configured or has_secret_reference)
+        ):
+            from agentguard.integrations.native_secret_broker import NativeSecretBroker
+
+            # Validate and scan sources before policy evaluation so plaintext
+            # cannot enter decision telemetry. Do not open the encrypted store
+            # unless this call actually contains an opaque reference.
+            NativeSecretBroker.reject_configured_raw_values(event.arguments)
 
         cloaking_event = event.event_kind == "tool.pre" or (
             agent == "claude-code" and event_name == "PostToolUse"
@@ -239,7 +258,45 @@ def run_hook(
                 "Raw configured secret material is not accepted in native tool arguments"
             )
 
+        if (
+            agent == "claude-code"
+            and event.event_name == "PreToolUse"
+            and has_secret_reference
+        ):
+            from agentguard.integrations.decision_bridge import enforcement_mode
+
+            if enforcement_mode() != "enforce":
+                raise PermissionError(
+                    "Native secret reference resolution requires enforcement mode"
+                )
+
         (authorize or _authorize)(event)
+
+        if (
+            agent == "claude-code"
+            and event.event_name == "PreToolUse"
+            and has_secret_reference
+        ):
+            from agentguard.integrations.native_secret_broker import NativeSecretBroker
+
+            broker = NativeSecretBroker.from_environment(
+                agent_id=os.getenv("AGENTGUARD_AGENT_ID", "coding-agent"),
+                session_id=event.session_id,
+            )
+            updated_input = broker.resolve_arguments(
+                event.arguments, tool_name=event.tool_name
+            )
+            return {
+                "hookSpecificOutput": {
+                    "hookEventName": "PreToolUse",
+                    "permissionDecision": "allow",
+                    "permissionDecisionReason": (
+                        "Cerbere authorized the opaque secret reference and resolved "
+                        "it only for this tool execution."
+                    ),
+                    "updatedInput": updated_input,
+                }
+            }, True
 
         if agent == "claude-code" and event_name == "PostToolUse":
             tool_response = payload.get("tool_response")
@@ -268,6 +325,9 @@ def run_hook(
                 }
             }, False
         return _host_response(agent, False, f"Blocked by Cerbere: {reason}"), False
+    finally:
+        if broker is not None:
+            broker.close()
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -123,6 +123,29 @@ def test_codex_post_tool_failure_does_not_claim_to_undo_execution():
     assert "collector unavailable" in response["systemMessage"]
 
 
+def test_codex_post_tool_secret_is_withheld_when_telemetry_fails(monkeypatch):
+    secret = "synthetic-codex-token-947"
+    monkeypatch.setenv("AGENTGUARD_SECRET_ENV_VARS", "CODEX_TEST_SECRET")
+    monkeypatch.setenv("CODEX_TEST_SECRET", secret)
+
+    response, allowed = run_codex_hook(
+        {
+            "hook_event_name": "PostToolUse",
+            "tool_name": "Bash",
+            "tool_input": {},
+            "tool_response": {"stdout": f"result contained {secret}"},
+        },
+        authorize=lambda event: (_ for _ in ()).throw(
+            RuntimeError("collector unavailable")
+        ),
+    )
+
+    assert not allowed
+    assert response["decision"] == "block"
+    assert "secret material" in response["reason"]
+    assert secret not in str(response)
+
+
 def test_unsupported_codex_event_is_rejected():
     with pytest.raises(ValueError):
         normalize_codex_event({"hook_event_name": "UnknownEvent"})
