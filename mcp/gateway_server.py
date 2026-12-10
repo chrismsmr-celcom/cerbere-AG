@@ -467,9 +467,16 @@ class Upstream:
 
         from mcp import ClientSession, StdioServerParameters
 
-        params = StdioServerParameters(
-            command=self.spec.command[0], args=self.spec.command[1:], env=self.env
-        )
+        command = self.spec.command[0]
+        args = self.spec.command[1:]
+        env = self.env
+        if self.spec.sandbox is not None:
+            from oci_sandbox import build_sandbox_command
+
+            command, args, env = build_sandbox_command(
+                self.spec.sandbox, self.spec.command, self.env
+            )
+        params = StdioServerParameters(command=command, args=args, env=env)
         self._client_ctx = stdio_client(params)
         read, write = await self._client_ctx.__aenter__()
         self.session = ClientSession(read, write)
