@@ -134,9 +134,13 @@ class ServerBudgetLedger:
     RESERVATION_TTL = 86400
     DONE_TTL = 86400
 
-    def __init__(self, price_per_mtok: float = DEFAULT_PRICE_PER_MTOK,
-                 redis_url: str | None = None, key_prefix: str = "cerbere:budget:v1",
-                 redis_client: Any | None = None) -> None:
+    def __init__(
+        self,
+        price_per_mtok: float = DEFAULT_PRICE_PER_MTOK,
+        redis_url: str | None = None,
+        key_prefix: str = "cerbere:budget:v1",
+        redis_client: Any | None = None,
+    ) -> None:
         if not math.isfinite(float(price_per_mtok)) or float(price_per_mtok) < 0:
             raise ValueError("price_per_mtok must be finite and non-negative")
         if not key_prefix or any(ch.isspace() for ch in key_prefix):
@@ -152,6 +156,7 @@ class ServerBudgetLedger:
         if self._redis is None and redis_url:
             try:
                 import redis
+
                 self._redis = redis.Redis.from_url(
                     redis_url, socket_timeout=2.0, decode_responses=True
                 )
@@ -166,15 +171,25 @@ class ServerBudgetLedger:
         return {"tenant_id": "default", "org_id": "default", "agent_id": agent_id}
 
     def _scope(self, identity: dict[str, Any], label: str) -> str:
-        parts = [identity.get("tenant_id", "default"),
-                 identity.get("org_id", "default"),
-                 identity.get("agent_id", "default"), label]
-        return hashlib.sha256(json.dumps(parts, ensure_ascii=False).encode()).hexdigest()
+        parts = [
+            identity.get("tenant_id", "default"),
+            identity.get("org_id", "default"),
+            identity.get("agent_id", "default"),
+            label,
+        ]
+        return hashlib.sha256(
+            json.dumps(parts, ensure_ascii=False).encode()
+        ).hexdigest()
 
     def _keys(self, scope: str) -> tuple[str, str, str, str, str]:
         root = f"{self._prefix}:{{{scope}}}"
-        return (root + ":spent", root + ":reserved", root + ":reservations",
-                root + ":expiry", root + ":done")
+        return (
+            root + ":spent",
+            root + ":reserved",
+            root + ":reservations",
+            root + ":expiry",
+            root + ":done",
+        )
 
     @property
     def redis_available(self) -> bool:
@@ -188,18 +203,24 @@ class ServerBudgetLedger:
         return (len(self._texts(*texts)) / 4.0) * self._price_per_token
 
     def _prune(self, scope: str, now: float) -> None:
-        expired = [rid for rid, row in self._reservations.items()
-                   if row["scope"] == scope and row["expires"] <= now]
+        expired = [
+            rid
+            for rid, row in self._reservations.items()
+            if row["scope"] == scope and row["expires"] <= now
+        ]
         for rid in expired:
             row = self._reservations.pop(rid)
-            self._reserved[scope] = max(0.0, self._reserved.get(scope, 0.0) - row["amount"])
+            self._reserved[scope] = max(
+                0.0, self._reserved.get(scope, 0.0) - row["amount"]
+            )
             self._done[rid] = ("expired", now + self.DONE_TTL)
         for rid, (_state, expiry) in list(self._done.items()):
             if expiry <= now:
                 self._done.pop(rid, None)
 
-    def reserve(self, identity: dict[str, Any], label: str, budget: float,
-                estimated_cost: float) -> dict[str, Any] | None:
+    def reserve(
+        self, identity: dict[str, Any], label: str, budget: float, estimated_cost: float
+    ) -> dict[str, Any] | None:
         budget, amount = float(budget), max(float(estimated_cost), 0.000001)
         if not math.isfinite(budget) or budget < 0 or not math.isfinite(amount):
             raise ValueError("budget and estimated_cost must be finite")
@@ -208,59 +229,109 @@ class ServerBudgetLedger:
         if self._redis is not None:
             keys = self._keys(scope)
             try:
-                result = self._redis.eval(_RESERVE_SCRIPT, 4, *keys[:4],
-                                          now, amount, budget, rid, expiry)
+                result = self._redis.eval(
+                    _RESERVE_SCRIPT, 4, *keys[:4], now, amount, budget, rid, expiry
+                )
             except Exception as exc:
-                raise SecurityException("Budget backend unavailable; blocked fail-closed") from exc
+                raise SecurityException(
+                    "Budget backend unavailable; blocked fail-closed"
+                ) from exc
             if int(result[0]) != 1:
                 return None
         else:
             with self._lock:
                 self._prune(scope, now)
-                spent, reserved = self._spent.get(scope, 0.0), self._reserved.get(scope, 0.0)
+                spent, reserved = (
+                    self._spent.get(scope, 0.0),
+                    self._reserved.get(scope, 0.0),
+                )
                 if spent + reserved + amount > budget + 1e-12:
                     return None
                 self._reserved[scope] = reserved + amount
-                self._reservations[rid] = {"scope": scope, "amount": amount, "expires": expiry}
+                self._reservations[rid] = {
+                    "scope": scope,
+                    "amount": amount,
+                    "expires": expiry,
+                }
         return {"reservation_id": rid, "scope": scope, "amount": amount}
 
-    def settle(self, reservation: dict[str, Any], actual_cost: float, budget: float) -> bool:
+    def settle(
+        self, reservation: dict[str, Any], actual_cost: float, budget: float
+    ) -> bool:
         actual, budget = max(0.0, float(actual_cost)), float(budget)
         if not math.isfinite(actual) or not math.isfinite(budget) or budget < 0:
             raise ValueError("actual_cost and budget must be finite")
-        scope, rid, now = reservation["scope"], reservation["reservation_id"], time.time()
+        scope, rid, now = (
+            reservation["scope"],
+            reservation["reservation_id"],
+            time.time(),
+        )
         if self._redis is not None:
             keys = self._keys(scope)
             try:
-                result = self._redis.eval(_SETTLE_SCRIPT, 5, keys[0], keys[1], keys[2],
-                    keys[3], keys[4] + ":" + rid, rid, actual, self.DONE_TTL)
+                result = self._redis.eval(
+                    _SETTLE_SCRIPT,
+                    5,
+                    keys[0],
+                    keys[1],
+                    keys[2],
+                    keys[3],
+                    keys[4] + ":" + rid,
+                    rid,
+                    actual,
+                    self.DONE_TTL,
+                )
             except Exception as exc:
-                raise SecurityException("Budget settlement failed; response withheld") from exc
+                raise SecurityException(
+                    "Budget settlement failed; response withheld"
+                ) from exc
             state, spent = int(result[0]), float(result[1])
             return state in (1, 2) and spent <= budget + 1e-12
         with self._lock:
             self._prune(scope, now)
             done = self._done.get(rid)
             if done:
-                return done[0] == "settled" and self._spent.get(scope, 0.0) <= budget + 1e-12
+                return (
+                    done[0] == "settled"
+                    and self._spent.get(scope, 0.0) <= budget + 1e-12
+                )
             row = self._reservations.pop(rid, None)
             if row is None:
                 return False
-            self._reserved[scope] = max(0.0, self._reserved.get(scope, 0.0) - row["amount"])
+            self._reserved[scope] = max(
+                0.0, self._reserved.get(scope, 0.0) - row["amount"]
+            )
             spent = self._spent.get(scope, 0.0) + actual
             self._spent[scope] = spent
             self._done[rid] = ("settled", now + self.DONE_TTL)
             return spent <= budget + 1e-12
 
     def release(self, reservation: dict[str, Any]) -> bool:
-        scope, rid, now = reservation["scope"], reservation["reservation_id"], time.time()
+        scope, rid, now = (
+            reservation["scope"],
+            reservation["reservation_id"],
+            time.time(),
+        )
         if self._redis is not None:
             keys = self._keys(scope)
             try:
-                return int(self._redis.eval(_RELEASE_SCRIPT, 5, keys[0], keys[1], keys[2],
-                    keys[3], keys[4] + ":" + rid, rid, self.DONE_TTL)) in (1, 2)
+                return int(
+                    self._redis.eval(
+                        _RELEASE_SCRIPT,
+                        5,
+                        keys[0],
+                        keys[1],
+                        keys[2],
+                        keys[3],
+                        keys[4] + ":" + rid,
+                        rid,
+                        self.DONE_TTL,
+                    )
+                ) in (1, 2)
             except Exception as exc:
-                raise SecurityException("Budget release failed; blocked fail-closed") from exc
+                raise SecurityException(
+                    "Budget release failed; blocked fail-closed"
+                ) from exc
         with self._lock:
             self._prune(scope, now)
             done = self._done.get(rid)
@@ -269,7 +340,9 @@ class ServerBudgetLedger:
             row = self._reservations.pop(rid, None)
             if row is None:
                 return False
-            self._reserved[scope] = max(0.0, self._reserved.get(scope, 0.0) - row["amount"])
+            self._reserved[scope] = max(
+                0.0, self._reserved.get(scope, 0.0) - row["amount"]
+            )
             self._done[rid] = ("released", now + self.DONE_TTL)
             return True
 
@@ -279,7 +352,9 @@ class ServerBudgetLedger:
             try:
                 return float(self._redis.get(self._keys(scope)[0]) or 0.0)
             except Exception as exc:
-                raise SecurityException("Budget read failed; blocked fail-closed") from exc
+                raise SecurityException(
+                    "Budget read failed; blocked fail-closed"
+                ) from exc
         with self._lock:
             self._prune(scope, time.time())
             return self._spent.get(scope, 0.0)
@@ -292,7 +367,9 @@ class ServerBudgetLedger:
             try:
                 reserved = float(self._redis.get(self._keys(scope)[1]) or 0.0)
             except Exception as exc:
-                raise SecurityException("Budget read failed; blocked fail-closed") from exc
+                raise SecurityException(
+                    "Budget read failed; blocked fail-closed"
+                ) from exc
         else:
             with self._lock:
                 reserved = self._reserved.get(scope, 0.0)
@@ -310,7 +387,9 @@ class ServerBudgetLedger:
             try:
                 return float(self._redis.incrbyfloat(self._keys(scope)[0], amount))
             except Exception as exc:
-                raise SecurityException("Budget charge failed; blocked fail-closed") from exc
+                raise SecurityException(
+                    "Budget charge failed; blocked fail-closed"
+                ) from exc
         with self._lock:
             self._spent[scope] = self._spent.get(scope, 0.0) + amount
             return self._spent[scope]
@@ -696,9 +775,13 @@ class CerbereGateway:
                 )
             except Exception:
                 if budget_reservation is not None:
-                    raw_texts = [getattr(item, "text", "") or "" for item in raw_content]
+                    raw_texts = [
+                        getattr(item, "text", "") or "" for item in raw_content
+                    ]
                     ledger.settle(
-                        budget_reservation, request_cost + ledger.estimate_usd(*raw_texts), spec.budget
+                        budget_reservation,
+                        request_cost + ledger.estimate_usd(*raw_texts),
+                        spec.budget,
                     )
                 sys.stderr.write(
                     f"[cerbere-ag-gateway] BLOCKED {name}: result inspection failed (fail-closed)\\n"
@@ -719,7 +802,9 @@ class CerbereGateway:
             if budget_reservation is not None:
                 response_texts = [getattr(item, "text", "") or "" for item in content]
                 actual_cost = request_cost + ledger.estimate_usd(*response_texts)
-                within_budget = ledger.settle(budget_reservation, actual_cost, spec.budget)
+                within_budget = ledger.settle(
+                    budget_reservation, actual_cost, spec.budget
+                )
                 spent = ledger.get_spent(identity, label)
                 sys.stderr.write(
                     f"[cerbere-ag-gateway] budget '{label}' for '{identity['agent_id']}': "

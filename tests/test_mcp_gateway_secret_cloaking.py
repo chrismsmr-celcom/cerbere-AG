@@ -150,7 +150,9 @@ def test_upstream_environment_does_not_receive_secret_or_signing_material(
     monkeypatch.setenv("KEEP_SAFE_SETTING", "safe")
     monkeypatch.setenv("AGENTGUARD_API_KEY", "gateway-api-key")
     monkeypatch.setenv("AGENTGUARD_ADMIN_SECRET", "gateway-admin-secret")
-    monkeypatch.setenv("AGENTGUARD_BUDGET_REDIS_URL", "redis://:budget-password@redis:6379/6")
+    monkeypatch.setenv(
+        "AGENTGUARD_BUDGET_REDIS_URL", "redis://:budget-password@redis:6379/6"
+    )
     monkeypatch.setenv(
         "CERBERE_GATEWAY_CONFIG_JSON", '{"http":{"api_keys":{"agent":"secret"}}}'
     )
