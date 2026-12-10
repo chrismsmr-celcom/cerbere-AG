@@ -40,6 +40,7 @@ def test_sandbox_command_has_restrictive_defaults_and_no_host_env():
     assert "--cap-drop=ALL" in args
     assert "--security-opt=no-new-privileges:true" in args
     assert "--pull=never" in args
+    assert any(arg.startswith("--tmpfs=/tmp:") and "noexec" in arg and "uid=10001" in arg for arg in args)
     assert args[-4:] == [IMAGE, "--", "node", "server.js"]
     assert env == {}
     assert "GITHUB_TOKEN" not in " ".join(args)
@@ -82,6 +83,8 @@ def test_sandbox_rejects_unbounded_resources_and_unsafe_mount_path():
         parse_sandbox_config({"image": IMAGE, "cpus": 0}, label="fs")
     with pytest.raises(SandboxError):
         parse_sandbox_config({"image": IMAGE, "mount_path": "/tmp/../host"}, label="fs")
+    with pytest.raises(SandboxError, match="64m and 16g"):
+        parse_sandbox_config({"image": IMAGE, "memory": "64g"}, label="fs")
 
 
 def test_sandbox_disabled_by_default_for_legacy_configs():
