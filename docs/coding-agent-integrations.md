@@ -135,6 +135,54 @@ Register these exact names in the agent's Cerbere tool policy. Do not rely on
 a display label or a user-supplied agent name as an authorization identity;
 the agent-scoped API key remains the credential.
 
+## Native Secret Cloaking (environment sources)
+
+The native adapters can inspect explicitly selected environment-variable values
+before tool arguments are authorized and before supported tool results are
+returned to the model. Configure the variable **names**, never their values:
+
+~~~bash
+export AGENTGUARD_SECRET_ENV_VARS="DATABASE_URL,STRIPE_SECRET_KEY,INTERNAL_API_TOKEN"
+~~~
+
+PowerShell:
+
+~~~powershell
+$env:AGENTGUARD_SECRET_ENV_VARS = "DATABASE_URL,STRIPE_SECRET_KEY,INTERNAL_API_TOKEN"
+~~~
+
+The hook process must inherit the selected variables. Each configured variable
+must exist and contain at least four characters; otherwise the hook fails
+closed. Duplicate names and malformed names are rejected. Secret values are
+held only in hook-process memory and are never copied into hook output or
+telemetry by this feature.
+
+- **PreToolUse:** if a tool argument contains a configured raw secret, Cerbere
+  denies the call before it reaches the host tool. Use environment expansion
+  inside the tool command (for example, `curl -H "Authorization: Bearer $INTERNAL_API_TOKEN"`)
+  rather than pasting the value into the prompt or command arguments.
+- **Claude Code PostToolUse:** matching strings in the JSON tool result are
+  replaced with `[[CERBERE_SECRET_REDACTED]]` through the host's
+  `updatedToolOutput` response, before the result is sent to the model. The
+  output structure is preserved. If the cloaker cannot load its configured
+  sources, string content is withheld rather than passed through.
+- **Codex PostToolUse:** the current command-hook protocol does not expose a
+  supported arbitrary tool-output replacement field. If a configured secret
+  is found (or configured sources cannot be loaded), Cerbere returns a
+  blocking PostToolUse feedback response so the original result is withheld
+  from the model. The tool has already executed; this does not undo side effects.
+- **Cursor:** this adapter currently enforces pre-execution input checks only;
+  it does not rewrite tool results.
+
+This is an explicit-value filter, not secret discovery. It does not scan
+encoded, compressed, encrypted, binary, image or audio payloads; it does not
+intercept arbitrary OS reads or network traffic; and it does not scrub host
+logs or third-party telemetry captured before the hook. Tool output has already
+been produced when PostToolUse runs. Keep least-privilege permissions and host
+sandboxing enabled. See the host protocol references:
+[Claude Code hooks](https://code.claude.com/docs/en/hooks) and
+[Codex hooks](https://developers.openai.com/codex/hooks).
+
 ## Security limitations
 
 - A hook is an enforcement point only for events the host actually emits.
