@@ -184,3 +184,34 @@ def test_reference_cli_lists_only_opaque_reference_and_scope(
     assert parsed[0]["argument_path"] == "auth.token"
     assert parsed[0]["reference"].startswith("[[CERBERE_SECRET:")
     assert secret not in output
+
+
+
+def test_native_jit_reference_is_denied_in_observe_mode(
+    native_secret_environment, monkeypatch
+):
+    from agentguard.integrations.native_secret_broker import NativeSecretBroker
+
+    broker = NativeSecretBroker.from_environment(
+        agent_id="coding-agent", session_id="session-123"
+    )
+    reference = next(iter(broker.references))
+    broker.close()
+    monkeypatch.setenv("AGENTGUARD_ENFORCEMENT_MODE", "observe")
+    authorized = []
+
+    response, allowed = run_hook(
+        {
+            "hook_event_name": "PreToolUse",
+            "session_id": "session-123",
+            "tool_name": "mcp__payments__charge",
+            "tool_input": {"auth": {"token": reference}},
+        },
+        "claude-code",
+        authorize=lambda event: authorized.append(event),
+    )
+
+    assert allowed is False
+    assert authorized == []
+    assert response["hookSpecificOutput"]["permissionDecision"] == "deny"
+    assert "native-payment-token-987" not in json.dumps(response)
