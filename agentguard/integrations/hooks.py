@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -215,12 +216,31 @@ def run_hook(
     event_name = (
         str(payload.get("hook_event_name") or "") if isinstance(payload, dict) else ""
     )
+    broker = None
     try:
         event = normalize_hook_event(payload, agent)
         from agentguard.integrations.native_secret_cloaking import (
             NativeSecretCloaker,
             contains_raw_secret,
         )
+
+        serialized_arguments = json.dumps(event.arguments, ensure_ascii=False)
+        has_secret_reference = "[[CERBERE_SECRET:" in serialized_arguments
+        native_bindings_configured = bool(
+            os.getenv("AGENTGUARD_NATIVE_SECRET_BINDINGS", "").strip()
+        )
+        if agent == "claude-code" and event.event_name == "PreToolUse" and (
+            native_bindings_configured or has_secret_reference
+        ):
+            from agentguard.integrations.native_secret_broker import NativeSecretBroker
+
+            broker = NativeSecretBroker.from_environment(
+                agent_id=os.getenv("AGENTGUARD_AGENT_ID", "coding-agent"),
+                session_id=event.session_id,
+            )
+            # Reject plaintext before policy evaluation so it cannot enter
+            # decision telemetry. References remain opaque during authorization.
+            broker.reject_raw_secrets(event.arguments)
 
         cloaking_event = event.event_kind == "tool.pre" or (
             agent == "claude-code" and event_name == "PostToolUse"
@@ -240,6 +260,22 @@ def run_hook(
             )
 
         (authorize or _authorize)(event)
+
+        if broker is not None and has_secret_reference:
+            updated_input = broker.resolve_arguments(
+                event.arguments, tool_name=event.tool_name
+            )
+            return {
+                "hookSpecificOutput": {
+                    "hookEventName": "PreToolUse",
+                    "permissionDecision": "allow",
+                    "permissionDecisionReason": (
+                        "Cerbere authorized the opaque secret reference and resolved "
+                        "it only for this tool execution."
+                    ),
+                    "updatedInput": updated_input,
+                }
+            }, True
 
         if agent == "claude-code" and event_name == "PostToolUse":
             tool_response = payload.get("tool_response")
@@ -268,6 +304,9 @@ def run_hook(
                 }
             }, False
         return _host_response(agent, False, f"Blocked by Cerbere: {reason}"), False
+    finally:
+        if broker is not None:
+            broker.close()
 
 
 def main(argv: list[str] | None = None) -> int:
