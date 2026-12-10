@@ -17,7 +17,7 @@ cd cerbere-AG
 
 ./scripts/selfhost-init.sh            # writes .env with random secrets
 docker compose pull                  # prebuilt collector + dashboard image
-docker compose up -d                  # PostgreSQL + Redis + collector
+docker compose up -d                  # PostgreSQL + cache Redis + dedicated rate-limit Redis + collector
 docker compose exec collector python -m collector.cli create-admin --email you@company.com
 ```
 
@@ -67,7 +67,7 @@ docker compose up -d
 docker compose ps
 ```
 
-Wait until the collector, PostgreSQL and Redis containers are running.
+Wait until the collector, PostgreSQL, cache Redis and rate-limit Redis containers are running.
 
 **4. Create the first administrator:**
 
@@ -135,6 +135,28 @@ All settings are environment variables in `.env`. The essentials:
 | `AGENTGUARD_ENVIRONMENT` | `production` by default in Compose (strict startup checks). |
 
 See `env.example` for the full list.
+
+## Redis rate-limit storage
+
+Compose runs two Redis services with different guarantees:
+
+- `redis-limiter` stores Flask-Limiter counters. It has a persistent volume,
+  AOF enabled and `maxmemory-policy noeviction`. It is internal to the Docker
+  network and is not published on the host.
+- `redis` remains a best-effort cache for LLM Judge verdicts and may use
+  `allkeys-lru`. Cache writes can fail without changing security decisions.
+
+The collector points `AGENTGUARD_LIMITER_STORAGE` at `redis-limiter` and
+`AGENTGUARD_JUDGE_CACHE_REDIS_URL` at the cache Redis. Do not point the rate
+limiter at an LRU/LFU cache. For an external production deployment, use a
+persistent Redis endpoint with AOF and `maxmemory-policy noeviction`.
+
+If the rate-limit Redis reaches its memory limit or becomes unavailable, Redis
+rejects the write and the collector returns HTTP 503
+(`rate_limit_backend_unavailable`). It does not swallow the storage error or
+fall back to per-worker memory counters. This deliberately favors enforcement
+over availability; restore Redis capacity/health before retrying requests.
+
 
 ## Audit ledger storage and health
 
@@ -415,6 +437,7 @@ You can also apply migrations by hand without restarting: `docker compose exec c
 - **`required variable POSTGRES_PASSWORD is missing`**: run `./scripts/selfhost-init.sh` first.
 - **Signed in but immediately logged out over HTTP**: `AGENTGUARD_COOKIE_SECURE` is `true` without HTTPS.
 - **`429 Too Many Requests` for everyone behind a proxy**: set `AGENTGUARD_TRUSTED_PROXIES=1`.
+- **`503 rate_limit_backend_unavailable`**: check `docker compose logs redis-limiter` and Redis memory. The limiter intentionally refuses requests instead of falling back to local counters.
 - **SSO button missing or `/auth/sso/login` says it is part of Team and Enterprise**: no valid Team/Enterprise license is installed. Check `docker compose exec collector python -m collector.cli license status`.
 - **SSO: "Sign-in was refused"**: the page is deliberately vague. The exact reason is in the logs (`docker compose logs collector | grep sso_login_rejected`): domain not allowed, email not verified, no organization yet, several organizations, and so on.
 - **SSO: redirect URI mismatch at the provider**: the registered URI must equal `<AGENTGUARD_PUBLIC_URL>/auth/sso/callback` exactly.
