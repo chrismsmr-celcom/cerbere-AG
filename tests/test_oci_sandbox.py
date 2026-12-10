@@ -197,7 +197,7 @@ def test_upstream_connect_launches_oci_runtime_instead_of_host_command(monkeypat
     params = captured["params"]
     assert params.command == "/usr/bin/docker"
     assert params.args[0:4] == ["run", "--rm", "-i", "--pull=never"]
-    assert params.args[-4:] == [IMAGE, "--", "node", "server.js"]
+    assert params.args[-3:] == [IMAGE, "node", "server.js"]
     assert params.env == {
         "PATH": "/usr/bin",
         "DOCKER_HOST": "unix:///run/user/1000/docker.sock",
