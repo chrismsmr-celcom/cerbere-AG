@@ -315,6 +315,12 @@ class ServerBudgetLedger:
             self._spent[scope] = self._spent.get(scope, 0.0) + amount
             return self._spent[scope]
 
+    def close(self) -> None:
+        """Close the owned Redis connection pool, if configured."""
+        close = getattr(self._redis, "close", None)
+        if callable(close):
+            close()
+
 
 class GuardPool:
     """Un AgentGuard par identité (clé API) : politique et budget dédiés."""
@@ -441,6 +447,7 @@ class CerbereGateway:
         self.executor.shutdown(wait=False)
         self.secret_cloaking.close()
         self.inspector.taints.close()
+        self.server_budgets.close()
 
     # ------------------------------------------------------------- MCP server
     def build_server(self):
