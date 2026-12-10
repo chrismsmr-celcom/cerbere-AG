@@ -45,8 +45,9 @@ import os
 from dataclasses import dataclass, field
 from typing import Any
 
-from agentguard.tool_contracts import DataClass, ToolContract, ToolContractRegistry
 from oci_sandbox import SandboxConfig, SandboxError, parse_sandbox_config
+
+from agentguard.tool_contracts import DataClass, ToolContract, ToolContractRegistry
 
 
 class ConfigError(Exception):

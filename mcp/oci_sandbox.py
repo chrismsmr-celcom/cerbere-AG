@@ -7,12 +7,12 @@ small configuration surface and never forwards the gateway's full environment.
 from __future__ import annotations
 
 import math
-import os
 import re
 import shutil
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Mapping, Sequence
+from typing import Any
 
 
 class SandboxError(ValueError):
@@ -47,7 +47,9 @@ def parse_sandbox_config(raw: Any, *, label: str) -> SandboxConfig | None:
         raise SandboxError(f"Server '{label}': sandbox must be an object")
     runtime = raw.get("runtime", "docker")
     if runtime not in {"docker", "podman"}:
-        raise SandboxError(f"Server '{label}': sandbox runtime must be docker or podman")
+        raise SandboxError(
+            f"Server '{label}': sandbox runtime must be docker or podman"
+        )
     image = raw.get("image")
     if not isinstance(image, str) or not _IMAGE_DIGEST.fullmatch(image):
         raise SandboxError(
@@ -55,16 +57,19 @@ def parse_sandbox_config(raw: Any, *, label: str) -> SandboxConfig | None:
         )
     network = raw.get("network", "none")
     if network not in {"none", "bridge"}:
-        raise SandboxError(
-            f"Server '{label}': sandbox network must be none or bridge"
-        )
+        raise SandboxError(f"Server '{label}': sandbox network must be none or bridge")
     memory = raw.get("memory", "512m")
     if not isinstance(memory, str) or not _MEMORY.fullmatch(memory):
         raise SandboxError(f"Server '{label}': sandbox memory must be e.g. 512m or 2g")
     memory_match = re.fullmatch(r"([1-9][0-9]*)([kmg])", memory.lower())
-    memory_value = int(memory_match.group(1)) * {"k": 1024, "m": 1024**2, "g": 1024**3}[memory_match.group(2)]
+    memory_value = (
+        int(memory_match.group(1))
+        * {"k": 1024, "m": 1024**2, "g": 1024**3}[memory_match.group(2)]
+    )
     if not 64 * 1024**2 <= memory_value <= 16 * 1024**3:
-        raise SandboxError(f"Server '{label}': sandbox memory must be between 64m and 16g")
+        raise SandboxError(
+            f"Server '{label}': sandbox memory must be between 64m and 16g"
+        )
     cpus = raw.get("cpus", 1.0)
     if isinstance(cpus, bool) or not isinstance(cpus, (int, float)):
         raise SandboxError(f"Server '{label}': sandbox cpus must be a number")
@@ -80,7 +85,9 @@ def parse_sandbox_config(raw: Any, *, label: str) -> SandboxConfig | None:
         raise SandboxError(f"Server '{label}': sandbox user must be a non-root UID:GID")
     mount_path = raw.get("mount_path", "/workspace")
     if not isinstance(mount_path, str) or not _MOUNT_PATH.fullmatch(mount_path):
-        raise SandboxError(f"Server '{label}': sandbox mount_path must be an absolute safe path")
+        raise SandboxError(
+            f"Server '{label}': sandbox mount_path must be an absolute safe path"
+        )
     if ".." in Path(mount_path).parts:
         raise SandboxError(f"Server '{label}': sandbox mount_path cannot contain '..'")
     workspace = raw.get("workspace")
@@ -89,9 +96,13 @@ def parse_sandbox_config(raw: Any, *, label: str) -> SandboxConfig | None:
             raise SandboxError(f"Server '{label}': sandbox workspace must be a path")
         host_path = Path(workspace).expanduser().resolve(strict=True)
         if not host_path.is_dir():
-            raise SandboxError(f"Server '{label}': sandbox workspace must be a directory")
+            raise SandboxError(
+                f"Server '{label}': sandbox workspace must be a directory"
+            )
         if any(char in str(host_path) for char in (":", ",")):
-            raise SandboxError(f"Server '{label}': sandbox workspace path contains unsafe characters")
+            raise SandboxError(
+                f"Server '{label}': sandbox workspace path contains unsafe characters"
+            )
         workspace = str(host_path)
     workspace_read_only = raw.get("workspace_read_only", True)
     if not isinstance(workspace_read_only, bool):
@@ -101,9 +112,13 @@ def parse_sandbox_config(raw: Any, *, label: str) -> SandboxConfig | None:
         not isinstance(name, str) or not _ENV_NAME.fullmatch(name)
         for name in env_allowlist
     ):
-        raise SandboxError(f"Server '{label}': sandbox env_allowlist must contain environment names")
+        raise SandboxError(
+            f"Server '{label}': sandbox env_allowlist must contain environment names"
+        )
     if len(set(env_allowlist)) != len(env_allowlist):
-        raise SandboxError(f"Server '{label}': sandbox env_allowlist contains duplicates")
+        raise SandboxError(
+            f"Server '{label}': sandbox env_allowlist contains duplicates"
+        )
     return SandboxConfig(
         runtime=runtime,
         image=image,
@@ -131,17 +146,25 @@ def build_sandbox_command(
         raise SandboxError("Sandbox upstream command must be a non-empty string list")
     executable = runtime_binary or shutil.which(config.runtime)
     if not executable:
-        raise SandboxError(f"Sandbox runtime '{config.runtime}' is not installed or not on PATH")
+        raise SandboxError(
+            f"Sandbox runtime '{config.runtime}' is not installed or not on PATH"
+        )
     source_env = host_env or {}
     forwarded: dict[str, str] = {}
     for name in config.env_allowlist:
         if name not in source_env:
-            raise SandboxError(f"Sandbox allowlisted environment variable is missing: {name}")
+            raise SandboxError(
+                f"Sandbox allowlisted environment variable is missing: {name}"
+            )
         forwarded[name] = str(source_env[name])
 
     args = [
-        "run", "--rm", "-i", "--pull=never",
-        "--read-only", "--cap-drop=ALL",
+        "run",
+        "--rm",
+        "-i",
+        "--pull=never",
+        "--read-only",
+        "--cap-drop=ALL",
         "--security-opt=no-new-privileges:true",
         f"--pids-limit={config.pids_limit}",
         f"--memory={config.memory}",
@@ -161,9 +184,17 @@ def build_sandbox_command(
     runtime_env = {
         name: str(source_env[name])
         for name in (
-            "HOME", "PATH", "DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CONFIG",
-            "DOCKER_TLS_VERIFY", "DOCKER_CERT_PATH", "CONTAINER_HOST",
-            "CONTAINERS_CONF", "REGISTRY_AUTH_FILE", "XDG_RUNTIME_DIR",
+            "HOME",
+            "PATH",
+            "DOCKER_HOST",
+            "DOCKER_CONTEXT",
+            "DOCKER_CONFIG",
+            "DOCKER_TLS_VERIFY",
+            "DOCKER_CERT_PATH",
+            "CONTAINER_HOST",
+            "CONTAINERS_CONF",
+            "REGISTRY_AUTH_FILE",
+            "XDG_RUNTIME_DIR",
             "TMPDIR",
         )
         if name in source_env
