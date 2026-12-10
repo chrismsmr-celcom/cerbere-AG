@@ -12,6 +12,7 @@ useDefault = true
 description = "Global allowlist for test files"
 commits = [
     "42fb2d4ec3c03eb0c5f05b14e15bfadff4891546", # Synthetic REDACTED fixtures; no credential was committed
+    "f0d385a6fd60838f39c30eb0225cd540c318c61f", # Historical synthetic hook test string matched curl-auth-header; replaced in current test
 ]
 paths = [
     '''tests/test_secret_redaction_corpus\.py''',
