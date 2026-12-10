@@ -183,8 +183,17 @@ def run_codex_hook(
             (authorize or _authorize_codex)(event)
         except Exception as exc:
             if event_name == "PostToolUse":
+                tool_response = payload.get("tool_response")
+                if cloaker.enabled and tool_response is not None:
+                    _, changed = cloaker.cloak_value(tool_response)
+                    if changed:
+                        return _codex_response(
+                            "PostToolUse",
+                            False,
+                            "Cerbere withheld a tool result containing configured secret material.",
+                        ), False
                 # Telemetry failure cannot retroactively block a completed tool
-                # call. Secret-source failures remain fail-closed below.
+                # call, but secret-bearing output must still be withheld.
                 return {
                     "systemMessage": (
                         "Cerbere could not deliver PostToolUse telemetry: "
