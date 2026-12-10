@@ -222,7 +222,9 @@ export AGENTGUARD_NATIVE_SECRET_BINDINGS='[
 ~~~
 
 The binding's `tool` must match Cerbere's canonical tool name, and
-`argument_path` must identify the exact JSON leaf. Supply the reference as
+`argument_path` must identify the exact JSON leaf. JIT resolution is denied
+unless `AGENTGUARD_ENFORCEMENT_MODE=enforce`; observe mode cannot release a
+secret. Supply the reference as
 the entire value of that leaf:
 
 ~~~json
