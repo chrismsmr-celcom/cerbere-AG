@@ -48,10 +48,7 @@ class NativeSecretCloaker:
         configured source would create a false impression that it is protected.
         """
         raw_names = os.getenv("AGENTGUARD_SECRET_ENV_VARS", "").strip()
-        if not raw_names:
-            return cls(secrets=())
-
-        names = [item.strip() for item in raw_names.split(",")]
+        names = [item.strip() for item in raw_names.split(",")] if raw_names else []
         if len(names) > 128 or any(not _ENV_NAME.fullmatch(name) for name in names):
             raise ValueError(
                 "AGENTGUARD_SECRET_ENV_VARS contains an invalid variable name"
@@ -59,8 +56,36 @@ class NativeSecretCloaker:
         if len(set(names)) != len(names):
             raise ValueError("AGENTGUARD_SECRET_ENV_VARS contains duplicate names")
 
+        raw_bindings = os.getenv("AGENTGUARD_NATIVE_SECRET_BINDINGS", "").strip()
+        if raw_bindings:
+            import json
+
+            try:
+                bindings = json.loads(raw_bindings)
+            except json.JSONDecodeError:
+                raise ValueError(
+                    "AGENTGUARD_NATIVE_SECRET_BINDINGS must be valid JSON"
+                ) from None
+            if not isinstance(bindings, list) or not bindings or len(bindings) > 128:
+                raise ValueError(
+                    "Native secret bindings must be a non-empty JSON array (max 128)"
+                )
+            binding_names = []
+            for binding in bindings:
+                if not isinstance(binding, dict) or not isinstance(binding.get("env"), str):
+                    raise ValueError(
+                        "Each native secret binding requires an environment variable name"
+                    )
+                binding_names.append(binding["env"])
+            names = list(dict.fromkeys(names + binding_names))
+
+        if not names:
+            return cls(secrets=())
+
         values: set[str] = set()
         for name in names:
+            if not _ENV_NAME.fullmatch(name):
+                raise ValueError("Native secret binding contains an invalid environment variable name")
             value = os.environ.get(name)
             if value is None or value == "":
                 raise RuntimeError(
