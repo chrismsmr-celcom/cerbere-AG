@@ -181,3 +181,105 @@ def test_request_context_is_propagated_to_executor():
             return await loop.run_in_executor(executor, ctx.run, identity.get)
 
     assert asyncio.run(run()) == {"agent_id": "tenant-a"}
+
+
+# ---------------------------------------------------------- reservations
+def test_reservations_are_atomic_under_thread_concurrency():
+    import threading
+
+    ledger = ServerBudgetLedger()
+    identity = {"tenant_id": "t1", "org_id": "o1", "agent_id": "alice"}
+    barrier = threading.Barrier(100)
+    results = []
+    lock = threading.Lock()
+
+    def reserve():
+        barrier.wait()
+        reservation = ledger.reserve(identity, "fs", 10.0, 0.2)
+        with lock:
+            results.append(reservation)
+
+    threads = [threading.Thread(target=reserve) for _ in range(100)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    accepted = [item for item in results if item is not None]
+    assert len(accepted) == 50
+    assert sum(item["amount"] for item in accepted) == pytest.approx(10.0)
+
+
+def test_reservation_release_and_settlement_are_idempotent():
+    ledger = ServerBudgetLedger()
+    identity = {"tenant_id": "t1", "org_id": "o1", "agent_id": "alice"}
+    reservation = ledger.reserve(identity, "fs", 1.0, 0.4)
+    assert reservation is not None
+    assert ledger.settle(reservation, 0.3, 1.0)
+    assert ledger.settle(reservation, 0.3, 1.0)
+    assert ledger.get_spent(identity, "fs") == pytest.approx(0.3)
+    assert not ledger.release(reservation)
+
+
+def test_reservations_are_isolated_by_tenant_and_organization():
+    ledger = ServerBudgetLedger()
+    alice_tenant_a = {"tenant_id": "tenant-a", "org_id": "org-a", "agent_id": "alice"}
+    alice_tenant_b = {"tenant_id": "tenant-b", "org_id": "org-a", "agent_id": "alice"}
+    first = ledger.reserve(alice_tenant_a, "fs", 0.5, 0.5)
+    second = ledger.reserve(alice_tenant_b, "fs", 0.5, 0.5)
+    assert first is not None
+    assert second is not None
+
+
+def test_redis_budget_state_survives_ledger_recreation_and_is_atomic():
+    import os
+    from uuid import uuid4
+
+    redis_url = os.environ.get("AGENTGUARD_TEST_REDIS_URL")
+    if not redis_url:
+        pytest.skip("AGENTGUARD_TEST_REDIS_URL is not configured")
+
+    prefix = f"test:cerbere-budget:{uuid4().hex}"
+    identity = {"tenant_id": "tenant-a", "org_id": "org-a", "agent_id": "alice"}
+    first = ServerBudgetLedger(redis_url=redis_url, key_prefix=prefix)
+    reservation = first.reserve(identity, "fs", 1.0, 0.6)
+    assert reservation is not None
+    assert first.settle(reservation, 0.6, 1.0)
+
+    second = ServerBudgetLedger(redis_url=redis_url, key_prefix=prefix)
+    assert second.get_spent(identity, "fs") == pytest.approx(0.6)
+    assert second.reserve(identity, "fs", 1.0, 0.5) is None
+
+
+def test_redis_reservations_prevent_multi_instance_overshoot():
+    import os
+    import threading
+    from uuid import uuid4
+
+    redis_url = os.environ.get("AGENTGUARD_TEST_REDIS_URL")
+    if not redis_url:
+        pytest.skip("AGENTGUARD_TEST_REDIS_URL is not configured")
+
+    prefix = f"test:cerbere-budget-concurrent:{uuid4().hex}"
+    identity = {"tenant_id": "tenant-a", "org_id": "org-a", "agent_id": "alice"}
+    ledgers = [
+        ServerBudgetLedger(redis_url=redis_url, key_prefix=prefix),
+        ServerBudgetLedger(redis_url=redis_url, key_prefix=prefix),
+    ]
+    barrier = threading.Barrier(100)
+    accepted = []
+    lock = threading.Lock()
+
+    def reserve(index):
+        barrier.wait()
+        result = ledgers[index % 2].reserve(identity, "fs", 10.0, 0.2)
+        with lock:
+            accepted.append(result)
+
+    threads = [threading.Thread(target=reserve, args=(i,)) for i in range(100)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert sum(item is not None for item in accepted) == 50
