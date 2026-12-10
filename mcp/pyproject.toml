@@ -46,4 +46,4 @@ Homepage = "https://app.cerbereag.site"
 Repository = "https://github.com/chrismsmr-celcom/cerbere-AG"
 
 [tool.setuptools]
-py-modules = ["mcp_server", "chatgpt_server", "gateway_server", "gateway_config", "gateway_inspection", "gateway_secret_cloaking", "gateway_taint_store"]
+py-modules = ["mcp_server", "chatgpt_server", "gateway_server", "gateway_config", "gateway_inspection", "gateway_secret_cloaking", "gateway_taint_store", "oci_sandbox"]
