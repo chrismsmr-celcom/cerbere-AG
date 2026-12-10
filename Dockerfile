@@ -11,7 +11,7 @@ RUN npm run build
 # -----------------------------------------------------------------------------
 # Python dependency builder
 # -----------------------------------------------------------------------------
-FROM python:3.11-slim AS builder
+FROM python:3.13-slim AS builder
 
 WORKDIR /build
 ENV VIRTUAL_ENV=/opt/venv
@@ -45,7 +45,7 @@ RUN --mount=type=cache,target=/root/.cache/pip \
 # -----------------------------------------------------------------------------
 # Runtime
 # -----------------------------------------------------------------------------
-FROM python:3.11-slim AS runtime
+FROM python:3.13-slim AS runtime
 
 LABEL maintainer="Christopher Dikesa <chris@agentguard.dev>" \
       org.opencontainers.image.title="Cerbere AG" \
