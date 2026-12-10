@@ -14,6 +14,7 @@ if str(MCP_DIR) not in sys.path:
 
 from gateway_config import ConfigError, GatewayConfig, ServerSpec, load_config
 from gateway_secret_cloaking import GatewaySecretCloaking
+from oci_sandbox import SandboxConfig
 
 
 def _runtime(monkeypatch, tmp_path):
@@ -44,6 +45,11 @@ def _config(source_file):
                 label="db",
                 command=["python", "-c", "pass"],
                 allowed_tools=["query"],
+                sandbox=SandboxConfig(
+                    runtime="docker",
+                    image="example/mcp@sha256:" + "a" * 64,
+                    workspace=None,
+                ),
                 secret_bindings=[
                     {
                         "source_type": "file",
