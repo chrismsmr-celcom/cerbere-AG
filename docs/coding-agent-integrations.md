@@ -23,9 +23,9 @@ sees traffic routed through that gateway.
 
 | Host | Native events handled | Enforced before execution | Telemetry only |
 |---|---|---|---|
-| Claude Code | PreToolUse, PostToolUse, PostToolUseFailure, SessionStart, SessionEnd, SubagentStart, SubagentStop | PreToolUse | Tool results and session/subagent lifecycle |
+| Claude Code | PreToolUse, PostToolUse, PostToolUseFailure, SessionStart, SessionEnd, SubagentStart, SubagentStop | PreToolUse | PostToolUse output can be rewritten before it reaches the model; lifecycle telemetry |
 | Cursor | preToolUse, beforeShellExecution, beforeMCPExecution | All three pre-execution hooks | No result or lifecycle hooks in this adapter |
-| Codex | PreToolUse, PermissionRequest, PostToolUse, SessionStart, SessionEnd, SubagentStart, SubagentStop | PreToolUse, PermissionRequest | Tool results and session/subagent lifecycle |
+| Codex | PreToolUse, PermissionRequest, PostToolUse, SessionStart, SessionEnd, SubagentStart, SubagentStop | PreToolUse, PermissionRequest | PostToolUse can withhold a secret-bearing result; lifecycle telemetry |
 
 The lifecycle hooks report bounded metadata; they do not grant, revoke or
 propagate subagent permissions. Cross-agent authority inheritance and complete
