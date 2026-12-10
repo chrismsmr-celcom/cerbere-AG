@@ -45,7 +45,7 @@ def test_sandbox_command_has_restrictive_defaults_and_no_host_env():
         arg.startswith("--tmpfs=/tmp:") and "noexec" in arg and "uid=10001" in arg
         for arg in args
     )
-    assert args[-4:] == [IMAGE, "--", "node", "server.js"]
+    assert args[-3:] == [IMAGE, "node", "server.js"]
     assert env == {}
     assert "GITHUB_TOKEN" not in " ".join(args)
 
