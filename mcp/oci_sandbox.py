@@ -183,7 +183,7 @@ def build_sandbox_command(
         args.extend(["--volume", f"{config.workspace}:{config.mount_path}:{mode}"])
     for name, value in forwarded.items():
         args.extend(["--env", f"{name}={value}"])
-    args.extend([config.image, "--", *command])
+    args.extend([config.image, *command])
     # These variables configure the host-side OCI CLI only; they are never
     # passed into the container unless separately named in env_allowlist.
     runtime_env = {
