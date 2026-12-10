@@ -167,3 +167,21 @@ def test_native_reference_is_one_use(native_secret_environment):
     assert first["hookSpecificOutput"]["updatedInput"]["auth"]["token"] == secret
     assert second_allowed is False
     assert second["hookSpecificOutput"]["permissionDecision"] == "deny"
+
+
+
+def test_reference_cli_lists_only_opaque_reference_and_scope(
+    native_secret_environment, capsys
+):
+    secret, _ = native_secret_environment
+    from agentguard.integrations.native_secret_broker import main
+
+    assert main([]) == 0
+    output = capsys.readouterr().out
+    parsed = json.loads(output)
+
+    assert len(parsed) == 1
+    assert parsed[0]["tool"] == "mcp:payments:charge"
+    assert parsed[0]["argument_path"] == "auth.token"
+    assert parsed[0]["reference"].startswith("[[CERBERE_SECRET:")
+    assert secret not in output
