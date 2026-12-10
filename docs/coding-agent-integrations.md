@@ -233,6 +233,13 @@ the entire value of that leaf:
 }
 ~~~
 
+After configuring the hook environment, install the SDK with its signing
+extra and run `cerbere-native-secret-ref` in the same protected environment.
+It prints only opaque references and their allowed tool/path scopes, never
+secret values. Give the relevant reference to the agent as the complete value
+of the configured argument leaf. The command also initializes or reuses the
+durable binding in the encrypted store.
+
 Use a real reference issued by the configured secret-binding workflow; the
 placeholder above is illustrative. The reference is scoped to tenant, org,
 agent, tool and argument path. Resolution requires a successful Cerbere
