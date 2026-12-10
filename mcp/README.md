@@ -183,7 +183,7 @@ default is `block`; invalid values reject gateway configuration at startup.
 ### Atomic and persistent per-server budgets
 
 Per-server budgets are reserved before an upstream call. The reservation is scoped by
- tenant, organization, agent identity and upstream label, so concurrent requests and
+tenant, organization, agent identity and upstream label, so concurrent requests and
 separate gateway instances cannot all pass against the same remaining amount.
 
 For shared state across workers or restarts, install the Redis extra and configure a
@@ -198,7 +198,8 @@ Use AOF persistence and `maxmemory-policy noeviction`. Do not point budget state
 cache configured for LRU/LFU eviction. The Redis URL is optional for local single-process
 development; without it, reservations are thread-safe but in-memory and are lost on
 restart. When the URL is configured, connection or command failures block budgeted
-calls; the gateway never silently falls back to memory.
+calls; the gateway never silently falls back to memory. The budget Redis URL is
+removed from every upstream subprocess environment.
 
 The gateway reserves the estimated input cost before authorization and forwarding.
 After the upstream returns, it settles the reservation using the estimated input plus
