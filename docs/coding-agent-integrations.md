@@ -251,9 +251,16 @@ Only one reference per tool call is currently supported.
 The native hook process briefly handles plaintext and returns it to the host
 in `updatedInput`; the model-visible input remains opaque. This is not an OS
 sandbox: the target tool and host process necessarily receive the value.
-Keep tool permissions narrow, protect the hook process and its environment,
-and do not enable shell tracing or plaintext argument logging. The encrypted
-store requires the `signing` extra and operator-managed AES/Ed25519 keys.
+Claude Code transcript/debug retention of rewritten inputs has not been
+independently audited. Because the configured source environment is inherited
+from the host, other child processes may inherit those variables too; literal
+secret-value checks do not prevent shell expansion or arbitrary exfiltration.
+Do not use this experimental native path as the sole protection for production
+credentials. For stronger isolation, use the MCP gateway with its configured
+OCI sandbox. Keep tool permissions narrow, protect the hook process and its
+environment, and do not enable shell tracing or plaintext argument logging.
+The encrypted store requires the `signing` extra and operator-managed
+AES/Ed25519 keys.
 
 This is an explicit-value filter, not secret discovery. It does not scan
 encoded, compressed, encrypted, binary, image or audio payloads; it does not
