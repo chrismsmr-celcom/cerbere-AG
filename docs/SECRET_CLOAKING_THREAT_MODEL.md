@@ -1,10 +1,10 @@
 # Secret Cloaking: threat model and data-flow design
 
-**Status: prototype building block — not a shipped capability.**
+**Status: opt-in MCP gateway capability; limited source and transport coverage, not universal Secret Cloaking.**
 
-The current implementation includes a process-local reference registry in `agentguard/secret_registry.py` and an opt-in MCP stdio boundary adapter in `agentguard/integrations/mcp_secret_cloaking.py` / `collector/mcp_gateway.py`. The gateway supports explicit environment-variable registration, exact text-result replacement, exact argument-path reinjection bound to the successful shared-policy authorization attempt, and removal of registered source variables from the upstream subprocess environment. It remains intentionally narrow.
+The current multi-upstream MCP gateway integrates an encrypted SQLite secret store in `agentguard/secret_store.py`, Ed25519-signed one-use resolution grants, explicit environment-variable bindings, identity/upstream scoping, result cloaking, and just-in-time argument reinjection after the shared policy decision. The supported source is configured environment variables; the supported execution boundary is the configured MCP gateway path.
 
-**Prototype limitations:** values remain in process memory and are not encrypted at rest; state is not shared across workers or restarts; registration is explicit and limited to configured environment variables rather than automatically discovered; no native coding-agent hook, direct filesystem, shell, browser or provider adapter invokes it; only the explicitly configured MCP stdio gateway path is covered. No production model-context boundary is established. The registry helper alone must not be described as complete Secret Cloaking or used as a production secret store.
+**Current limitations:** source registration is explicit; no native coding-agent hook, direct filesystem, shell, browser or provider adapter is covered. The gateway process necessarily holds plaintext briefly during authorized resolution. Only supported textual MCP result content can be transformed; opaque binary content is blocked by the default response inspector rather than searched for registered secrets. Key rotation/KMS, retention cleanup and multi-replica coordination beyond the shared SQLite database are not implemented. Do not describe this as universal or production-certified Secret Cloaking.
 
 This document defines the security boundary and implementation requirements for Secret Cloaking in Cerbere AG. The objective is to let an agent work with a protected resource without placing the underlying credential or secret value in the model-visible context.
 

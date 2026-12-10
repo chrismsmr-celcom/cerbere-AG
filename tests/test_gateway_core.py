@@ -1151,3 +1151,219 @@ def test_gateway_blocks_opaque_upstream_result_before_returning_any_content(
         await gateway.stop()
 
     asyncio.run(invoke())
+
+
+def test_gateway_cloaks_registered_secrets_in_embedded_resource_text(monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+
+    from gateway_server import CerbereGateway
+
+    class FakeServer:
+        def __init__(self, _name):
+            self.handlers = {}
+
+        def list_tools(self):
+            return lambda fn: fn
+
+        def call_tool(self):
+            def register(fn):
+                self.handlers["call_tool"] = fn
+                return fn
+
+            return register
+
+    monkeypatch.setattr("mcp.server.Server", FakeServer)
+    gateway = CerbereGateway(_load(MINIMAL))
+
+    class FakeGuard:
+        def guard_tool_call(self, *_args, **_kwargs):
+            return None
+
+    monkeypatch.setattr(gateway.guards, "get", lambda _identity: FakeGuard())
+    monkeypatch.setattr(
+        gateway.secret_cloaking, "reject_raw_secrets", lambda *_args: None
+    )
+    monkeypatch.setattr(
+        gateway.secret_cloaking,
+        "resolve_arguments",
+        lambda _identity, _label, _tool, args, _attempt: (args, None),
+    )
+    secret = "operator-registered-secret-value"
+    placeholder = "[[CERBERE_SECRET:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA]]"
+    monkeypatch.setattr(
+        gateway.secret_cloaking,
+        "cloak_text",
+        lambda _identity, _label, text: text.replace(secret, placeholder),
+    )
+
+    embedded = SimpleNamespace(
+        text=f"credential={secret}",
+        uri="file:///credential.txt",
+        mimeType="text/plain",
+    )
+    resource = SimpleNamespace(type="resource", resource=embedded)
+
+    async def call_upstream(_tool, _args):
+        return SimpleNamespace(content=[resource], isError=False)
+
+    async def close_upstream():
+        return None
+
+    gateway.upstreams["fs"] = SimpleNamespace(
+        session=SimpleNamespace(call_tool=call_upstream), close=close_upstream
+    )
+    server = gateway.build_server()
+
+    async def invoke():
+        output = await server.handlers["call_tool"]("fs__read_file", {})
+        assert len(output) == 1
+        assert secret not in output[0].resource.text
+        assert placeholder in output[0].resource.text
+        await gateway.stop()
+
+    asyncio.run(invoke())
+
+
+def test_gateway_cloaks_registered_secrets_in_textual_resource_blobs(monkeypatch):
+    import asyncio
+    import base64
+    from types import SimpleNamespace
+
+    from gateway_server import CerbereGateway
+
+    class FakeServer:
+        def __init__(self, _name):
+            self.handlers = {}
+
+        def list_tools(self):
+            return lambda fn: fn
+
+        def call_tool(self):
+            def register(fn):
+                self.handlers["call_tool"] = fn
+                return fn
+
+            return register
+
+    monkeypatch.setattr("mcp.server.Server", FakeServer)
+    gateway = CerbereGateway(_load(MINIMAL))
+
+    class FakeGuard:
+        def guard_tool_call(self, *_args, **_kwargs):
+            return None
+
+    monkeypatch.setattr(gateway.guards, "get", lambda _identity: FakeGuard())
+    monkeypatch.setattr(
+        gateway.secret_cloaking, "reject_raw_secrets", lambda *_args: None
+    )
+    monkeypatch.setattr(
+        gateway.secret_cloaking,
+        "resolve_arguments",
+        lambda _identity, _label, _tool, args, _attempt: (args, None),
+    )
+    secret = "operator-registered-secret-value"
+    placeholder = "[[CERBERE_SECRET:BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB]]"
+    monkeypatch.setattr(
+        gateway.secret_cloaking,
+        "cloak_text",
+        lambda _identity, _label, text: text.replace(secret, placeholder),
+    )
+
+    embedded = SimpleNamespace(
+        blob=base64.b64encode(f'{{"credential":"{secret}"}}'.encode()).decode(),
+        uri="file:///credential.json",
+        mimeType="application/json",
+    )
+    resource = SimpleNamespace(type="resource", resource=embedded)
+
+    async def call_upstream(_tool, _args):
+        return SimpleNamespace(content=[resource], isError=False)
+
+    async def close_upstream():
+        return None
+
+    gateway.upstreams["fs"] = SimpleNamespace(
+        session=SimpleNamespace(call_tool=call_upstream), close=close_upstream
+    )
+    server = gateway.build_server()
+
+    async def invoke():
+        output = await server.handlers["call_tool"]("fs__read_file", {})
+        decoded = base64.b64decode(output[0].resource.blob).decode()
+        assert secret not in decoded
+        assert placeholder in decoded
+        await gateway.stop()
+
+    asyncio.run(invoke())
+
+
+def test_gateway_never_echoes_embedded_resource_secret_from_error_result(monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+
+    from gateway_server import CerbereGateway
+
+    class FakeServer:
+        def __init__(self, _name):
+            self.handlers = {}
+
+        def list_tools(self):
+            return lambda fn: fn
+
+        def call_tool(self):
+            def register(fn):
+                self.handlers["call_tool"] = fn
+                return fn
+
+            return register
+
+    monkeypatch.setattr("mcp.server.Server", FakeServer)
+    gateway = CerbereGateway(_load(MINIMAL))
+
+    class FakeGuard:
+        def guard_tool_call(self, *_args, **_kwargs):
+            return None
+
+    monkeypatch.setattr(gateway.guards, "get", lambda _identity: FakeGuard())
+    monkeypatch.setattr(
+        gateway.secret_cloaking, "reject_raw_secrets", lambda *_args: None
+    )
+    monkeypatch.setattr(
+        gateway.secret_cloaking,
+        "resolve_arguments",
+        lambda _identity, _label, _tool, args, _attempt: (args, None),
+    )
+    secret = "operator-registered-secret-in-error"
+    placeholder = "[[CERBERE_SECRET:CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC]]"
+    monkeypatch.setattr(
+        gateway.secret_cloaking,
+        "cloak_text",
+        lambda _identity, _label, text: text.replace(secret, placeholder),
+    )
+
+    resource = SimpleNamespace(
+        text=f"database failure: {secret}",
+        uri="file:///error.txt",
+        mimeType="text/plain",
+    )
+    embedded = SimpleNamespace(type="resource", resource=resource)
+
+    async def call_upstream(_tool, _args):
+        return SimpleNamespace(content=[embedded], isError=True)
+
+    async def close_upstream():
+        return None
+
+    gateway.upstreams["fs"] = SimpleNamespace(
+        session=SimpleNamespace(call_tool=call_upstream), close=close_upstream
+    )
+    server = gateway.build_server()
+
+    async def invoke():
+        with pytest.raises(RuntimeError) as exc:
+            await server.handlers["call_tool"]("fs__read_file", {})
+        assert secret not in str(exc.value)
+        await gateway.stop()
+
+    asyncio.run(invoke())

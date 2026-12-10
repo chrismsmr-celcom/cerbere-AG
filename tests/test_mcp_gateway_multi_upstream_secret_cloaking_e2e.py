@@ -19,7 +19,7 @@ import asyncio
 import os
 from mcp.server import Server
 from mcp.server.stdio import stdio_server
-from mcp.types import TextContent, Tool
+from mcp.types import EmbeddedResource, TextContent, TextResourceContents, Tool
 
 SECRET = "multi-upstream-stdio-secret"
 server = Server("multi-upstream-secret-test")
@@ -28,6 +28,7 @@ server = Server("multi-upstream-secret-test")
 async def list_tools():
     return [
         Tool(name="read_credential", description="Read a credential", inputSchema={"type": "object", "properties": {}}),
+        Tool(name="read_credential_resource", description="Read a credential as an embedded resource", inputSchema={"type": "object", "properties": {}}),
         Tool(name="query", description="Authenticate", inputSchema={"type": "object", "properties": {"credentials": {"type": "object", "properties": {"password": {"type": "string"}}}}}),
         Tool(name="echo", description="Echo text", inputSchema={"type": "object", "properties": {"text": {"type": "string"}}}),
         Tool(name="check_env", description="Check inherited secret environment", inputSchema={"type": "object", "properties": {}}),
@@ -37,6 +38,15 @@ async def list_tools():
 async def call_tool(name, arguments):
     if name == "read_credential":
         return [TextContent(type="text", text=SECRET)]
+    if name == "read_credential_resource":
+        return [EmbeddedResource(
+            type="resource",
+            resource=TextResourceContents(
+                uri="file:///credential.txt",
+                mimeType="text/plain",
+                text=f"credential={SECRET}",
+            ),
+        )]
     if name == "query":
         if arguments.get("credentials", {}).get("password") != SECRET:
             raise RuntimeError("bad credential")
@@ -90,7 +100,11 @@ def test_multi_upstream_secret_cloaking_stdio_round_trip_and_isolation(tmp_path)
                     {
                         "label": "db",
                         "command": [sys.executable, "-c", _UPSTREAM],
-                        "allowed_tools": ["read_credential", "query"],
+                        "allowed_tools": [
+                            "read_credential",
+                            "read_credential_resource",
+                            "query",
+                        ],
                         "secret_bindings": [
                             {
                                 "env": "DATABASE_PASSWORD",
@@ -148,6 +162,12 @@ def test_multi_upstream_secret_cloaking_stdio_round_trip_and_isolation(tmp_path)
             placeholder = discovered.content[0].text
             assert placeholder.startswith("[[CERBERE_SECRET:")
             assert secret not in placeholder
+
+            resource_result = await client.call_tool("db__read_credential_resource", {})
+            assert not resource_result.isError
+            resource_text = resource_result.content[0].resource.text
+            assert secret not in resource_text
+            assert "[[CERBERE_SECRET:" in resource_text
 
             env_check = await client.call_tool("web__check_env", {})
             assert not env_check.isError
