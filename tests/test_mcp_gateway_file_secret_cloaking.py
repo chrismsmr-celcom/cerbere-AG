@@ -117,6 +117,23 @@ def test_file_secret_rejects_symlink_source(tmp_path):
         GatewaySecretCloaking._read_secret_file(str(link))
 
 
+@pytest.mark.skipif(
+    os.name != "posix" or not hasattr(os, "O_NOFOLLOW"),
+    reason="O_NOFOLLOW is required for this symlink test",
+)
+def test_file_secret_rejects_symlinked_parent_directory(tmp_path):
+    real_directory = tmp_path / "real"
+    real_directory.mkdir()
+    target = real_directory / "secret"
+    target.write_text("secret", encoding="utf-8")
+    target.chmod(0o600)
+    linked_directory = tmp_path / "linked"
+    linked_directory.symlink_to(real_directory, target_is_directory=True)
+
+    with pytest.raises(ValueError, match="cannot be opened safely"):
+        GatewaySecretCloaking._read_secret_file(str(linked_directory / "secret"))
+
+
 def test_file_binding_requires_oci_sandbox_and_stays_outside_workspace(tmp_path):
     workspace = tmp_path / "workspace"
     workspace.mkdir()
