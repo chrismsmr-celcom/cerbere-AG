@@ -72,7 +72,9 @@ class NativeSecretCloaker:
                 )
             binding_names = []
             for binding in bindings:
-                if not isinstance(binding, dict) or not isinstance(binding.get("env"), str):
+                if not isinstance(binding, dict) or not isinstance(
+                    binding.get("env"), str
+                ):
                     raise ValueError(
                         "Each native secret binding requires an environment variable name"
                     )
@@ -85,7 +87,9 @@ class NativeSecretCloaker:
         values: set[str] = set()
         for name in names:
             if not _ENV_NAME.fullmatch(name):
-                raise ValueError("Native secret binding contains an invalid environment variable name")
+                raise ValueError(
+                    "Native secret binding contains an invalid environment variable name"
+                )
             value = os.environ.get(name)
             if value is None or value == "":
                 raise RuntimeError(

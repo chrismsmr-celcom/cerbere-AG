@@ -216,7 +216,6 @@ def test_native_jit_reference_is_denied_in_observe_mode(
     assert "native-payment-token-987" not in json.dumps(response)
 
 
-
 def test_jit_source_is_also_cloaked_from_claude_post_tool_output(
     native_secret_environment,
 ):
