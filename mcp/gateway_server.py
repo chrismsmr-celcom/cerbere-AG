@@ -18,9 +18,9 @@ dans les spans ("mcp:<label>:<tool>" côté AgentGuard).
 from __future__ import annotations
 
 import argparse
+import asyncio
 import base64
 import binascii
-import asyncio
 import contextvars
 import hashlib
 import json
@@ -801,7 +801,9 @@ class CerbereGateway:
                                 or getattr(embedded, "mime_type", None)
                                 or ""
                             )
-                            if isinstance(blob, str) and inspector._is_textual_mime(mime):
+                            if isinstance(blob, str) and inspector._is_textual_mime(
+                                mime
+                            ):
                                 try:
                                     decoded = base64.b64decode(
                                         blob, validate=True
