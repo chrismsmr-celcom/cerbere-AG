@@ -141,7 +141,8 @@ def test_codex_post_tool_secret_is_withheld_when_telemetry_fails(monkeypatch):
     )
 
     assert not allowed
-    assert response["hookSpecificOutput"]["decision"]["behavior"] == "block"
+    assert response["decision"] == "block"
+    assert "secret material" in response["reason"]
     assert secret not in str(response)
 
 
