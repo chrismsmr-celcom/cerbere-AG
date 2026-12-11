@@ -1,7 +1,7 @@
-"""Local CLI security primitives for Cerbere AG.
+"""Cerbere CLI entry point.
 
-This is an explicit execution wrapper, not an OS-level sandbox or global
-terminal interceptor. Commands are always launched without a shell.
+Commands are explicit argv vectors, never shell strings. Runtime enforcement
+uses native OS sandbox backends when required isolation is available.
 """
 
 from __future__ import annotations
