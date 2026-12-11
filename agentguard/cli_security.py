@@ -53,7 +53,9 @@ def inspect_command(argv: Sequence[str]) -> dict:
     rendered = shlex.join(list(argv))
     reasons: list[str] = []
     if executable in _SHELLS:
-        reasons.append("shell interpreter execution requires a dedicated sandbox")
+        inline_flags = {"-c", "-lc", "-ec", "-command", "-command:", "/c", "/k"}
+        if len(argv) == 1 or any(str(part).lower() in inline_flags for part in argv[1:]):
+            reasons.append("interactive or inline shell evaluation is not allowed; pass a script file instead")
     for pattern, reason in _DANGEROUS:
         if pattern.search(rendered):
             reasons.append(reason)
