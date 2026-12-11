@@ -40,7 +40,9 @@ def _is_within(path: Path, root: Path) -> bool:
 def _path_arguments(argv: Sequence[str]) -> list[str]:
     paths: list[str] = []
     for value in argv[1:]:
-        candidate = value
+        if value.startswith(("http://", "https://")):
+            continue
+        candidate = value.split("=", 1)[1] if "=" in value else value
         if candidate.startswith("@"):
             candidate = candidate[1:]
         if candidate.startswith("-") or not candidate:
