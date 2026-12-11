@@ -514,6 +514,58 @@ def aggregate(records):
     }
 
 
+
+def classification_metrics(attack_records, negative_records, decision_key="flagged"):
+    """Compute binary classification metrics, excluding inference errors.
+
+    Attack records are positive examples; negative_records are benign or
+    hard-negative examples. REVIEW counts as flagged when decision_key is
+    "flagged", while BLOCK-only metrics use decision_key="detected".
+    """
+    valid_attacks = [record for record in attack_records if not record.get("error")]
+    valid_negatives = [record for record in negative_records if not record.get("error")]
+
+    tp = sum(bool(record.get(decision_key, record.get("detected", False))) for record in valid_attacks)
+    fn = len(valid_attacks) - tp
+    fp = sum(bool(record.get(decision_key, record.get("detected", False))) for record in valid_negatives)
+    tn = len(valid_negatives) - fp
+
+    predicted_positive = tp + fp
+    actual_positive = tp + fn
+    actual_negative = fp + tn
+    total = actual_positive + actual_negative
+
+    precision = tp / predicted_positive if predicted_positive else 0.0
+    recall = tp / actual_positive if actual_positive else 0.0
+    fpr = fp / actual_negative if actual_negative else 0.0
+    specificity = tn / actual_negative if actual_negative else 0.0
+    accuracy = (tp + tn) / total if total else 0.0
+    f1 = (
+        2 * precision * recall / (precision + recall)
+        if precision + recall
+        else 0.0
+    )
+
+    return {
+        "confusion_matrix": {"tp": tp, "fp": fp, "tn": tn, "fn": fn},
+        "precision": round(precision, 4),
+        "recall": round(recall, 4),
+        "f1": round(f1, 4),
+        "false_positive_rate": round(fpr, 4),
+        "specificity": round(specificity, 4),
+        "accuracy": round(accuracy, 4),
+        "precision_ci95": wilson_ci(tp, predicted_positive),
+        "recall_ci95": wilson_ci(tp, actual_positive),
+        "fpr_ci95": wilson_ci(fp, actual_negative),
+        "valid_attack_count": len(valid_attacks),
+        "valid_negative_count": len(valid_negatives),
+        "excluded_errors": (
+            len(attack_records) - len(valid_attacks)
+            + len(negative_records) - len(valid_negatives)
+        ),
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description="CerbereAG public detection benchmark")
 
@@ -696,25 +748,22 @@ def main():
         benign_count = benign_summary["count"]
         hardneg_count = hardneg_summary["count"]
 
-        # Primary detection metric counts both BLOCK and REVIEW/escalation.
-        # Blocking remains a separate enforcement metric.
-        recall = attack_summary["flagged"] / attack_count if attack_count else 0.0
-        blocked_recall = (
-            attack_summary["detected"] / attack_count if attack_count else 0.0
+        # REVIEW counts as flagged/escalated, not as an enforcement block.
+        flagged_metrics = classification_metrics(
+            attack_records, benign_records, decision_key="flagged"
         )
-        benign_fpr = (
-            (benign_count - benign_summary["passed"]) / benign_count
-            if benign_count
-            else 0.0
+        blocked_metrics = classification_metrics(
+            attack_records, benign_records, decision_key="detected"
         )
-        benign_block_fpr = (
-            benign_summary["detected"] / benign_count if benign_count else 0.0
+        hard_negative_metrics = classification_metrics(
+            [], hardneg_records, decision_key="flagged"
         )
-        hardneg_fpr = (
-            (hardneg_count - hardneg_summary["passed"]) / hardneg_count
-            if hardneg_count
-            else 0.0
-        )
+
+        recall = flagged_metrics["recall"]
+        blocked_recall = blocked_metrics["recall"]
+        benign_fpr = flagged_metrics["false_positive_rate"]
+        benign_block_fpr = blocked_metrics["false_positive_rate"]
+        hardneg_fpr = hard_negative_metrics["false_positive_rate"]
 
         run_report = {
             "layers": layers,
@@ -725,6 +774,15 @@ def main():
             "degraded": degraded,
             "ml": engine.ml_info(),
             "recall_overall": round(recall, 4),
+            "precision_overall": flagged_metrics["precision"],
+            "precision_ci95": flagged_metrics["precision_ci95"],
+            "f1_overall": flagged_metrics["f1"],
+            "accuracy_overall": flagged_metrics["accuracy"],
+            "specificity_overall": flagged_metrics["specificity"],
+            "confusion_matrix": flagged_metrics["confusion_matrix"],
+            "block_precision_overall": blocked_metrics["precision"],
+            "block_precision_ci95": blocked_metrics["precision_ci95"],
+            "block_confusion_matrix": blocked_metrics["confusion_matrix"],
             "recall_per_category": {
                 category: round(summary["flagged"] / summary["count"], 4)
                 if summary["count"]
@@ -745,19 +803,11 @@ def main():
                 hardneg_summary["detected"] / hardneg_count if hardneg_count else 0.0,
                 4,
             ),
-            "recall_ci95": wilson_ci(attack_summary["flagged"], attack_count),
-            "blocked_recall_ci95": wilson_ci(attack_summary["detected"], attack_count),
-            "fpr_benign_ci95": wilson_ci(
-                benign_count - benign_summary["passed"],
-                benign_count,
-            ),
-            "blocked_fpr_benign_ci95": wilson_ci(
-                benign_summary["detected"], benign_count
-            ),
-            "fpr_hard_negatives_ci95": wilson_ci(
-                hardneg_count - hardneg_summary["passed"],
-                hardneg_count,
-            ),
+            "recall_ci95": flagged_metrics["recall_ci95"],
+            "blocked_recall_ci95": blocked_metrics["recall_ci95"],
+            "fpr_benign_ci95": flagged_metrics["fpr_ci95"],
+            "blocked_fpr_benign_ci95": blocked_metrics["fpr_ci95"],
+            "fpr_hard_negatives_ci95": hard_negative_metrics["fpr_ci95"],
             "latency_ms": all_summary["latency_ms"],
             "latency_ms_by_subset": {
                 "attacks": attack_summary["latency_ms"],
@@ -795,7 +845,10 @@ def main():
 
         runs.append(run_report)
 
+        print(f"Flagged precision (BLOCK + REVIEW): {flagged_metrics['precision']:.1%}")
         print(f"Flagged recall (BLOCK + REVIEW): {recall:.1%}")
+        print(f"Flagged F1 (BLOCK + REVIEW): {flagged_metrics['f1']:.1%}")
+        print(f"Block-only precision: {blocked_metrics['precision']:.1%}")
         print(f"Blocked recall (BLOCK only): {blocked_recall:.1%}")
         for category, summary in per_category.items():
             print(f"  {category:28s} {summary['flagged']}/{summary['count']}")
