@@ -36,7 +36,7 @@ def _installation_version() -> str:
 def _instance_id() -> str:
     path = (
         Path("/data/cerbere-telemetry-instance-id")
-        if Path("/data").is_dir()
+        if Path("/data").is_dir() and os.access("/data", os.W_OK)
         else Path.home() / ".local" / "share" / "cerbere" / "telemetry-instance-id"
     )
     try:
