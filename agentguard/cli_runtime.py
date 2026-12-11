@@ -124,6 +124,9 @@ def _macos_command(argv: Sequence[str], workspace: Path) -> tuple[list[str], str
     sandbox = shutil.which("sandbox-exec")
     if not sandbox:
         raise RuntimeError("macOS isolation requires sandbox-exec; refusing to claim filesystem/network isolation")
+    workspace_value = str(workspace)
+    if any(char in workspace_value for char in ('"', "\\\\", "\\n", "\\r")):
+        raise RuntimeError("Workspace path contains characters unsupported by the macOS sandbox profile")
     profile = (
         "(version 1)\n(deny default)\n(allow process*)\n"
         "(allow file-read* (subpath \"/System\") (subpath \"/usr\") "
@@ -174,6 +177,14 @@ def execute(
                                 denied_egress=denied_egress)
     if not decision.allowed:
         raise PermissionError("; ".join(decision.reasons))
+    network_tools = {"curl", "wget", "ssh", "scp", "sftp", "rsync", "nc", "ncat", "netcat", "socat", "ftp"}
+    network_intent = Path(argv[0]).name.lower() in network_tools or any(
+        token.startswith(("http://", "https://")) for token in argv
+    )
+    if isolation == "required" and network_intent:
+        raise PermissionError(
+            "Outbound networking is disabled in required isolation; destination-aware egress proxy is not implemented"
+        )
     command, backend = isolated_command(argv, root, isolation)
     env = {
         key: value for key, value in os.environ.items()
