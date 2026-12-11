@@ -46,9 +46,10 @@ contextual arbitration can be measured as a distinct experiment.
 
 ## Metrics and publication rules
 
-Every report records attack recall, benign/control FPR, hard-negative FPR where available,
-Wilson 95% confidence intervals, p50/p95/p99 latency, engine errors, corpus hashes,
-environment, active layers, and ML model metadata.
+Every report records precision, recall, F1, the TP/FP/TN/FN confusion matrix,
+benign/control FPR, hard-negative FPR where available, Wilson 95% confidence
+intervals, p50/p95/p99 latency, engine errors, corpus hashes, environment,
+active layers, and ML model metadata.
 
 - Never merge different corpora or denominators into one headline score.
 - Label synthetic and counterfactual controls explicitly.
