@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 
 # Build the dashboard in the image. Operators never need Node.js or npm.
-FROM node:22-bookworm-slim AS dashboard
+FROM node:25-bookworm-slim AS dashboard
 WORKDIR /build/dashboard
 COPY dashboard/package.json dashboard/package-lock.json ./
 RUN npm ci --no-audit --no-fund
