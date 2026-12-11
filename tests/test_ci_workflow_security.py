@@ -12,7 +12,7 @@ def test_pull_request_refs_are_never_interpolated_into_shell():
     assert "${{ github.event.pull_request.head.ref }}" not in workflow
     assert "${{ github.event.pull_request.base.ref }}" not in workflow
     assert "PR_NUMBER: ${{ github.event.pull_request.number }}" in workflow
-    assert '"refs/pull/$PR_NUMBER/head:refs/remotes/pull/$PR_NUMBER/head"' in workflow
+    assert '"+refs/pull/$PR_NUMBER/head:refs/remotes/pull/$PR_NUMBER/head"' in workflow
     assert '[[ ! "$PR_NUMBER" =~ ^[0-9]+$ ]]' in workflow
 
 
@@ -39,6 +39,6 @@ def test_container_publish_permissions_are_job_scoped_and_ref_restricted():
 def test_release_write_permission_is_job_scoped():
     workflow = (WORKFLOWS / "release.yml").read_text(encoding="utf-8")
 
-    assert "permissions:\n  contents: read\njobs:" in workflow
+    assert "permissions:\n  contents: read\n\njobs:" in workflow
     assert "    permissions:\n      contents: write" in workflow
     assert "persist-credentials: false" in workflow
