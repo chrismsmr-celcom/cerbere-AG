@@ -6,11 +6,9 @@ prompts, tool arguments, secrets, filenames, or user identifiers.
 """
 from __future__ import annotations
 
-import json
 import os
 import platform
 import threading
-import time
 import uuid
 from datetime import datetime, timezone
 from importlib.metadata import PackageNotFoundError, version
@@ -88,10 +86,10 @@ class TelemetryReporter:
             )
             return None
 
-        endpoint = os.environ.get(
-            "AGENTGUARD_TELEMETRY_ENDPOINT",
-            f"{supabase_url}/functions/v1/cerbere-telemetry",
-        ).strip()
+        endpoint = (
+            os.environ.get("AGENTGUARD_TELEMETRY_ENDPOINT", "").strip()
+            or f"{supabase_url}/functions/v1/cerbere-telemetry"
+        )
         return cls(endpoint, anon_key)
 
     def _payload(self) -> dict:
