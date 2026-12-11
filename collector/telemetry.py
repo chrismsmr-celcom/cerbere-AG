@@ -115,7 +115,7 @@ def _collect_product_snapshot() -> tuple[dict, dict]:
             try:
                 cur.execute(sql)
                 value = cur.fetchone()[0] or 0
-                metrics[key] = max(0, int(round(float(value))))
+                metrics[key] = max(0, round(float(value)))
             except Exception:
                 # Optional tables/columns differ between older installations.
                 try:
@@ -148,7 +148,7 @@ class TelemetryReporter:
         self._stop = threading.Event()
 
     @classmethod
-    def from_env(cls) -> "TelemetryReporter":
+    def from_env(cls) -> TelemetryReporter:
         return cls()
 
     def _payload(self, event_type: str = "usage.summary") -> dict:
