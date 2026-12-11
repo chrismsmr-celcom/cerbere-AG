@@ -107,12 +107,13 @@ def _linux_command(argv: Sequence[str], workspace: Path) -> tuple[list[str], str
     bwrap = shutil.which("bwrap")
     if not bwrap:
         raise RuntimeError("Linux isolation requires bubblewrap (bwrap); install it or use --isolation off explicitly")
-    args = [bwrap, "--die-with-parent", "--new-session", "--unshare-all",
-            "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp"]
-    for system_path in ("/usr", "/bin", "/sbin", "/lib", "/lib64", "/etc"):
-        if Path(system_path).exists():
-            args.extend(["--ro-bind", system_path, system_path])
-    args.extend(["--dir", "/workspace", "--bind", str(workspace), "/workspace", "--chdir", "/workspace", "--"])
+    args = [
+        bwrap, "--die-with-parent", "--new-session", "--unshare-all",
+        "--ro-bind", "/", "/",
+        "--bind", str(workspace), str(workspace),
+        "--tmpfs", "/tmp", "--proc", "/proc", "--dev", "/dev",
+        "--chdir", str(workspace), "--",
+    ]
     args.extend(argv)
     return args, "linux-bubblewrap-no-network"
 
