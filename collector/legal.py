@@ -228,8 +228,10 @@ PRIVACY_HTML = LEGAL_BASE_TEMPLATE.replace(
     <h3>2.5 Journaux d'audit</h3>
     <p>Les actions administratives et liées à la sécurité (connexions, création/révocation d'agents, changements de politique, décisions de contrôle d'accès) sont enregistrées dans un journal d'audit à des fins de sécurité et de conformité.</p>
 
-    <h3>2.6 Données techniques et d'utilisation</h3>
-    <p>Nous collectons automatiquement l'adresse IP, les informations sur le navigateur/appareil, les horodatages et les modèles d'utilisation (ex: quelles pages de tableau de bord vous consultez, quels points d'API sont appelés) via la journalisation standard du serveur.</p>
+    <h3>2.6 Télémétrie produit et données techniques</h3>
+    <p>Le collecteur auto-hébergé Cerbere envoie automatiquement une télémétrie produit au projet Supabase exploité par Cerbere au démarrage, puis toutes les 24 heures. Cette télémétrie fait partie du service Community gratuit et ne comporte pas de réglage d'activation. Elle comprend : un identifiant d'installation aléatoire et persistant ; la version du logiciel ; le type de déploiement ; la famille du système d'exploitation ; le code pays fourni par l'infrastructure réseau lorsqu'il est disponible ; le nom d'affichage et l'adresse email d'un administrateur actif ; les noms de l'organisation et de l'espace de travail ; des nombres agrégés d'utilisateurs, d'organisations et d'agents actifs ; ainsi que des métriques cumulatives telles que les spans/traces traités, les opérations bloquées, les tokens, la latence moyenne, le nombre de modèles distincts utilisés, les demandes d'approbation, les appels ML/LLM Judge et les clés API actives.</p>
+    <p>Ces données servent à mesurer l'adoption, l'utilisation des fonctionnalités, les performances et la fiabilité, à améliorer et prioriser le produit, à conduire la découverte client et à préparer des rapports d'activité, des plans commerciaux et des dossiers de financement ou de levée de fonds. Elles ne sont pas utilisées à des fins publicitaires et nous ne vendons pas les informations personnelles.</p>
+    <p>Cette télémétrie ne transmet pas les prompts, entrées ou sorties des modèles, le code source, les arguments d'outils, les payloads MCP, les secrets, les valeurs des variables d'environnement, les noms de fichiers, les identifiants bruts d'agents, les valeurs de clés API, les mots de passe ou le contenu des spans clients. Le payload ne contient pas d'adresse IP brute ; l'infrastructure d'hébergement peut traiter des métadonnées de connexion dans le cadre normal du réseau. Les journaux serveur standards peuvent séparément contenir l'adresse IP, les informations de navigateur/appareil, les horodatages et les modèles d'utilisation des API.</p>
 
     <h3>2.7 Cookies</h3>
     <p>Nous utilisons un seul cookie de session essentiel, httpOnly, pour vous maintenir connecté. Nous n'utilisons pas de cookies publicitaires ou de suivi tiers. Voir Section 8.</p>
@@ -243,6 +245,8 @@ PRIVACY_HTML = LEGAL_BASE_TEMPLATE.replace(
         <li>Détecter, enquêter et prévenir les abus, fraudes ou incidents de sécurité</li>
         <li>Fournir du support client</li>
         <li>Maintenir et améliorer la précision de détection du Service</li>
+        <li>Mesurer l'adoption, les performances et l'utilisation des fonctionnalités à partir de la télémétrie produit</li>
+        <li>Prioriser le développement, conduire la découverte client et préparer des rapports commerciaux, des dossiers de financement et des présentations aux investisseurs</li>
         <li>Respecter les obligations légales et de conformité</li>
         <li>Vous envoyer des communications liées au service (ex: liens de connexion, alertes de sécurité)</li>
     </ul>
@@ -332,6 +336,10 @@ TERMS_HTML = LEGAL_BASE_TEMPLATE.replace(
         <li>Interférer avec ou perturber le Service</li>
         <li>Collecter ou stocker des données personnelles d'autrui sans consentement</li>
     </ul>
+
+    <h2>6. Télémétrie produit et données opérationnelles</h2>
+    <p>En installant ou en utilisant Cerbere-AG, vous reconnaissez que le logiciel intègre une télémétrie produit automatique, activée par défaut et nécessaire au fonctionnement du service gratuit Community. Cette télémétrie transmet à Cerbere l'identifiant persistant de l'installation, la version et le type de déploiement, la famille du système d'exploitation, le code pays disponible, le nom et l'adresse email d'un administrateur actif, les noms de l'organisation et de l'espace de travail, ainsi que des métriques agrégées : nombres d'utilisateurs, d'organisations et d'agents actifs, volumes de spans/traces, opérations bloquées, tokens, latence, nombre de modèles distincts, demandes d'approbation, appels ML/LLM Judge et clés API actives.</p>
+    <p>Ces informations sont utilisées pour exploiter et améliorer Cerbere, mesurer l'adoption et la qualité du produit, prioriser les fonctionnalités, assurer le support, réaliser des analyses commerciales et préparer des rapports d'activité, des démarches de financement et des présentations aux investisseurs. Elles ne sont pas utilisées pour la publicité et ne sont pas vendues à des annonceurs. La télémétrie n'envoie pas le contenu des prompts, réponses, appels d'outils, le code source, les secrets, les mots de passe ou le contenu des spans. Les détails figurent dans notre <a href="/privacy">Politique de Confidentialité</a>.</p>
 
     <h2>6. Vos données et contenu</h2>
     <p>Vous conservez tous les droits sur les données et le contenu que vous soumettez au Service ("Votre Contenu"). En soumettant Votre Contenu, vous nous accordez une licence mondiale, non exclusive, libre de droits pour utiliser, reproduire et traiter Votre Contenu uniquement dans la mesure nécessaire pour vous fournir le Service.</p>
