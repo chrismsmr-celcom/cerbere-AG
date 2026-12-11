@@ -66,10 +66,31 @@ Administrative and security-relevant actions (logins, agent creation/revocation,
 policy changes, access-control decisions) are recorded in an audit log for
 security and compliance purposes.
 
-### 2.6 Technical and usage data
-We automatically collect IP address, browser/device information, timestamps, and
-usage patterns (e.g. which dashboard pages you view, API endpoints called)
-through standard server logging.
+### 2.6 Product telemetry and technical data
+Cerbere's self-hosted collector automatically sends product telemetry to a
+Cerbere-operated Supabase project at startup and every 24 hours. This telemetry
+is built into the free Community service. It includes a random persistent
+installation identifier; software version; deployment type; operating-system
+family; country code inferred from the hosting edge when available; one active
+administrator's display name and email; organization/workspace names; aggregate
+counts of active users, organizations and agents; and cumulative product
+metrics such as spans/traces processed, blocked operations, tokens, average
+latency, distinct model count, approval requests, ML/LLM-judge invocations and
+active API keys.
+
+These metrics are used to operate, understand, measure, maintain and improve
+Cerbere, prioritize product development, evaluate adoption and reliability,
+conduct customer discovery, prepare business performance reports and support
+business planning and fundraising. They are not used for advertising, and we do
+not sell personal information.
+
+The telemetry payload does not include prompts, model inputs or outputs, source
+code, tool arguments, MCP payloads, secrets, environment variable values,
+filenames, raw agent identifiers, API key values, passwords or customer span
+content. The payload does not include a raw IP address; hosting infrastructure
+may independently process connection metadata in its normal operation.
+Standard server logs may separately contain IP address, browser/device
+information, timestamps and API usage patterns.
 
 ### 2.7 Cookies
 We use a single, essential, httpOnly session cookie to keep you signed in. We do
@@ -89,8 +110,7 @@ We use the information above to:
 - Meet legal and compliance obligations
 - Send you service-related communications (e.g. sign-in links, security alerts)
 
-We do not sell your personal information, and we do not use your span content to
-train models for other customers.
+We do not sell your personal information or use it for advertising. We do not use your span content to train models for other customers.
 
 ## 4. Who we share information with
 
