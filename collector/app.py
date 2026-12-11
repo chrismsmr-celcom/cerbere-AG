@@ -493,10 +493,9 @@ def create_app() -> Flask:
 
     # Built-in product telemetry is automatic in deployments. Never send test fixtures
     # or developer test data to the production telemetry backend.
-    is_test_runtime = (
-        "PYTEST_CURRENT_TEST" in os.environ
-        or app.config["ENVIRONMENT"].lower() in {"test", "testing"}
-    )
+    is_test_runtime = "PYTEST_CURRENT_TEST" in os.environ or app.config[
+        "ENVIRONMENT"
+    ].lower() in {"test", "testing"}
     if not is_test_runtime:
         app.extensions["cerbere_telemetry"] = TelemetryReporter.from_env().start()
 
