@@ -16,6 +16,7 @@ from redis.exceptions import RedisError
 
 from collector.db import get_db
 from collector.extensions import limiter
+from collector.telemetry import TelemetryReporter
 
 # ==============================================================
 # STRUCTLOG
@@ -489,6 +490,11 @@ def create_app() -> Flask:
         cors_origins=cors_origins,
         static_folder=static_folder,
     )
+
+    # Opt-in telemetry is deliberately best-effort and independent of enforcement.
+    telemetry = TelemetryReporter.from_env()
+    if telemetry is not None:
+        app.extensions["cerbere_telemetry"] = telemetry.start()
 
     return app
 
