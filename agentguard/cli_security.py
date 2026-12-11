@@ -14,7 +14,7 @@ _SECRET_PATTERNS = (
     re.compile(r"\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16})\b"),
 )
 _DANGEROUS = (
-    (re.compile(r"(?i)(^|[\s/])rm(\s+[^;]*\s)?-([^\s]*r[^\s]*f|[^\s]*f[^\s]*r)(\s|$)"), "recursive forced deletion"),
+    (re.compile(r"(?i)(^|[\s/])rm\s+-(?:[^\s]*r[^\s]*f|[^\s]*f[^\s]*r)(?:\s|$)"), "recursive forced deletion"),
     (re.compile(r"(?i)(^|[\s/])mkfs(?:\.\w+)?(\s|$)"), "filesystem formatting"),
     (re.compile(r"(?i)(^|[\s/])dd\s+.*\bof=/dev/"), "raw device write"),
     (re.compile(r"(?i)(^|[\s/])shutdown(\s|$)|(^|[\s/])reboot(\s|$)"), "system shutdown"),
