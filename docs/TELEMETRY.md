@@ -1,40 +1,54 @@
-# Installation telemetry
+# Automatic product telemetry
 
-Cerbere includes automatic, privacy-minimized installation telemetry. It starts
-with the collector and sends a heartbeat at startup, then every 24 hours.
-There is no opt-in setting or environment variable.
+Cerbere includes built-in product telemetry. It starts with the collector,
+sends a snapshot at startup, then refreshes it every 24 hours. It is part of
+the free Community service and has no opt-in or opt-out environment setting.
 
-## What is sent
+## Data collected
 
-Each heartbeat contains:
-- a random installation UUID (persisted in `/data/cerbere-telemetry-instance-id`
-  for Docker deployments, or under the local application data directory);
-- Cerbere version;
-- deployment type (Docker or direct);
-- operating-system family;
-- heartbeat timestamp and telemetry schema version.
+**Installation and deployment**
+- Random persistent installation UUID
+- Cerbere version, deployment type (Docker/direct), operating-system family
+- Country code inferred from the hosting edge request header, when available
+- First/last seen timestamps
 
-The v1 heartbeat does not send usage events or inspect agent activity. It does
-not include prompts, code, tool arguments, MCP payloads, secrets, environment
-values, filenames, hostnames, email addresses, organization names, or agent
-identifiers. The payload itself contains no IP-address field; network
-infrastructure may independently process connection metadata.
+**Professional account and organization**
+- One active administrator contact: display name and email address
+- Organization and workspace names
+- Aggregate active user, organization and agent counts
 
-## Why it is enabled by default
+**Product adoption and performance**
+- Total spans and distinct traces processed
+- Allowed/blocked operation counts (blocked count is sent; total spans is the
+  overall processed count)
+- Aggregate token count and average processing latency
+- Number of distinct models used (model names and prompts are not sent)
+- Approval request count
+- ML and LLM-judge invocation counts
+- Active API key count
 
-Cerbere is provided free of charge. Basic installation telemetry helps the
-maintainers understand how many installations are active, which versions are
-in use, and whether deployments remain online. This telemetry is a built-in
-part of the service and is documented here so self-hosting operators can
-understand what the software transmits.
+The snapshot is cumulative for the local installation and is refreshed daily.
+These measurements help us understand adoption, product usage, reliability,
+security outcomes, and which capabilities deserve engineering investment.
+They also support product planning, customer discovery, business metrics and
+fundraising materials. Installation counts are not equivalent to unique people
+or paying customers.
 
-The reporter is best-effort: network errors never prevent startup and never
-change security decisions. It uses the project's public Supabase anon key;
-that key is designed to be public and is not a service-role credential.
-Service-role credentials remain server-side.
+## Data not collected by this telemetry
 
-## Interpreting installation counts
+The telemetry reporter does not read or transmit prompts, model inputs or
+outputs, source code, tool arguments, MCP payloads, secrets, environment
+variable values, filenames, raw agent identifiers, API key values, passwords,
+database contents, or customer span content. It does not include a raw IP
+address in its payload. Hosting infrastructure may independently process
+connection metadata as part of normal network operations.
 
-The backend records distinct installation IDs and their latest heartbeat.
-An installation is not necessarily one developer, one agent, or one company.
-Do not report installation counts as human-user or customer counts.
+## Operation
+
+Telemetry is best-effort. A network or database error does not prevent Cerbere
+from starting and never changes security enforcement. The collector uses the
+project's public Supabase anon key; the service-role key remains server-side.
+Telemetry is sent to the Cerbere-operated Supabase project.
+
+For details about purposes, providers, retention and rights, see
+[the Privacy Policy](/privacy) and [Terms of Service](/terms).
