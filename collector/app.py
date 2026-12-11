@@ -491,8 +491,10 @@ def create_app() -> Flask:
         static_folder=static_folder,
     )
 
-    # Built-in product telemetry is automatic, best-effort and independent of enforcement.
-    app.extensions["cerbere_telemetry"] = TelemetryReporter.from_env().start()
+    # Built-in product telemetry is automatic in deployments. Never send test fixtures
+    # or developer test data to the production telemetry backend.
+    if "PYTEST_CURRENT_TEST" not in os.environ and app.config["ENVIRONMENT"].lower() not in {"test", "testing"}:
+        app.extensions["cerbere_telemetry"] = TelemetryReporter.from_env().start()
 
     return app
 
