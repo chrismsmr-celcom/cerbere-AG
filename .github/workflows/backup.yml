@@ -2,7 +2,7 @@ name: Database Backup
 
 on:
   schedule:
-    # Tous les jours à 3h UTC
+    # Daily at 03:00 UTC
     - cron: '0 3 * * *'
   workflow_dispatch:
     inputs:
@@ -14,53 +14,88 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: database-backup
+  cancel-in-progress: false
+
 jobs:
   backup:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    
+    permissions:
+      contents: read
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
         with:
           persist-credentials: false
-      
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      
-      - name: Install dependencies
+
+      - name: Install Python dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
-      
-      - name: Install PostgreSQL client (for pg_dump)
+
+      - name: Install PostgreSQL and age clients
         run: |
           sudo apt-get update
-          sudo apt-get install -y postgresql-client
-      
+          sudo apt-get install -y postgresql-client age
+
       - name: Create backups directory
         run: mkdir -p backups
-      
-      - name: Run backup script
+
+      - name: Create database backup
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          AGENTGUARD_DB_TYPE: ${{ secrets.AGENTGUARD_DB_TYPE || 'sqlite' }}
+          AGENTGUARD_DB_TYPE: ${{ secrets.AGENTGUARD_DB_TYPE || (secrets.DATABASE_URL != '' && 'postgres') || 'sqlite' }}
           AGENTGUARD_DB_PATH: ${{ secrets.AGENTGUARD_DB_PATH || '/tmp/agentguard.db' }}
           KEEP_COUNT: ${{ inputs.keep || '30' }}
         shell: bash
         run: |
-          # Validate the dispatch input before passing it as a CLI argument.
+          set -euo pipefail
           if [[ ! "$KEEP_COUNT" =~ ^[0-9]+$ ]] || (( KEEP_COUNT < 1 || KEEP_COUNT > 365 )); then
             echo "::error::keep must be an integer between 1 and 365"
             exit 1
           fi
           python scripts/backup_db.py --dir backups --keep "$KEEP_COUNT"
-      
-      - name: Upload backup artifact
+
+      - name: Encrypt backups before artifact upload
+        env:
+          BACKUP_AGE_RECIPIENT: ${{ secrets.BACKUP_AGE_RECIPIENT }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$BACKUP_AGE_RECIPIENT" ]]; then
+            echo "::error::Configure the BACKUP_AGE_RECIPIENT repository secret before running database backups."
+            exit 1
+          fi
+          shopt -s nullglob
+          backup_files=(backups/agentguard_*)
+          if (( ${#backup_files[@]} == 0 )); then
+            echo "::error::No database backup was created."
+            exit 1
+          fi
+          for file in "${backup_files[@]}"; do
+            encrypted="${file}.age"
+            age --recipient "$BACKUP_AGE_RECIPIENT" --output "$encrypted" "$file"
+            test -s "$encrypted"
+            rm -- "$file"
+          done
+          if compgen -G 'backups/*.age' > /dev/null; then
+            echo "Encrypted backup artifacts are ready."
+          else
+            echo "::error::Encryption did not produce any .age files."
+            exit 1
+          fi
+
+      - name: Upload encrypted backup artifact
         uses: actions/upload-artifact@v7
         with:
           name: database-backup-${{ github.run_number }}
-          path: backups/
+          path: backups/*.age
+          if-no-files-found: error
           retention-days: 30
