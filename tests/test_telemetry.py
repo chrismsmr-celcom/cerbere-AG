@@ -29,14 +29,23 @@ def test_payload_contains_only_installation_metadata(monkeypatch):
     assert payload["cerbere_version"] == "0.7.1"
     assert payload["metrics"] == {}
     assert set(payload) == {
-        "event_id", "instance_id", "event_type", "consent_version",
-        "cerbere_version", "deployment_type", "platform", "occurred_at", "metrics",
+        "event_id",
+        "instance_id",
+        "event_type",
+        "consent_version",
+        "cerbere_version",
+        "deployment_type",
+        "platform",
+        "occurred_at",
+        "metrics",
     }
 
 
 def test_heartbeat_failure_is_best_effort(monkeypatch):
     reporter = TelemetryReporter("https://example.invalid", "key")
+
     def fail(*args, **kwargs):
         raise OSError("offline")
+
     monkeypatch.setattr("collector.telemetry.requests.post", fail)
     assert reporter.send_heartbeat() is False

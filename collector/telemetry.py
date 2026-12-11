@@ -4,6 +4,7 @@ Telemetry is disabled unless explicitly enabled by the operator. It sends only
 installation metadata and a daily heartbeat; it never observes agent payloads,
 prompts, tool arguments, secrets, filenames, or user identifiers.
 """
+
 from __future__ import annotations
 
 import os
