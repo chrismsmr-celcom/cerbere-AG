@@ -108,7 +108,7 @@ def _linux_command(argv: Sequence[str], workspace: Path) -> tuple[list[str], str
     if not bwrap:
         raise RuntimeError("Linux isolation requires bubblewrap (bwrap); install it or use --isolation off explicitly")
     args = [
-        bwrap, "--die-with-parent", "--new-session", "--unshare-all",
+        bwrap, "--die-with-parent", "--new-session", "--unshare-all", "--cap-drop", "ALL",
         "--ro-bind", "/", "/",
         "--bind", str(workspace), str(workspace),
         "--tmpfs", "/tmp", "--proc", "/proc", "--dev", "/dev",
