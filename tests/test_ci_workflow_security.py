@@ -29,7 +29,7 @@ def test_backup_retention_input_is_validated_before_cli_use():
 def test_container_publish_permissions_are_job_scoped_and_ref_restricted():
     workflow = (WORKFLOWS / "publish-container.yml").read_text(encoding="utf-8")
 
-    assert "permissions:\n  contents: read\njobs:" in workflow
+    assert "permissions:\n  contents: read\n\nconcurrency:" in workflow
     assert "if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')" in workflow
     assert "      packages: write" in workflow
 
