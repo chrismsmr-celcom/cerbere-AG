@@ -1,5 +1,3 @@
-import json
-
 from agentguard.integrations.gemini_hooks import authorize
 
 
