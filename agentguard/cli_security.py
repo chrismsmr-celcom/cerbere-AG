@@ -11,7 +11,6 @@ import json
 import os
 import re
 import shlex
-import subprocess
 import sys
 from collections.abc import Sequence
 from datetime import datetime, timezone
@@ -114,8 +113,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(
             json.dumps(
                 {
-                    "mode": "baseline",
-                    "default": "ALLOW",
+                    "mode": "enforce",
+                    "default": "shared DecisionEngine + HostSecurityPolicy",
                     "deny": [
                         "shell interpreters",
                         "recursive forced deletion",
@@ -124,11 +123,12 @@ def main(argv: Sequence[str] | None = None) -> int:
                         "shutdown/reboot",
                         "possible secrets in argv",
                     ],
-                    "execution": "subprocess with shell=False",
+                    "execution": "supervised process group; required OS sandbox by default",
                     "limitations": [
-                        "not an OS sandbox",
                         "does not intercept commands launched outside cerbere-cli",
-                        "does not yet monitor child processes or network traffic",
+                        "Linux requires bubblewrap; macOS requires sandbox-exec",
+                        "Windows required filesystem/network isolation is not yet available",
+                        "network is disabled inside supported required sandboxes",
                     ],
                 },
                 indent=2,
@@ -150,6 +150,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     if command and command[0] == "--":
         command.pop(0)
     decision = inspect_command(command)
+    if decision["decision"] == "DENY":
+        write_audit({"action": args.action, **decision})
+        print(json.dumps(decision, indent=2))
+        return 126
     if args.action == "scan":
         from agentguard.cli_runtime import evaluate_runtime
         runtime = evaluate_runtime(command, workspace=args.cwd)
