@@ -17,15 +17,17 @@ IP addresses, email addresses, organization names, or agent identifiers.
 
 ## Enable
 
-Configure these values in the self-hosted `.env`:
+In the self-hosted `.env`, set just this one variable:
 
 ```env
 AGENTGUARD_TELEMETRY_ENABLED=true
-AGENTGUARD_SUPABASE_URL=https://ghzfvicumewhvptotwxm.supabase.co
-AGENTGUARD_SUPABASE_ANON_KEY=<your Supabase anon key>
 ```
 
-The anon key is a public project key, not the service-role key. Never put a
+Cerbere includes the telemetry endpoint and the project's public Supabase
+anon key as defaults. Operators may override them with
+`AGENTGUARD_SUPABASE_URL`, `AGENTGUARD_SUPABASE_ANON_KEY`, or
+`AGENTGUARD_TELEMETRY_ENDPOINT` when using a different backend. The embedded
+anon key is public by design; it is not a service-role key. Never put a
 service-role key in a Cerbere installation. The endpoint is hosted separately
 from the Cerbere repository.
 
