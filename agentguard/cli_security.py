@@ -97,6 +97,10 @@ def build_parser() -> argparse.ArgumentParser:
         ("run", "inspect and then execute a command without a shell"),
     ):
         child = sub.add_parser(name, help=help_text)
+        child.add_argument("--cwd", default=os.getcwd(), help="workspace root")
+        if name == "run":
+            child.add_argument("--timeout", type=float, default=300.0)
+            child.add_argument("--isolation", choices=("required", "off"), default="required")
         child.add_argument("command", nargs=argparse.REMAINDER)
     sub.add_parser("policy", help="show the built-in baseline policy")
     audit = sub.add_parser("audit", help="show the local audit log")
@@ -146,28 +150,35 @@ def main(argv: Sequence[str] | None = None) -> int:
     if command and command[0] == "--":
         command.pop(0)
     decision = inspect_command(command)
-    write_audit({"action": args.action, **decision})
-    print(json.dumps(decision, indent=2))
-    if decision["decision"] == "DENY":
-        return 126
     if args.action == "scan":
-        return 0
+        from agentguard.cli_runtime import evaluate_runtime
+        runtime = evaluate_runtime(command, workspace=args.cwd)
+        payload = {**decision, "runtime_allowed": runtime.allowed,
+                   "runtime_reasons": list(runtime.reasons),
+                   "shared_policy": runtime.policy_result}
+        write_audit({"action": "scan", **payload})
+        print(json.dumps(payload, indent=2))
+        return 0 if runtime.allowed else 126
     try:
-        completed = subprocess.run(command, shell=False, check=False)
+        from agentguard.cli_runtime import execute
+        allowlist = tuple(x.strip() for x in os.getenv("AGENTGUARD_CLI_EGRESS_ALLOWLIST", "").split(",") if x.strip())
+        denylist = tuple(x.strip() for x in os.getenv("AGENTGUARD_CLI_EGRESS_DENYLIST", "").split(",") if x.strip())
+        write_audit({"action": "run_requested", **decision})
+        code = execute(command, workspace=args.cwd, timeout=args.timeout,
+                       isolation=args.isolation, allowed_egress=allowlist,
+                       denied_egress=denylist)
+        write_audit({"action": "execution_result", "returncode": code,
+                     "command": decision["command"], "isolation": args.isolation})
+        return code
     except FileNotFoundError:
         print(f"Executable not found: {command[0]}", file=sys.stderr)
         return 127
-    except OSError as exc:
-        print(f"Could not execute command: {exc}", file=sys.stderr)
+    except (PermissionError, RuntimeError, TimeoutError, ValueError) as exc:
+        reason = _redact(str(exc))
+        write_audit({"action": "execution_denied", "reason": reason,
+                     "command": decision["command"]})
+        print(f"Cerbere blocked execution: {reason}", file=sys.stderr)
         return 126
-    write_audit(
-        {
-            "action": "execution_result",
-            "returncode": completed.returncode,
-            "command": decision["command"],
-        }
-    )
-    return completed.returncode
 
 
 if __name__ == "__main__":
