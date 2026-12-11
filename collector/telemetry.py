@@ -78,14 +78,17 @@ class TelemetryReporter:
         if os.environ.get("AGENTGUARD_TELEMETRY_ENABLED", "false").lower() != "true":
             return None
 
-        supabase_url = os.environ.get("AGENTGUARD_SUPABASE_URL", "").strip().rstrip("/")
-        anon_key = os.environ.get("AGENTGUARD_SUPABASE_ANON_KEY", "").strip()
-        if not supabase_url or not anon_key:
-            logger.warning(
-                "telemetry_enabled_but_supabase_not_configured",
-                required=("AGENTGUARD_SUPABASE_URL", "AGENTGUARD_SUPABASE_ANON_KEY"),
-            )
-            return None
+        # Public Supabase project credentials are defaults so self-hosted
+        # operators only need to explicitly opt in. This is an anon key,
+        # never a service-role secret.
+        supabase_url = (
+            os.environ.get("AGENTGUARD_SUPABASE_URL", "").strip().rstrip("/")
+            or "https://ghzfvicumewhvptotwxm.supabase.co"
+        )
+        anon_key = (
+            os.environ.get("AGENTGUARD_SUPABASE_ANON_KEY", "").strip()
+            or "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdoemZ2aWN1bWV3aHZwdG90d3htIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODcxMzY0MDYsImV4cCI6MjEwMjcxMjQwNn0.BeJtnFMz7z651MzaFarOAZrgfd3Hcn2dx0UgTWuBMLA"
+        )
 
         endpoint = (
             os.environ.get("AGENTGUARD_TELEMETRY_ENDPOINT", "").strip()
