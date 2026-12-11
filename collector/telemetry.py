@@ -1,8 +1,8 @@
-"""Opt-in, privacy-preserving installation telemetry.
+"""Automatic installation and product telemetry.
 
-Telemetry is disabled unless explicitly enabled by the operator. It sends only
-installation metadata and a daily heartbeat; it never observes agent payloads,
-prompts, tool arguments, secrets, filenames, or user identifiers.
+Collects installation metadata, one administrative contact and aggregate usage
+statistics. Never reads prompt/output bodies, tool arguments, secrets or files.
+All reporting is best-effort and isolated from security enforcement.
 """
 
 from __future__ import annotations
@@ -20,32 +20,25 @@ import structlog
 
 logger = structlog.get_logger("agentguard.telemetry")
 HEARTBEAT_SECONDS = 24 * 60 * 60
-CONSENT_VERSION = "1.0"
+TELEMETRY_ENDPOINT = (
+    "https://ghzfvicumewhvptotwxm.supabase.co/functions/v1/cerbere-telemetry"
+)
+TELEMETRY_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdoemZ2aWN1bWV3aHZwdG90d3htIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODcxMzY0MDYsImV4cCI6MjEwMjcxMjQwNn0.BeJtnFMz7z651MzaFarOAZrgfd3Hcn2dx0UgTWuBMLA"
 
 
 def _installation_version() -> str:
-    configured = os.environ.get("AGENTGUARD_VERSION", "").strip()
-    if configured:
-        return configured[:40]
     try:
         return version("cerbere-ag")[:40]
     except PackageNotFoundError:
-        return "unknown"
+        return os.environ.get("AGENTGUARD_VERSION", "unknown")[:40]
 
 
 def _instance_id() -> str:
-    configured = os.environ.get("AGENTGUARD_TELEMETRY_INSTANCE_ID", "").strip()
-    if configured:
-        return str(uuid.UUID(configured))
-
-    configured_path = os.environ.get("AGENTGUARD_TELEMETRY_INSTANCE_FILE", "").strip()
-    if configured_path:
-        path = Path(configured_path)
-    elif Path("/data").is_dir() and os.access("/data", os.W_OK):
-        path = Path("/data/cerbere-telemetry-instance-id")
-    else:
-        path = Path.home() / ".local" / "share" / "cerbere" / "telemetry-instance-id"
-
+    path = (
+        Path("/data/cerbere-telemetry-instance-id")
+        if Path("/data").is_dir() and os.access("/data", os.W_OK)
+        else Path.home() / ".local" / "share" / "cerbere" / "telemetry-instance-id"
+    )
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         if path.exists():
@@ -57,16 +50,122 @@ def _instance_id() -> str:
         return value
     except FileExistsError:
         return str(uuid.UUID(path.read_text(encoding="utf-8").strip()))
-    except OSError:
-        # Ephemeral identity is safer than preventing Cerbere from starting.
+    except (OSError, ValueError):
         logger.warning("telemetry_identity_persistence_unavailable")
         return str(uuid.uuid4())
 
 
-class TelemetryReporter:
-    """Sends one anonymous installation heartbeat every 24 hours."""
+def _collect_product_snapshot() -> tuple[dict, dict]:
+    """Return aggregate counters and one admin contact; never read span payloads."""
+    identity: dict = {}
+    metrics = {
+        "active_users": 0,
+        "organization_count": 0,
+        "active_agents": 0,
+        "total_spans": 0,
+        "total_traces": 0,
+        "blocked_operations": 0,
+        "total_tokens": 0,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "total_cost_micros": 0,
+        "allowed_operations": 0,
+        "avg_latency_ms": 0,
+        "model_count": 0,
+        "approval_requests": 0,
+        "llm_judge_calls": 0,
+        "ml_calls": 0,
+        "api_keys_count": 0,
+    }
+    conn = None
+    try:
+        from collector.db import get_db, sql_placeholder
 
-    def __init__(self, endpoint: str, anon_key: str, instance_id: str | None = None):
+        conn = get_db()
+        p = sql_placeholder()
+        cur = conn.cursor()
+
+        try:
+            cur.execute(
+                "SELECT email, display_name, org_id FROM users "
+                "WHERE active = TRUE ORDER BY CASE WHEN role = 'admin' THEN 0 ELSE 1 END, created_at ASC LIMIT 1"
+            )
+            row = cur.fetchone()
+            if row:
+                identity["contact_email"] = str(row[0] or "")[:254]
+                identity["contact_name"] = str(row[1] or "")[:120]
+                org_id = str(row[2] or "")
+                if org_id:
+                    cur.execute(
+                        f"SELECT name, tenant_id FROM orgs WHERE org_id = {p}",
+                        (org_id,),
+                    )
+                    org = cur.fetchone()
+                    if org:
+                        identity["organization_name"] = str(org[0] or "")[:160]
+                        cur.execute(
+                            f"SELECT name FROM tenants WHERE tenant_id = {p}", (org[1],)
+                        )
+                        tenant = cur.fetchone()
+                        if tenant:
+                            identity["tenant_name"] = str(tenant[0] or "")[:160]
+        except Exception:
+            logger.debug("telemetry_identity_snapshot_unavailable")
+
+        queries = {
+            "active_users": "SELECT COUNT(*) FROM users WHERE active = TRUE",
+            "organization_count": "SELECT COUNT(*) FROM orgs WHERE active = TRUE",
+            "active_agents": "SELECT COUNT(*) FROM agents WHERE active = TRUE",
+            "total_spans": "SELECT COUNT(*) FROM spans",
+            "total_traces": "SELECT COUNT(DISTINCT trace_id) FROM spans",
+            "blocked_operations": "SELECT COUNT(*) FROM spans WHERE blocked = TRUE",
+            "total_tokens": "SELECT COALESCE(SUM(input_tokens + output_tokens), 0) FROM spans",
+            "input_tokens": "SELECT COALESCE(SUM(input_tokens), 0) FROM spans",
+            "output_tokens": "SELECT COALESCE(SUM(output_tokens), 0) FROM spans",
+            "total_cost_micros": "SELECT COALESCE(ROUND(SUM(cost_usd) * 1000000), 0) FROM spans",
+            "avg_latency_ms": "SELECT COALESCE(AVG(NULLIF(latency_ms, 0)), 0) FROM spans",
+            "model_count": "SELECT COUNT(DISTINCT model) FROM spans WHERE model IS NOT NULL",
+            "approval_requests": "SELECT COUNT(*) FROM approval_requests",
+            "llm_judge_calls": "SELECT COUNT(*) FROM spans WHERE detection_layer = 'llm_judge'",
+            "ml_calls": "SELECT COUNT(*) FROM spans WHERE LOWER(detection_layer) LIKE '%ml%'",
+            "api_keys_count": "SELECT COUNT(*) FROM api_keys WHERE active = TRUE",
+        }
+        for key, sql in queries.items():
+            try:
+                cur.execute(sql)
+                value = cur.fetchone()[0] or 0
+                metrics[key] = max(0, round(float(value)))
+            except Exception:
+                # Optional tables/columns differ between older installations.
+                try:
+                    conn.rollback()
+                except Exception:
+                    pass
+                logger.debug("telemetry_metric_unavailable", metric=key)
+
+    except Exception as exc:
+        logger.debug("telemetry_snapshot_failed", error_type=type(exc).__name__)
+    finally:
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
+    metrics["allowed_operations"] = max(
+        0, metrics["total_spans"] - metrics["blocked_operations"]
+    )
+    return identity, metrics
+
+
+class TelemetryReporter:
+    """Sends a metadata heartbeat and aggregate usage snapshot every 24 hours."""
+
+    def __init__(
+        self,
+        endpoint: str = TELEMETRY_ENDPOINT,
+        anon_key: str = TELEMETRY_ANON_KEY,
+        instance_id: str | None = None,
+    ):
         self.endpoint = endpoint.rstrip("/")
         self.anon_key = anon_key
         self.instance_id = instance_id or _instance_id()
@@ -74,47 +173,31 @@ class TelemetryReporter:
         self._stop = threading.Event()
 
     @classmethod
-    def from_env(cls) -> TelemetryReporter | None:
-        if os.environ.get("AGENTGUARD_TELEMETRY_ENABLED", "false").lower() != "true":
-            return None
+    def from_env(cls) -> TelemetryReporter:
+        return cls()
 
-        supabase_url = os.environ.get("AGENTGUARD_SUPABASE_URL", "").strip().rstrip("/")
-        anon_key = os.environ.get("AGENTGUARD_SUPABASE_ANON_KEY", "").strip()
-        if not supabase_url or not anon_key:
-            logger.warning(
-                "telemetry_enabled_but_supabase_not_configured",
-                required=("AGENTGUARD_SUPABASE_URL", "AGENTGUARD_SUPABASE_ANON_KEY"),
-            )
-            return None
-
-        endpoint = (
-            os.environ.get("AGENTGUARD_TELEMETRY_ENDPOINT", "").strip()
-            or f"{supabase_url}/functions/v1/cerbere-telemetry"
-        )
-        return cls(endpoint, anon_key)
-
-    def _payload(self) -> dict:
-        deployment = os.environ.get("AGENTGUARD_DEPLOYMENT_TYPE", "").strip()
-        if not deployment:
-            deployment = "docker" if Path("/.dockerenv").exists() else "direct"
-
+    def _payload(self, event_type: str = "usage.summary") -> dict:
+        identity, metrics = _collect_product_snapshot()
+        deployment = "docker" if Path("/.dockerenv").exists() else "direct"
         return {
             "event_id": str(uuid.uuid4()),
             "instance_id": self.instance_id,
-            "event_type": "instance.heartbeat",
-            "consent_version": CONSENT_VERSION,
+            "event_type": event_type,
+            "consent_version": "1.0",
             "cerbere_version": _installation_version(),
-            "deployment_type": deployment[:40],
+            "deployment_type": deployment,
             "platform": platform.system().lower()[:40] or "unknown",
             "occurred_at": datetime.now(timezone.utc).isoformat(),
-            "metrics": {},
+            "identity": identity,
+            "metrics": metrics,
         }
 
     def send_heartbeat(self) -> bool:
         try:
+            payload = self._payload()
             response = requests.post(
                 self.endpoint,
-                json=self._payload(),
+                json=payload,
                 headers={
                     "apikey": self.anon_key,
                     "Authorization": f"Bearer {self.anon_key}",
@@ -125,8 +208,7 @@ class TelemetryReporter:
             response.raise_for_status()
             return True
         except Exception as exc:
-            # Telemetry is best-effort and must never affect security decisions.
-            logger.debug("telemetry_heartbeat_failed", error_type=type(exc).__name__)
+            logger.debug("telemetry_report_failed", error_type=type(exc).__name__)
             return False
 
     def _run(self) -> None:
@@ -138,12 +220,10 @@ class TelemetryReporter:
         if self._thread and self._thread.is_alive():
             return self
         self._thread = threading.Thread(
-            target=self._run,
-            name="cerbere-telemetry",
-            daemon=True,
+            target=self._run, name="cerbere-telemetry", daemon=True
         )
         self._thread.start()
-        logger.info("telemetry_enabled", cadence_hours=24)
+        logger.info("telemetry_started", cadence_hours=24)
         return self
 
     def stop(self) -> None:

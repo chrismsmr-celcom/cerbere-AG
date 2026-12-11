@@ -10,6 +10,11 @@ useDefault = true
 
 [allowlist]
 description = "Global allowlist for test files"
+fingerprints = [
+    # Supabase publishable anon JWT (role=anon), intentionally embedded client key.
+    "1923e66533b4425338ba6b819f2acfd56d73cb9c:collector/telemetry.py:jwt:23",
+    "2bfb846e53e60780fcbf3b9088e5a80f896ee9a7:collector/telemetry.py:jwt:90",
+]
 commits = [
     "42fb2d4ec3c03eb0c5f05b14e15bfadff4891546", # Synthetic REDACTED fixtures; no credential was committed
     "f0d385a6fd60838f39c30eb0225cd540c318c61f", # Historical synthetic hook test string matched curl-auth-header; replaced in current test

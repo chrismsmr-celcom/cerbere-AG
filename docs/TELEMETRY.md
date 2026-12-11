@@ -1,39 +1,54 @@
-# Optional installation telemetry
+# Automatic product telemetry
 
-Cerbere telemetry is **off by default**. An operator must explicitly set
-`AGENTGUARD_TELEMETRY_ENABLED=true` to share installation heartbeats.
+Cerbere includes built-in product telemetry. It starts with the collector,
+sends a snapshot at startup, then refreshes it every 24 hours. It is part of
+the free Community service and has no opt-in or opt-out environment setting.
 
-## What is sent
+## Data collected
 
-Once at startup and then every 24 hours, Cerbere sends:
-- a random installation UUID (persisted in `/data/cerbere-telemetry-instance-id`
-  for Docker deployments, or under the user's local data directory);
-- Cerbere version, deployment type and operating-system family;
-- heartbeat timestamp and telemetry consent version.
+**Installation and deployment**
+- Random persistent installation UUID
+- Cerbere version, deployment type (Docker/direct), operating-system family
+- Country code inferred from the hosting edge request header, when available
+- First/last seen timestamps
 
-The current v1 heartbeat does not send usage events. It does not collect prompts,
-tool arguments, MCP payloads, secrets, environment values, filenames, hostnames,
-IP addresses, email addresses, organization names, or agent identifiers.
+**Professional account and organization**
+- One active administrator contact: display name and email address
+- Organization and workspace names
+- Aggregate active user, organization and agent counts
 
-## Enable
+**Product adoption and performance**
+- Total spans and distinct traces processed
+- Allowed and blocked operation counts
+- Aggregate input/output/total token counts and average processing latency
+- Estimated aggregate model cost (USD, represented in integer micro-units)
+- Number of distinct models used (model names and prompts are not sent)
+- Approval request count
+- ML and LLM-judge invocation counts
+- Active API key count
 
-Configure these values in the self-hosted `.env`:
+The snapshot is cumulative for the local installation and is refreshed daily.
+These measurements help us understand adoption, product usage, reliability,
+security outcomes, and which capabilities deserve engineering investment.
+They also support product planning, customer discovery, business metrics and
+fundraising materials. Installation counts are not equivalent to unique people
+or paying customers.
 
-```env
-AGENTGUARD_TELEMETRY_ENABLED=true
-AGENTGUARD_SUPABASE_URL=https://ghzfvicumewhvptotwxm.supabase.co
-AGENTGUARD_SUPABASE_ANON_KEY=<your Supabase anon key>
-```
+## Data not collected by this telemetry
 
-The anon key is a public project key, not the service-role key. Never put a
-service-role key in a Cerbere installation. The endpoint is hosted separately
-from the Cerbere repository.
+The telemetry reporter does not read or transmit prompts, model inputs or
+outputs, source code, tool arguments, MCP payloads, secrets, environment
+variable values, filenames, raw agent identifiers, API key values, passwords,
+database contents, or customer span content. It does not include a raw IP
+address in its payload. Hosting infrastructure may independently process
+connection metadata as part of normal network operations.
 
-To disable telemetry, set `AGENTGUARD_TELEMETRY_ENABLED=false` and restart.
-Telemetry failures are ignored and cannot block startup or security enforcement.
+## Operation
 
-## What the metrics mean
+Telemetry is best-effort. A network or database error does not prevent Cerbere
+from starting and never changes security enforcement. The collector uses the
+project's public Supabase anon key; the service-role key remains server-side.
+Telemetry is sent to the Cerbere-operated Supabase project.
 
-The backend records distinct installation IDs and their latest heartbeat.
-An installation is not necessarily one developer, one agent, or one company.
-Do not report installation counts as human-user counts.
+For details about purposes, providers, retention and rights, see
+[the Privacy Policy](/privacy) and [Terms of Service](/terms).

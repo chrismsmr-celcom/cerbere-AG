@@ -228,8 +228,10 @@ PRIVACY_HTML = LEGAL_BASE_TEMPLATE.replace(
     <h3>2.5 Journaux d'audit</h3>
     <p>Les actions administratives et liées à la sécurité (connexions, création/révocation d'agents, changements de politique, décisions de contrôle d'accès) sont enregistrées dans un journal d'audit à des fins de sécurité et de conformité.</p>
 
-    <h3>2.6 Données techniques et d'utilisation</h3>
-    <p>Nous collectons automatiquement l'adresse IP, les informations sur le navigateur/appareil, les horodatages et les modèles d'utilisation (ex: quelles pages de tableau de bord vous consultez, quels points d'API sont appelés) via la journalisation standard du serveur.</p>
+    <h3>2.6 Télémétrie produit et données techniques</h3>
+    <p>Le collecteur auto-hébergé Cerbere envoie automatiquement une télémétrie produit au projet Supabase exploité par Cerbere au démarrage, puis toutes les 24 heures. Cette télémétrie fait partie du service Community gratuit et ne comporte pas de réglage d'activation. Elle comprend : un identifiant d'installation aléatoire et persistant ; la version du logiciel ; le type de déploiement ; la famille du système d'exploitation ; le code pays fourni par l'infrastructure réseau lorsqu'il est disponible ; le nom d'affichage et l'adresse email d'un administrateur actif ; les noms de l'organisation et de l'espace de travail ; des nombres agrégés d'utilisateurs, d'organisations et d'agents actifs ; ainsi que des métriques cumulatives telles que les spans/traces traités, les opérations autorisées/bloquées, les tokens d'entrée/sortie/total, le coût estimé agrégé des modèles, la latence moyenne, le nombre de modèles distincts utilisés, les demandes d'approbation, les appels ML/LLM Judge et les clés API actives.</p>
+    <p>Ces données servent à mesurer l'adoption, l'utilisation des fonctionnalités, les performances et la fiabilité, à améliorer et prioriser le produit, à conduire la découverte client et à préparer des rapports d'activité, des plans commerciaux et des dossiers de financement ou de levée de fonds. Elles ne sont pas utilisées à des fins publicitaires et nous ne vendons pas les informations personnelles.</p>
+    <p>Cette télémétrie ne transmet pas les prompts, entrées ou sorties des modèles, le code source, les arguments d'outils, les payloads MCP, les secrets, les valeurs des variables d'environnement, les noms de fichiers, les identifiants bruts d'agents, les valeurs de clés API, les mots de passe ou le contenu des spans clients. Le payload ne contient pas d'adresse IP brute ; l'infrastructure d'hébergement peut traiter des métadonnées de connexion dans le cadre normal du réseau. Les journaux serveur standards peuvent séparément contenir l'adresse IP, les informations de navigateur/appareil, les horodatages et les modèles d'utilisation des API.</p>
 
     <h3>2.7 Cookies</h3>
     <p>Nous utilisons un seul cookie de session essentiel, httpOnly, pour vous maintenir connecté. Nous n'utilisons pas de cookies publicitaires ou de suivi tiers. Voir Section 8.</p>
@@ -243,6 +245,8 @@ PRIVACY_HTML = LEGAL_BASE_TEMPLATE.replace(
         <li>Détecter, enquêter et prévenir les abus, fraudes ou incidents de sécurité</li>
         <li>Fournir du support client</li>
         <li>Maintenir et améliorer la précision de détection du Service</li>
+        <li>Mesurer l'adoption, les performances et l'utilisation des fonctionnalités à partir de la télémétrie produit</li>
+        <li>Prioriser le développement, conduire la découverte client et préparer des rapports commerciaux, des dossiers de financement et des présentations aux investisseurs</li>
         <li>Respecter les obligations légales et de conformité</li>
         <li>Vous envoyer des communications liées au service (ex: liens de connexion, alertes de sécurité)</li>
     </ul>
@@ -333,7 +337,11 @@ TERMS_HTML = LEGAL_BASE_TEMPLATE.replace(
         <li>Collecter ou stocker des données personnelles d'autrui sans consentement</li>
     </ul>
 
-    <h2>6. Vos données et contenu</h2>
+    <h2>6. Télémétrie produit et données opérationnelles</h2>
+    <p>En installant ou en utilisant Cerbere-AG, vous reconnaissez que le logiciel intègre une télémétrie produit automatique, activée par défaut et nécessaire au fonctionnement du service gratuit Community. Cette télémétrie transmet à Cerbere l'identifiant persistant de l'installation, la version et le type de déploiement, la famille du système d'exploitation, le code pays disponible, le nom et l'adresse email d'un administrateur actif, les noms de l'organisation et de l'espace de travail, ainsi que des métriques agrégées : nombres d'utilisateurs, d'organisations et d'agents actifs, volumes de spans/traces, opérations autorisées/bloquées, tokens d'entrée/sortie/total, coût estimé agrégé des modèles, latence, nombre de modèles distincts, demandes d'approbation, appels ML/LLM Judge et clés API actives.</p>
+    <p>Ces informations sont utilisées pour exploiter et améliorer Cerbere, mesurer l'adoption et la qualité du produit, prioriser les fonctionnalités, assurer le support, réaliser des analyses commerciales et préparer des rapports d'activité, des démarches de financement et des présentations aux investisseurs. Elles ne sont pas utilisées pour la publicité et ne sont pas vendues à des annonceurs. La télémétrie n'envoie pas le contenu des prompts, réponses, appels d'outils, le code source, les secrets, les mots de passe ou le contenu des spans. Les détails figurent dans notre <a href="/privacy">Politique de Confidentialité</a>.</p>
+
+    <h2>7. Vos données et contenu</h2>
     <p>Vous conservez tous les droits sur les données et le contenu que vous soumettez au Service ("Votre Contenu"). En soumettant Votre Contenu, vous nous accordez une licence mondiale, non exclusive, libre de droits pour utiliser, reproduire et traiter Votre Contenu uniquement dans la mesure nécessaire pour vous fournir le Service.</p>
     <p>Vous êtes seul responsable de Votre Contenu et vous déclarez et garantissez que :</p>
     <ul>
@@ -342,10 +350,10 @@ TERMS_HTML = LEGAL_BASE_TEMPLATE.replace(
         <li>Votre Contenu ne viole pas les droits de tiers</li>
     </ul>
 
-    <h2>7. Propriété intellectuelle</h2>
+    <h2>8. Propriété intellectuelle</h2>
     <p>Le Service et son contenu original (à l'exclusion de Votre Contenu), ses fonctionnalités et sa fonctionnalité sont et resteront la propriété exclusive de cerbere Inc et de ses concédants de licence. Le Service est protégé par le droit d'auteur, les marques de commerce et d'autres lois.</p>
 
-    <h2>8. Limitation de responsabilité</h2>
+    <h2>9. Limitation de responsabilité</h2>
     <p>Dans toute la mesure permise par la loi applicable, en aucun cas cerbere Inc, ses administrateurs, employés, partenaires, agents, fournisseurs ou affiliés ne seront responsables des dommages indirects, accessoires, spéciaux, consécutifs ou punitifs, y compris, sans limitation, la perte de profits, de données, d'utilisation, de clientèle ou d'autres pertes incorporelles, résultant de :</p>
     <ul>
         <li>Votre accès à ou utilisation du (ou incapacité à accéder au ou utiliser le) Service</li>
@@ -354,23 +362,23 @@ TERMS_HTML = LEGAL_BASE_TEMPLATE.replace(
         <li>Accès ou utilisation non autorisés, altération de vos transmissions ou données</li>
     </ul>
 
-    <h2>9. Exclusion de garantie</h2>
+    <h2>10. Exclusion de garantie</h2>
     <p>Le Service est fourni "TEL QUEL" et "TEL QUE DISPONIBLE" sans garanties d'aucune sorte, expresses ou implicites, y compris, mais sans s'y limiter, les garanties implicites de qualité marchande, d'adéquation à un usage particulier et d'absence de contrefaçon.</p>
     <p><strong>Le Service est une couche de sécurité destinée à réduire les risques dans les systèmes d'agents IA. Il ne garantit pas une protection complète contre l'injection de prompt, la fuite de données, l'abus d'outils, les vulnérabilités de modèle ou d'autres attaques. Ne vous fiez pas à Cerbere comme seul contrôle de sécurité pour les infrastructures critiques.</strong></p>
 
-    <h2>10. Résiliation</h2>
+    <h2>11. Résiliation</h2>
     <p>Nous pouvons résilier ou suspendre votre accès au Service immédiatement, sans préavis ni responsabilité, pour toute raison, y compris, sans limitation, si vous violez les Conditions. À la résiliation, votre droit d'utiliser le Service cessera immédiatement.</p>
 
-    <h2>11. Modifications du Service</h2>
+    <h2>12. Modifications du Service</h2>
     <p>Nous nous réservons le droit, à notre seule discrétion, de modifier ou de remplacer le Service à tout moment. Si une révision est matérielle, nous essaierons de fournir un préavis d'au moins 30 jours avant que de nouvelles conditions ne prennent effet.</p>
 
-    <h2>12. Modifications des Conditions</h2>
+    <h2>13. Modifications des Conditions</h2>
     <p>Nous nous réservons le droit, à notre seule discrétion, de modifier ou de remplacer ces Conditions à tout moment. Nous vous informerons de tout changement en publiant les nouvelles Conditions sur cette page et en mettant à jour la date de "Dernière mise à jour".</p>
 
-    <h2>13. Loi applicable</h2>
+    <h2>14. Loi applicable</h2>
     <p>Ces Conditions seront régies et interprétées conformément aux lois de la République Démocratique du Congo, sans égard à ses dispositions sur les conflits de lois.</p>
 
-    <h2>14. Nous contacter</h2>
+    <h2>15. Nous contacter</h2>
     <p>Si vous avez des questions sur ces Conditions, veuillez nous contacter :</p>
     <p>
         <strong>cerbere Inc</strong><br>
