@@ -42,23 +42,13 @@ jobs:
 
       # Upload vulnerability report to GitHub Security.
       - name: Upload SARIF
-        if: always() && hashFiles('trivy-results.sarif') != ''
+        if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && hashFiles('trivy-results.sarif') != ''
         uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: trivy-results.sarif
           category: trivy-image
 
-      # Block the pipeline only for fixable CRITICAL vulnerabilities.
-      - name: Trivy gate (fixable CRITICAL only)
-        uses: aquasecurity/trivy-action@0.35.0
-        with:
-          image-ref: cerbere:scan
-          format: sarif
-          output: trivy-results.sarif
-          severity: HIGH,CRITICAL
-          ignore-unfixed: true
-          exit-code: "0"
-         
+      # Fail the job on fixable CRITICAL vulnerabilities after publishing the report.
       - name: Trivy gate (fixable CRITICAL only)
         uses: aquasecurity/trivy-action@0.35.0
         with:
