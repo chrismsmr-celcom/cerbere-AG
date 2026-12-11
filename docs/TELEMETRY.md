@@ -19,9 +19,9 @@ the free Community service and has no opt-in or opt-out environment setting.
 
 **Product adoption and performance**
 - Total spans and distinct traces processed
-- Allowed/blocked operation counts (blocked count is sent; total spans is the
-  overall processed count)
-- Aggregate token count and average processing latency
+- Allowed and blocked operation counts
+- Aggregate input/output/total token counts and average processing latency
+- Estimated aggregate model cost (USD, represented in integer micro-units)
 - Number of distinct models used (model names and prompts are not sent)
 - Approval request count
 - ML and LLM-judge invocation counts
