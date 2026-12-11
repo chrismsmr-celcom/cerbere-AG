@@ -1,113 +1,148 @@
-"""
-AgentGuard Database Backup
-- PostgreSQL : pg_dump (format custom) si DATABASE_URL est définie
-- SQLite     : copie du fichier .db (auto-initialisation si absent, ex: CI)
+"""Reliable AgentGuard database backups.
 
-Usage:
-  python scripts/backup_db.py --dir backups --keep 30
+PostgreSQL backups use pg_dump's custom format. SQLite backups use SQLite's
+online backup API so a live database is copied consistently.
 """
 
 import argparse
 import os
-import shutil
+import sqlite3
 import subprocess
-from datetime import datetime
+from contextlib import closing
+from datetime import datetime, timezone
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 
-def log(msg):
-    print(f"[backup] {msg}")
+def log(message: str) -> None:
+    print(f"[backup] {message}")
+
+
+def _atomic_target(backup_dir: Path, filename: str) -> tuple[Path, Path]:
+    final_path = backup_dir / filename
+    temporary_path = backup_dir / f".{filename}.partial"
+    return temporary_path, final_path
 
 
 def backup_postgres(database_url: str, backup_dir: Path, timestamp: str) -> Path:
-    """Backup PostgreSQL via pg_dump."""
+    """Create an atomic PostgreSQL dump without exposing credentials in argv."""
     parsed = urlparse(database_url)
+    if parsed.scheme not in {"postgres", "postgresql"} or not parsed.hostname:
+        raise ValueError(
+            "DATABASE_URL must be a valid postgres:// or postgresql:// URL"
+        )
+    database_name = unquote(parsed.path.lstrip("/"))
+    if not database_name:
+        raise ValueError("DATABASE_URL must include a database name")
+
     env = os.environ.copy()
-    env["PGPASSWORD"] = parsed.password or ""
-    env["PGHOST"] = parsed.hostname or "localhost"
-    env["PGPORT"] = str(parsed.port or 5432)
-    env["PGUSER"] = parsed.username or "postgres"
-    env["PGDATABASE"] = (parsed.path or "/postgres").lstrip("/")
+    env.update(
+        {
+            "PGHOST": parsed.hostname,
+            "PGPORT": str(parsed.port or 5432),
+            "PGUSER": unquote(parsed.username or "postgres"),
+            "PGDATABASE": database_name,
+            "PGPASSWORD": unquote(parsed.password or ""),
+        }
+    )
+    query = parse_qs(parsed.query)
+    if query.get("sslmode"):
+        env["PGSSLMODE"] = query["sslmode"][0]
 
-    backup_file = backup_dir / f"agentguard_pg_{timestamp}.dump"
-    cmd = ["pg_dump", "--format=custom", "--no-owner", "--no-privileges"]
+    backup_dir.mkdir(parents=True, exist_ok=True)
+    temporary_path, final_path = _atomic_target(
+        backup_dir, f"agentguard_pg_{timestamp}.dump"
+    )
+    command = ["pg_dump", "--format=custom", "--no-owner", "--no-privileges"]
 
-    log(f"pg_dump -> {backup_file.name}")
-    with open(backup_file, "wb") as f:
-        subprocess.run(cmd, env=env, stdout=f, check=True)
-    return backup_file
+    try:
+        log(f"Creating PostgreSQL dump: {final_path.name}")
+        with temporary_path.open("wb") as output:
+            subprocess.run(command, env=env, stdout=output, check=True)
+        if temporary_path.stat().st_size == 0:
+            raise RuntimeError("pg_dump produced an empty backup")
+        temporary_path.replace(final_path)
+    except Exception:
+        temporary_path.unlink(missing_ok=True)
+        raise
+    return final_path
 
 
 def backup_sqlite(db_path: str, backup_dir: Path, timestamp: str) -> Path:
-    """Backup SQLite par copie. Auto-initialise une DB de test si absente (CI)."""
-    src = Path(db_path)
+    """Create a consistent SQLite backup; never create a fake empty database."""
+    source_path = Path(db_path)
+    if not source_path.is_file():
+        raise FileNotFoundError(f"SQLite database does not exist: {source_path}")
 
-    if not src.exists():
-        # Placeholder de CI uniquement : le vrai backup de production passe par
-        # DATABASE_URL + pg_dump (voir backup_postgres). Ce fichier ne sert qu'à
-        # ce que le job ne plante pas quand /tmp/agentguard.db n'existe pas encore
-        # (ex. premier run sur un nouveau runner). AVANT : on importait tout
-        # collector.db/collector.app (Flask, structlog, opentelemetry, ...) pour ça
-        # -> une dépendance manquante dans requirements.txt (structlog) faisait
-        # échouer le backup entier, même quand seul ce placeholder était utilisé.
-        log(
-            f"{src} introuvable — création d'un fichier SQLite vide (mode CI, sqlite3 stdlib uniquement)..."
-        )
-        src.parent.mkdir(parents=True, exist_ok=True)
-        import sqlite3
+    backup_dir.mkdir(parents=True, exist_ok=True)
+    temporary_path, final_path = _atomic_target(
+        backup_dir, f"agentguard_sqlite_{timestamp}.db"
+    )
+    try:
+        log(f"Creating SQLite backup: {final_path.name}")
+        with (
+            closing(
+                sqlite3.connect(f"file:{source_path.resolve()}?mode=ro", uri=True)
+            ) as source,
+            closing(sqlite3.connect(temporary_path)) as destination,
+        ):
+            source.backup(destination)
+            integrity = destination.execute("PRAGMA integrity_check").fetchone()
+            if not integrity or integrity[0] != "ok":
+                raise RuntimeError("SQLite backup failed its integrity check")
+        if temporary_path.stat().st_size == 0:
+            raise RuntimeError("SQLite backup is empty")
+        temporary_path.replace(final_path)
+    except Exception:
+        temporary_path.unlink(missing_ok=True)
+        raise
+    return final_path
 
-        conn = sqlite3.connect(src)
-        conn.execute("CREATE TABLE IF NOT EXISTS _ci_placeholder (created_at TEXT)")
-        conn.commit()
-        conn.close()
-        log("fichier placeholder créé")
 
-    backup_file = backup_dir / f"agentguard_sqlite_{timestamp}.db"
-    shutil.copy2(src, backup_file)
-    log(f"copie SQLite -> {backup_file.name}")
-    return backup_file
-
-
-def rotate(backup_dir: Path, keep: int):
-    """Rotation : ne garde que les `keep` derniers backups."""
+def rotate(backup_dir: Path, keep: int) -> None:
+    """Keep only the newest generated backup files."""
     backups = sorted(
         backup_dir.glob("agentguard_*"),
-        key=lambda p: p.stat().st_mtime,
+        key=lambda path: (path.stat().st_mtime_ns, path.name),
         reverse=True,
     )
-    for old in backups[keep:]:
-        log(f"rotation: suppression {old.name}")
-        old.unlink()
+    for old_backup in backups[keep:]:
+        if old_backup.is_file():
+            log(f"Rotation: removing {old_backup.name}")
+            old_backup.unlink()
 
 
-def main():
-    ap = argparse.ArgumentParser(description="AgentGuard database backup")
-    ap.add_argument("--dir", type=Path, default=Path("backups"))
-    ap.add_argument("--keep", type=int, default=30)
-    args = ap.parse_args()
+def main() -> None:
+    parser = argparse.ArgumentParser(description="AgentGuard database backup")
+    parser.add_argument("--dir", type=Path, default=Path("backups"))
+    parser.add_argument("--keep", type=int, default=30)
+    args = parser.parse_args()
 
-    args.dir.mkdir(parents=True, exist_ok=True)
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    if not 1 <= args.keep <= 365:
+        parser.error("--keep must be between 1 and 365")
 
-    db_type = os.environ.get("AGENTGUARD_DB_TYPE", "sqlite").lower()
-    database_url = os.environ.get("DATABASE_URL", "")
-    db_path = os.environ.get("AGENTGUARD_DB_PATH", "/tmp/agentguard.db")
+    db_type = os.environ.get("AGENTGUARD_DB_TYPE", "postgres").strip().lower()
+    database_url = os.environ.get("DATABASE_URL", "").strip()
+    db_path = os.environ.get("AGENTGUARD_DB_PATH", "").strip()
+    timestamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
 
-    if db_type == "postgres" and database_url:
-        backup_file = backup_postgres(database_url, args.dir, timestamp)
-    else:
-        if db_type == "postgres" and not database_url:
-            log(
-                "⚠️ AGENTGUARD_DB_TYPE=postgres mais DATABASE_URL vide — fallback SQLite"
+    if db_type == "postgres":
+        if not database_url:
+            raise RuntimeError(
+                "AGENTGUARD_DB_TYPE=postgres requires DATABASE_URL; refusing SQLite fallback"
             )
+        backup_file = backup_postgres(database_url, args.dir, timestamp)
+    elif db_type == "sqlite":
+        if not db_path:
+            raise RuntimeError("AGENTGUARD_DB_TYPE=sqlite requires AGENTGUARD_DB_PATH")
         backup_file = backup_sqlite(db_path, args.dir, timestamp)
+    else:
+        raise ValueError("AGENTGUARD_DB_TYPE must be either 'postgres' or 'sqlite'")
 
     size_mb = backup_file.stat().st_size / 1024 / 1024
-    log(f"✅ Backup créé: {backup_file.name} ({size_mb:.2f} MB)")
-
+    log(f"Backup created: {backup_file.name} ({size_mb:.2f} MB)")
     rotate(args.dir, args.keep)
-    log("✅ Backup terminé")
+    log("Backup completed successfully")
 
 
 if __name__ == "__main__":
