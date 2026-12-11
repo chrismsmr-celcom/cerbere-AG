@@ -1,8 +1,6 @@
 # CI du package MCP (serveur consultatif + gateway universelle)
 # - à chaque push/PR : tests gateway (core, smoke, enforcement, whitelist)
 # - à chaque tag v* : build sdist/wheel + publication PyPI
-#   (secrets requis : PYPI_API_TOKEN / TWINE_USERNAME + TWINE_PASSWORD,
-#    ou Trusted Publishing si PyPI est configuré pour ce repo)
 
 name: mcp
 
@@ -20,6 +18,9 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
     services:
       redis:
         image: redis:7-alpine
@@ -39,7 +40,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          persist-credentials: false\n        with:\n          persist-credentials: false
+          persist-credentials: false
 
       - uses: actions/setup-python@v5
         with:
@@ -93,6 +94,8 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-python@v5
         with:
