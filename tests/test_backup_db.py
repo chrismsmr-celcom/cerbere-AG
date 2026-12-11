@@ -1,5 +1,6 @@
 """Tests for reliable database backup behavior."""
 
+import os
 import sqlite3
 from pathlib import Path
 
@@ -41,6 +42,7 @@ def test_rotation_keeps_only_newest_backups(tmp_path: Path):
     files = [tmp_path / f"agentguard_{index}.dump" for index in range(3)]
     for index, path in enumerate(files):
         path.write_text(str(index), encoding="utf-8")
+        os.utime(path, (index, index))
 
     backup_db.rotate(tmp_path, keep=2)
 
