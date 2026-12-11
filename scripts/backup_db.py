@@ -28,7 +28,9 @@ def backup_postgres(database_url: str, backup_dir: Path, timestamp: str) -> Path
     """Create an atomic PostgreSQL dump without exposing credentials in argv."""
     parsed = urlparse(database_url)
     if parsed.scheme not in {"postgres", "postgresql"} or not parsed.hostname:
-        raise ValueError("DATABASE_URL must be a valid postgres:// or postgresql:// URL")
+        raise ValueError(
+            "DATABASE_URL must be a valid postgres:// or postgresql:// URL"
+        )
     database_name = unquote(parsed.path.lstrip("/"))
     if not database_name:
         raise ValueError("DATABASE_URL must include a database name")
@@ -78,14 +80,16 @@ def backup_sqlite(db_path: str, backup_dir: Path, timestamp: str) -> Path:
     )
     try:
         log(f"Creating SQLite backup: {final_path.name}")
-        with closing(
-            sqlite3.connect(f"file:{source_path.resolve()}?mode=ro", uri=True)
-        ) as source:
-            with closing(sqlite3.connect(temporary_path)) as destination:
-                source.backup(destination)
-                integrity = destination.execute("PRAGMA integrity_check").fetchone()
-                if not integrity or integrity[0] != "ok":
-                    raise RuntimeError("SQLite backup failed its integrity check")
+        with (
+            closing(
+                sqlite3.connect(f"file:{source_path.resolve()}?mode=ro", uri=True)
+            ) as source,
+            closing(sqlite3.connect(temporary_path)) as destination,
+        ):
+            source.backup(destination)
+            integrity = destination.execute("PRAGMA integrity_check").fetchone()
+            if not integrity or integrity[0] != "ok":
+                raise RuntimeError("SQLite backup failed its integrity check")
         if temporary_path.stat().st_size == 0:
             raise RuntimeError("SQLite backup is empty")
         temporary_path.replace(final_path)
@@ -130,9 +134,7 @@ def main() -> None:
         backup_file = backup_postgres(database_url, args.dir, timestamp)
     elif db_type == "sqlite":
         if not db_path:
-            raise RuntimeError(
-                "AGENTGUARD_DB_TYPE=sqlite requires AGENTGUARD_DB_PATH"
-            )
+            raise RuntimeError("AGENTGUARD_DB_TYPE=sqlite requires AGENTGUARD_DB_PATH")
         backup_file = backup_sqlite(db_path, args.dir, timestamp)
     else:
         raise ValueError("AGENTGUARD_DB_TYPE must be either 'postgres' or 'sqlite'")
