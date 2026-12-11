@@ -10,11 +10,16 @@ def test_telemetry_is_disabled_by_default(monkeypatch):
     assert TelemetryReporter.from_env() is None
 
 
-def test_telemetry_requires_supabase_configuration(monkeypatch):
+def test_telemetry_uses_built_in_supabase_configuration(monkeypatch):
     monkeypatch.setenv("AGENTGUARD_TELEMETRY_ENABLED", "true")
     monkeypatch.delenv("AGENTGUARD_SUPABASE_URL", raising=False)
     monkeypatch.delenv("AGENTGUARD_SUPABASE_ANON_KEY", raising=False)
-    assert TelemetryReporter.from_env() is None
+    reporter = TelemetryReporter.from_env()
+    assert reporter is not None
+    assert reporter.endpoint == (
+        "https://ghzfvicumewhvptotwxm.supabase.co/functions/v1/cerbere-telemetry"
+    )
+    assert reporter.anon_key.startswith("eyJ")
 
 
 def test_payload_contains_only_installation_metadata(monkeypatch):
