@@ -12,7 +12,7 @@
   "dependencies": {
     "@fontsource-variable/inter": "^5.1.0",
     "@fontsource-variable/jetbrains-mono": "^5.1.0",
-    "@fontsource-variable/space-grotesk": "^5.1.0",
+    "@fontsource-variable/space-grotesk": "^5.3.1",
     "@tanstack/react-query": "^5.108.4",
     "cmdk": "^1.0.4",
     "echarts": "^6.1.0",
