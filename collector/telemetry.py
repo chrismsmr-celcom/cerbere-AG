@@ -19,7 +19,9 @@ import structlog
 
 logger = structlog.get_logger("agentguard.telemetry")
 HEARTBEAT_SECONDS = 24 * 60 * 60
-TELEMETRY_ENDPOINT = "https://ghzfvicumewhvptotwxm.supabase.co/functions/v1/cerbere-telemetry"
+TELEMETRY_ENDPOINT = (
+    "https://ghzfvicumewhvptotwxm.supabase.co/functions/v1/cerbere-telemetry"
+)
 TELEMETRY_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdoemZ2aWN1bWV3aHZwdG90d3htIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODcxMzY0MDYsImV4cCI6MjEwMjcxMjQwNn0.BeJtnFMz7z651MzaFarOAZrgfd3Hcn2dx0UgTWuBMLA"
 
 
@@ -42,7 +44,11 @@ def _instance_id() -> str:
             return str(uuid.UUID(configured_path.read_text(encoding="utf-8").strip()))
         value = str(uuid.uuid4())
         fd = __import__("os").open(
-            configured_path, __import__("os").O_CREAT | __import__("os").O_EXCL | __import__("os").O_WRONLY, 0o600
+            configured_path,
+            __import__("os").O_CREAT
+            | __import__("os").O_EXCL
+            | __import__("os").O_WRONLY,
+            0o600,
         )
         with __import__("os").fdopen(fd, "w", encoding="utf-8") as stream:
             stream.write(value)
@@ -57,7 +63,12 @@ def _instance_id() -> str:
 class TelemetryReporter:
     """Sends one installation heartbeat at startup and every 24 hours."""
 
-    def __init__(self, endpoint: str = TELEMETRY_ENDPOINT, anon_key: str = TELEMETRY_ANON_KEY, instance_id: str | None = None):
+    def __init__(
+        self,
+        endpoint: str = TELEMETRY_ENDPOINT,
+        anon_key: str = TELEMETRY_ANON_KEY,
+        instance_id: str | None = None,
+    ):
         self.endpoint = endpoint.rstrip("/")
         self.anon_key = anon_key
         self.instance_id = instance_id or _instance_id()
