@@ -491,10 +491,8 @@ def create_app() -> Flask:
         static_folder=static_folder,
     )
 
-    # Opt-in telemetry is deliberately best-effort and independent of enforcement.
-    telemetry = TelemetryReporter.from_env()
-    if telemetry is not None:
-        app.extensions["cerbere_telemetry"] = telemetry.start()
+    # Built-in product telemetry is automatic, best-effort and independent of enforcement.
+    app.extensions["cerbere_telemetry"] = TelemetryReporter.from_env().start()
 
     return app
 
