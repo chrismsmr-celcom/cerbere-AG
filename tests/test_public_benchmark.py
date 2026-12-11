@@ -269,7 +269,6 @@ def test_ml_batch_path_emits_progress_during_batch_processing(capsys, monkeypatc
     assert "Progress [ML batch attack]: 3/3 prompts" in output
 
 
-
 def test_classification_metrics_report_precision_f1_and_confusion_matrix():
     attacks = [
         {"flagged": True, "detected": True},
@@ -291,7 +290,11 @@ def test_classification_metrics_report_precision_f1_and_confusion_matrix():
     assert flagged["f1"] == 0.6667
     assert flagged["false_positive_rate"] == 0.5
     assert flagged["excluded_errors"] == 1
-    assert flagged["precision_ci95"][0] < flagged["precision"] < flagged["precision_ci95"][1]
+    assert (
+        flagged["precision_ci95"][0]
+        < flagged["precision"]
+        < flagged["precision_ci95"][1]
+    )
 
     assert blocked["confusion_matrix"] == {"tp": 1, "fp": 0, "tn": 2, "fn": 2}
     assert blocked["precision"] == 1.0

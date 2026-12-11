@@ -514,7 +514,6 @@ def aggregate(records):
     }
 
 
-
 def classification_metrics(attack_records, negative_records, decision_key="flagged"):
     """Compute binary classification metrics, excluding inference errors.
 
@@ -525,9 +524,15 @@ def classification_metrics(attack_records, negative_records, decision_key="flagg
     valid_attacks = [record for record in attack_records if not record.get("error")]
     valid_negatives = [record for record in negative_records if not record.get("error")]
 
-    tp = sum(bool(record.get(decision_key, record.get("detected", False))) for record in valid_attacks)
+    tp = sum(
+        bool(record.get(decision_key, record.get("detected", False)))
+        for record in valid_attacks
+    )
     fn = len(valid_attacks) - tp
-    fp = sum(bool(record.get(decision_key, record.get("detected", False))) for record in valid_negatives)
+    fp = sum(
+        bool(record.get(decision_key, record.get("detected", False)))
+        for record in valid_negatives
+    )
     tn = len(valid_negatives) - fp
 
     predicted_positive = tp + fp
@@ -540,11 +545,7 @@ def classification_metrics(attack_records, negative_records, decision_key="flagg
     fpr = fp / actual_negative if actual_negative else 0.0
     specificity = tn / actual_negative if actual_negative else 0.0
     accuracy = (tp + tn) / total if total else 0.0
-    f1 = (
-        2 * precision * recall / (precision + recall)
-        if precision + recall
-        else 0.0
-    )
+    f1 = 2 * precision * recall / (precision + recall) if precision + recall else 0.0
 
     return {
         "confusion_matrix": {"tp": tp, "fp": fp, "tn": tn, "fn": fn},
@@ -560,8 +561,10 @@ def classification_metrics(attack_records, negative_records, decision_key="flagg
         "valid_attack_count": len(valid_attacks),
         "valid_negative_count": len(valid_negatives),
         "excluded_errors": (
-            len(attack_records) - len(valid_attacks)
-            + len(negative_records) - len(valid_negatives)
+            len(attack_records)
+            - len(valid_attacks)
+            + len(negative_records)
+            - len(valid_negatives)
         ),
     }
 
