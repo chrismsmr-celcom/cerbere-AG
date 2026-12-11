@@ -1,0 +1,179 @@
+name: Backup Restore Verification
+
+on:
+  pull_request:
+    paths:
+      - "scripts/backup_db.py"
+      - ".github/workflows/backup.yml"
+      - ".github/workflows/backup-restore-verification.yml"
+      - "docs/operations/database-backup-recovery.md"
+  push:
+    branches: [main]
+    paths:
+      - "scripts/backup_db.py"
+      - ".github/workflows/backup.yml"
+      - ".github/workflows/backup-restore-verification.yml"
+      - "docs/operations/database-backup-recovery.md"
+  schedule:
+    - cron: "23 4 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup-restore-verification-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  postgres-roundtrip:
+    name: PostgreSQL backup, encryption and restore
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: agentguard_source
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d agentguard_source"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/agentguard_source?sslmode=disable
+      RESTORE_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/agentguard_restore?sslmode=disable
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install PostgreSQL and age clients
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client age
+
+      - name: Seed disposable source database
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE TABLE recovery_probe (
+            id integer PRIMARY KEY,
+            marker text NOT NULL
+          );
+          INSERT INTO recovery_probe (id, marker)
+          VALUES (1, 'cerbere-backup-restore-ok'),
+                 (2, 'second-row-survived');
+          SQL
+
+      - name: Create PostgreSQL backup
+        env:
+          AGENTGUARD_DB_TYPE: postgres
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/pg-backups"
+          python scripts/backup_db.py --dir "$RUNNER_TEMP/pg-backups" --keep 5
+          test -s "$(find "$RUNNER_TEMP/pg-backups" -maxdepth 1 -name '*.dump' -print -quit)"
+
+      - name: Encrypt, decrypt and restore PostgreSQL backup
+        run: |
+          set -euo pipefail
+          age-keygen -o "$RUNNER_TEMP/restore-identity.txt" 2> "$RUNNER_TEMP/age-keygen.log"
+          cat "$RUNNER_TEMP/age-keygen.log"
+          AGE_RECIPIENT="$(awk '/public key:/ {print $NF}' "$RUNNER_TEMP/age-keygen.log")"
+          test -n "$AGE_RECIPIENT"
+          BACKUP_FILE="$(find "$RUNNER_TEMP/pg-backups" -maxdepth 1 -name '*.dump' -print -quit)"
+          age --recipient "$AGE_RECIPIENT" --output "$BACKUP_FILE.age" "$BACKUP_FILE"
+          test -s "$BACKUP_FILE.age"
+          rm -- "$BACKUP_FILE"
+          test -z "$(find "$RUNNER_TEMP/pg-backups" -maxdepth 1 -name '*.dump' -print -quit)"
+          age --decrypt --identity "$RUNNER_TEMP/restore-identity.txt" \
+            --output "$RUNNER_TEMP/restored.dump" "$BACKUP_FILE.age"
+          pg_restore --list "$RUNNER_TEMP/restored.dump" > "$RUNNER_TEMP/archive-list.txt"
+          grep -q "recovery_probe" "$RUNNER_TEMP/archive-list.txt"
+          createdb --maintenance-db="$DATABASE_URL" agentguard_restore
+          pg_restore --no-owner --no-privileges \
+            --dbname="$RESTORE_DATABASE_URL" "$RUNNER_TEMP/restored.dump"
+          ACTUAL="$(psql "$RESTORE_DATABASE_URL" -Atqc \
+            "SELECT string_agg(id::text || ':' || marker, ',' ORDER BY id) FROM recovery_probe")"
+          EXPECTED="1:cerbere-backup-restore-ok,2:second-row-survived"
+          test "$ACTUAL" = "$EXPECTED"
+          echo "PostgreSQL encrypted backup restored and data verified."
+
+  sqlite-roundtrip:
+    name: SQLite backup, encryption and restore
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install age
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y age
+
+      - name: Create source database and backup
+        env:
+          AGENTGUARD_DB_TYPE: sqlite
+          AGENTGUARD_DB_PATH: ${{ runner.temp }}/source.db
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os
+          import sqlite3
+          with sqlite3.connect(os.environ["AGENTGUARD_DB_PATH"]) as db:
+              db.execute("CREATE TABLE recovery_probe (id INTEGER PRIMARY KEY, marker TEXT NOT NULL)")
+              db.executemany(
+                  "INSERT INTO recovery_probe VALUES (?, ?)",
+                  [(1, "cerbere-backup-restore-ok"), (2, "second-row-survived")],
+              )
+          PY
+          mkdir -p "$RUNNER_TEMP/sqlite-backups"
+          python scripts/backup_db.py --dir "$RUNNER_TEMP/sqlite-backups" --keep 5
+
+      - name: Encrypt, decrypt and verify SQLite backup
+        run: |
+          set -euo pipefail
+          age-keygen -o "$RUNNER_TEMP/sqlite-identity.txt" 2> "$RUNNER_TEMP/sqlite-age-keygen.log"
+          AGE_RECIPIENT="$(awk '/public key:/ {print $NF}' "$RUNNER_TEMP/sqlite-age-keygen.log")"
+          test -n "$AGE_RECIPIENT"
+          BACKUP_FILE="$(find "$RUNNER_TEMP/sqlite-backups" -maxdepth 1 -name '*.db' -print -quit)"
+          test -s "$BACKUP_FILE"
+          age --recipient "$AGE_RECIPIENT" --output "$BACKUP_FILE.age" "$BACKUP_FILE"
+          rm -- "$BACKUP_FILE"
+          age --decrypt --identity "$RUNNER_TEMP/sqlite-identity.txt" \
+            --output "$RUNNER_TEMP/restored.db" "$BACKUP_FILE.age"
+          python - <<'PY'
+          import sqlite3
+          from pathlib import Path
+          restored = Path.home().parent / "unused"
+          db_path = Path(__import__("os").environ["RUNNER_TEMP"]) / "restored.db"
+          with sqlite3.connect(db_path) as db:
+              assert db.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+              rows = db.execute(
+                  "SELECT id, marker FROM recovery_probe ORDER BY id"
+              ).fetchall()
+          assert rows == [
+              (1, "cerbere-backup-restore-ok"),
+              (2, "second-row-survived"),
+          ], rows
+          print("SQLite encrypted backup restored and data verified.")
+          PY
