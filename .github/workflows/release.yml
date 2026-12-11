@@ -5,40 +5,78 @@ on:
     tags: ["v*"]
 
 permissions:
-  contents: write   # création de la release
+  contents: read
 
 jobs:
   release:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
-      - name: Check tag matches package version
-        run: |
-          PKG=$(python3 -c "import re;print(re.search(r'__version__\s*=\s*\"([^\"]+)\"',open('agentguard/_version.py').read()).group(1))")
-          if [ "v${PKG}" != "${GITHUB_REF_NAME}" ]; then
-            echo "Tag ${GITHUB_REF_NAME} != version ${PKG} (agentguard/_version.py)"; exit 1
-          fi
-
-      - uses: actions/setup-python@v5
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
           python-version: "3.11"
 
+      - name: Check tag matches package version
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          python - <<'PY'
+          import os
+          import re
+          from pathlib import Path
+
+          source = Path("agentguard/_version.py").read_text(encoding="utf-8")
+          match = re.search(r"""__version__\s*=\s*["']([^"']+)["']""", source)
+          if not match:
+              raise SystemExit("Could not read package version")
+          expected = f"v{match.group(1)}"
+          actual = os.environ["RELEASE_TAG"]
+          if actual != expected:
+              raise SystemExit(f"Tag {actual} does not match package version {expected}")
+          print(f"Validated release tag {actual}")
+          PY
+
       - name: Generate SBOM
         run: |
-          pip install cyclonedx-bom
+          python -m pip install --upgrade pip
+          python -m pip install cyclonedx-bom
           cyclonedx-py requirements requirements.txt --of JSON -o sbom.cdx.json
 
       - name: Extract release notes from CHANGELOG
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
         run: |
-          VER="${GITHUB_REF_NAME#v}"
-          awk -v hdr="## [$VER]" 'index($0,hdr)==1{f=1;next} /^## \[/{f=0} /^\[[^]]+\]: /{f=0} f' CHANGELOG.md > notes.md
-          [ -s notes.md ] || echo "See CHANGELOG.md." > notes.md
+          python - <<'PY'
+          import os
+          from pathlib import Path
+
+          version = os.environ["RELEASE_TAG"].removeprefix("v")
+          lines = Path("CHANGELOG.md").read_text(encoding="utf-8").splitlines()
+          header = f"## [{version}]"
+          start = next((i for i, line in enumerate(lines) if line.startswith(header)), None)
+          if start is None:
+              notes = "See CHANGELOG.md."
+          else:
+              end = next(
+                  (i for i in range(start + 1, len(lines))
+                   if lines[i].startswith("## [") or lines[i].startswith("[")),
+                  len(lines),
+              )
+              notes = "\n".join(lines[start + 1:end]).strip() or "See CHANGELOG.md."
+          Path("notes.md").write_text(notes + "\n", encoding="utf-8")
+          PY
 
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ github.ref_name }}
         run: |
-          gh release create "${GITHUB_REF_NAME}" sbom.cdx.json \
-            --title "Cerbere ${GITHUB_REF_NAME}" --notes-file notes.md
+          gh release create "$RELEASE_TAG" sbom.cdx.json \
+            --title "Cerbere $RELEASE_TAG" --notes-file notes.md
