@@ -14,7 +14,7 @@ cerbere-cli audit --limit 50
 ## Enforcement contract
 
 - The shared decision engine evaluates each CLI action after the host command parser.
-- The host parser rejects unsupported shell syntax and selected destructive/exfiltration patterns before execution.
+- The host parser rejects unsupported shell syntax and selected destructive/exfiltration patterns before execution. Inline shell evaluation (`bash -c`, PowerShell `-Command`/encoded commands, `cmd /c`) is denied; script files inside the workspace can run under the OS sandbox.
 - Explicit file path arguments are checked against the selected workspace. This is a preflight guard, not a complete filesystem boundary by itself.
 - Network-capable commands require an explicit destination allowlist in `AGENTGUARD_CLI_EGRESS_ALLOWLIST` (comma-separated host patterns). Private, loopback, link-local and internal destinations are rejected by the shared egress validator.
 - Child processes are started in a dedicated process group. On timeout, Cerbere terminates the process group (POSIX) or process tree (Windows).
