@@ -266,6 +266,9 @@ jobs:
           pip install pytest pytest-cov wrapt
           pip install opentelemetry-api opentelemetry-sdk cffi cryptography==42.0.0
           pip install -r requirements.txt
+          python -m pip install --no-deps -e .
+          python -m pip install --no-deps -e ./mcp
+          python -c "from importlib.metadata import distribution; assert {e.name for e in distribution('cerbere-ag').entry_points} >= {'cerbere-agent-hook', 'cerbere-codex-hook', 'cerbere-native-secret-ref'}; assert {e.name for e in distribution('cerbere-ag-mcp').entry_points} >= {'cerbere-ag-mcp', 'cerbere-ag-gateway'}"
           
       - name: Run Pytest with coverage
         shell: bash
