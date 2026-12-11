@@ -26,13 +26,22 @@ jobs:
       - name: Check tag matches package version
         env:
           RELEASE_TAG: ${{ github.ref_name }}
-        shell: bash
         run: |
-          PKG=$(python3 -c "import re; print(re.search(r'__version__\\s*=\\s*\\\"([^\\\"]+)\\\"', open('agentguard/_version.py').read()).group(1))")
-          if [[ "v${PKG}" != "$RELEASE_TAG" ]]; then
-            echo "::error::Tag $RELEASE_TAG does not match package version v${PKG}"
-            exit 1
-          fi
+          python - <<'PY'
+          import os
+          import re
+          from pathlib import Path
+
+          source = Path("agentguard/_version.py").read_text(encoding="utf-8")
+          match = re.search(r"""__version__\s*=\s*["']([^"']+)["']""", source)
+          if not match:
+              raise SystemExit("Could not read package version")
+          expected = f"v{match.group(1)}"
+          actual = os.environ["RELEASE_TAG"]
+          if actual != expected:
+              raise SystemExit(f"Tag {actual} does not match package version {expected}")
+          print(f"Validated release tag {actual}")
+          PY
 
       - name: Generate SBOM
         run: |
@@ -43,11 +52,26 @@ jobs:
       - name: Extract release notes from CHANGELOG
         env:
           RELEASE_TAG: ${{ github.ref_name }}
-        shell: bash
         run: |
-          VER="${RELEASE_TAG#v}"
-          awk -v hdr="## [$VER]" 'index($0,hdr)==1{f=1;next} /^## \\[/{f=0} /^\\[[^]]+\\]: /{f=0} f' CHANGELOG.md > notes.md
-          [ -s notes.md ] || echo "See CHANGELOG.md." > notes.md
+          python - <<'PY'
+          import os
+          from pathlib import Path
+
+          version = os.environ["RELEASE_TAG"].removeprefix("v")
+          lines = Path("CHANGELOG.md").read_text(encoding="utf-8").splitlines()
+          header = f"## [{version}]"
+          start = next((i for i, line in enumerate(lines) if line.startswith(header)), None)
+          if start is None:
+              notes = "See CHANGELOG.md."
+          else:
+              end = next(
+                  (i for i in range(start + 1, len(lines))
+                   if lines[i].startswith("## [") or lines[i].startswith("[")),
+                  len(lines),
+              )
+              notes = "\n".join(lines[start + 1:end]).strip() or "See CHANGELOG.md."
+          Path("notes.md").write_text(notes + "\n", encoding="utf-8")
+          PY
 
       - name: Create GitHub Release
         env:
