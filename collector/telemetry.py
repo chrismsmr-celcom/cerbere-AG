@@ -93,8 +93,8 @@ def _collect_product_snapshot() -> tuple[dict, dict]:
 
         queries = {
             "active_users": "SELECT COUNT(*) FROM users WHERE active = TRUE",
-            "organization_count": "SELECT COUNT(*) FROM orgs WHERE active = 1",
-            "active_agents": "SELECT COUNT(*) FROM agents WHERE active = 1",
+            "organization_count": "SELECT COUNT(*) FROM orgs WHERE active = TRUE",
+            "active_agents": "SELECT COUNT(*) FROM agents WHERE active = TRUE",
             "total_spans": "SELECT COUNT(*) FROM spans",
             "total_traces": "SELECT COUNT(DISTINCT trace_id) FROM spans",
             "blocked_operations": "SELECT COUNT(*) FROM spans WHERE blocked = TRUE",
