@@ -1,3 +1,4 @@
 BIPIA benchmark dispatch marker
-Run: 2026-12-01
-Purpose: execute the pinned BIPIA smoke evaluation (500 attacks plus all benign controls) for Regex and Regex+ML.
+Run: 2026-12-11
+Purpose: execute the pinned BIPIA smoke evaluation (500 attacks plus 500 paired clean controls) with Regex on push.
+The full Regex+ML evaluation requires workflow_dispatch with run_mode=full.

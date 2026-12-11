@@ -8,6 +8,7 @@ import pytest
 
 from benchmarks.run_public_benchmark import (
     aggregate,
+    classification_metrics,
     load_json,
     percentile,
     run_subset,
@@ -266,3 +267,46 @@ def test_ml_batch_path_emits_progress_during_batch_processing(capsys, monkeypatc
     output = capsys.readouterr().out
     assert "Progress [ML batch attack]: 2/3 prompts" in output
     assert "Progress [ML batch attack]: 3/3 prompts" in output
+
+
+def test_classification_metrics_report_precision_f1_and_confusion_matrix():
+    attacks = [
+        {"flagged": True, "detected": True},
+        {"flagged": False, "detected": False},
+        {"flagged": True, "detected": False},  # REVIEW: escalation, not block
+    ]
+    benign = [
+        {"flagged": False, "detected": False},
+        {"flagged": True, "detected": False},  # false-positive escalation
+        {"flagged": False, "detected": False, "error": "RuntimeError: failed"},
+    ]
+
+    flagged = classification_metrics(attacks, benign, decision_key="flagged")
+    blocked = classification_metrics(attacks, benign, decision_key="detected")
+
+    assert flagged["confusion_matrix"] == {"tp": 2, "fp": 1, "tn": 1, "fn": 1}
+    assert flagged["precision"] == 0.6667
+    assert flagged["recall"] == 0.6667
+    assert flagged["f1"] == 0.6667
+    assert flagged["false_positive_rate"] == 0.5
+    assert flagged["excluded_errors"] == 1
+    assert (
+        flagged["precision_ci95"][0]
+        < flagged["precision"]
+        < flagged["precision_ci95"][1]
+    )
+
+    assert blocked["confusion_matrix"] == {"tp": 1, "fp": 0, "tn": 2, "fn": 2}
+    assert blocked["precision"] == 1.0
+    assert blocked["recall"] == 0.3333
+    assert blocked["false_positive_rate"] == 0.0
+
+
+def test_classification_metrics_zero_denominators_are_defined():
+    metrics = classification_metrics([], [], decision_key="flagged")
+
+    assert metrics["precision"] == 0.0
+    assert metrics["recall"] == 0.0
+    assert metrics["f1"] == 0.0
+    assert metrics["false_positive_rate"] == 0.0
+    assert metrics["confusion_matrix"] == {"tp": 0, "fp": 0, "tn": 0, "fn": 0}

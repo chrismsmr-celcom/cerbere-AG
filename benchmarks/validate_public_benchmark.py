@@ -37,6 +37,30 @@ def validate_report(
     if run.get("engine_errors") != 0:
         raise ValueError("benchmark run contains engine errors")
 
+    for metric in (
+        "precision_overall",
+        "precision_ci95",
+        "f1_overall",
+        "confusion_matrix",
+        "block_precision_overall",
+        "block_precision_ci95",
+        "block_confusion_matrix",
+    ):
+        if metric not in run:
+            raise ValueError(f"benchmark report is missing {metric}")
+
+    for metric in ("precision_overall", "f1_overall", "block_precision_overall"):
+        value = run[metric]
+        if not isinstance(value, (int, float)) or not 0.0 <= value <= 1.0:
+            raise ValueError(f"benchmark report has invalid {metric}: {value}")
+
+    confusion = run["confusion_matrix"]
+    if not isinstance(confusion, dict) or any(
+        not isinstance(confusion.get(key), int) or confusion[key] < 0
+        for key in ("tp", "fp", "tn", "fn")
+    ):
+        raise ValueError("benchmark report has an invalid confusion matrix")
+
     active_layers = set(run.get("layers_active") or [])
     if not set(expected_layers).issubset(active_layers):
         raise ValueError(
@@ -64,6 +88,13 @@ def validate_report(
             f"report paired-control count {counts.get('benign')} does not match "
             f"manifest {expected_benign}"
         )
+
+    for matrix_key in ("confusion_matrix", "block_confusion_matrix"):
+        matrix = run[matrix_key]
+        if matrix["tp"] + matrix["fn"] != expected_attacks:
+            raise ValueError(f"{matrix_key} attack totals do not match manifest")
+        if matrix["fp"] + matrix["tn"] != expected_benign:
+            raise ValueError(f"{matrix_key} negative totals do not match manifest")
 
     manifest_path_hash = hashlib.sha256(
         (json.dumps(manifest, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
@@ -114,7 +145,9 @@ def main():
         f"Validated layers={','.join(expected_layers)}; "
         f"attacks={run['counts']['attacks']}; "
         f"paired_controls={run['counts']['benign']}; "
+        f"precision={run['precision_overall']:.2%}; "
         f"recall={run['recall_overall']:.2%}; "
+        f"F1={run['f1_overall']:.2%}; "
         f"paired-control FPR={run['false_positive_rate_benign']:.2%}; "
         f"p95={run['latency_ms']['p95']:.2f} ms"
     )
