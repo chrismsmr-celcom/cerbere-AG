@@ -39,6 +39,7 @@ dependencies = [
 cerbere-agent-hook = "agentguard.integrations.hooks:main"
 cerbere-codex-hook = "agentguard.integrations.codex_hooks:main"
 cerbere-native-secret-ref = "agentguard.integrations.native_secret_broker:main"
+cerbere-cli = "agentguard.cli_security:main"
 
 [project.optional-dependencies]
 signing = ["cryptography>=50.0.0,<51.0.0"]

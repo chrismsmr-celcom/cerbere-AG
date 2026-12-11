@@ -1,0 +1,174 @@
+"""Local CLI security primitives for Cerbere AG.
+
+This is an explicit execution wrapper, not an OS-level sandbox or global
+terminal interceptor. Commands are always launched without a shell.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import shlex
+import subprocess
+import sys
+from collections.abc import Sequence
+from datetime import datetime, timezone
+from pathlib import Path
+
+_SECRET_PATTERNS = (
+    re.compile(
+        r"(?i)(?:api[_-]?key|access[_-]?token|secret|password)\s*[=:]\s*([^\s]+)"
+    ),
+    re.compile(
+        r"\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16})\b"
+    ),
+)
+_DANGEROUS = (
+    (
+        re.compile(r"(?i)(^|[\s/])rm\s+-(?:[^\s]*r[^\s]*f|[^\s]*f[^\s]*r)(?:\s|$)"),
+        "recursive forced deletion",
+    ),
+    (re.compile(r"(?i)(^|[\s/])mkfs(?:\.\w+)?(\s|$)"), "filesystem formatting"),
+    (re.compile(r"(?i)(^|[\s/])dd\s+.*\bof=/dev/"), "raw device write"),
+    (
+        re.compile(r"(?i)(^|[\s/])shutdown(\s|$)|(^|[\s/])reboot(\s|$)"),
+        "system shutdown",
+    ),
+)
+_SHELLS = {"sh", "bash", "zsh", "fish", "cmd", "cmd.exe", "powershell", "pwsh"}
+
+
+def _redact(value: str) -> str:
+    for pattern in _SECRET_PATTERNS:
+        value = pattern.sub("[REDACTED]", value)
+    return value
+
+
+def inspect_command(argv: Sequence[str]) -> dict:
+    """Inspect argv without executing it; return a stable, JSON-safe decision."""
+    if not argv:
+        return {"decision": "DENY", "reasons": ["empty command"], "command": []}
+    executable = Path(argv[0]).name.lower()
+    rendered = shlex.join(list(argv))
+    reasons: list[str] = []
+    if executable in _SHELLS:
+        reasons.append("shell interpreter execution requires a dedicated sandbox")
+    for pattern, reason in _DANGEROUS:
+        if pattern.search(rendered):
+            reasons.append(reason)
+    if any(pattern.search(rendered) for pattern in _SECRET_PATTERNS):
+        reasons.append("possible secret in command arguments")
+    return {
+        "decision": "DENY" if reasons else "ALLOW",
+        "reasons": reasons,
+        "command": [_redact(str(part)) for part in argv],
+    }
+
+
+def _audit_path() -> Path:
+    override = os.environ.get("CERBERE_CLI_AUDIT_PATH")
+    if override:
+        return Path(override).expanduser()
+    return Path.home() / ".local" / "state" / "cerbere-ag" / "cli-audit.jsonl"
+
+
+def write_audit(event: dict) -> None:
+    path = _audit_path()
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    payload = {
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "component": "cerbere-cli",
+        **event,
+    }
+    fd = os.open(path, os.O_APPEND | os.O_CREAT | os.O_WRONLY, 0o600)
+    with os.fdopen(fd, "a", encoding="utf-8") as stream:
+        stream.write(json.dumps(payload, sort_keys=True) + "\n")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="cerbere-cli", description="Local command guard for Cerbere AG"
+    )
+    sub = parser.add_subparsers(dest="action", required=True)
+    for name, help_text in (
+        ("scan", "inspect a command without executing it"),
+        ("run", "inspect and then execute a command without a shell"),
+    ):
+        child = sub.add_parser(name, help=help_text)
+        child.add_argument("command", nargs=argparse.REMAINDER)
+    sub.add_parser("policy", help="show the built-in baseline policy")
+    audit = sub.add_parser("audit", help="show the local audit log")
+    audit.add_argument("--limit", type=int, default=20)
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    if args.action == "policy":
+        print(
+            json.dumps(
+                {
+                    "mode": "baseline",
+                    "default": "ALLOW",
+                    "deny": [
+                        "shell interpreters",
+                        "recursive forced deletion",
+                        "filesystem formatting",
+                        "raw device writes",
+                        "shutdown/reboot",
+                        "possible secrets in argv",
+                    ],
+                    "execution": "subprocess with shell=False",
+                    "limitations": [
+                        "not an OS sandbox",
+                        "does not intercept commands launched outside cerbere-cli",
+                        "does not yet monitor child processes or network traffic",
+                    ],
+                },
+                indent=2,
+            )
+        )
+        return 0
+    if args.action == "audit":
+        path = _audit_path()
+        if not path.exists():
+            print("No audit events yet.")
+            return 0
+        lines = path.read_text(encoding="utf-8").splitlines()[
+            -max(1, min(args.limit, 1000)) :
+        ]
+        for line in lines:
+            print(line)
+        return 0
+    command = list(args.command)
+    if command and command[0] == "--":
+        command.pop(0)
+    decision = inspect_command(command)
+    write_audit({"action": args.action, **decision})
+    print(json.dumps(decision, indent=2))
+    if decision["decision"] == "DENY":
+        return 126
+    if args.action == "scan":
+        return 0
+    try:
+        completed = subprocess.run(command, shell=False, check=False)
+    except FileNotFoundError:
+        print(f"Executable not found: {command[0]}", file=sys.stderr)
+        return 127
+    except OSError as exc:
+        print(f"Could not execute command: {exc}", file=sys.stderr)
+        return 126
+    write_audit(
+        {
+            "action": "execution_result",
+            "returncode": completed.returncode,
+            "command": decision["command"],
+        }
+    )
+    return completed.returncode
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
