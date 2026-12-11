@@ -72,7 +72,15 @@ jobs:
             | sudo tee /etc/apt/sources.list.d/pgdg.list
           sudo apt-get update
           sudo apt-get install -y postgresql-client-16
+          # Ubuntu's alternatives may still point to a newer preinstalled client.
+          # Put the versioned PostgreSQL 16 binaries first for every later step.
+          echo "/usr/lib/postgresql/16/bin" >> "$GITHUB_PATH"
+          export PATH="/usr/lib/postgresql/16/bin:$PATH"
+          test "$(pg_dump --version | grep -oE '[0-9]+' | head -1)" = "16"
+          test "$(pg_restore --version | grep -oE '[0-9]+' | head -1)" = "16"
+          command -v pg_dump
           pg_dump --version
+          command -v pg_restore
           pg_restore --version
 
       - name: Seed disposable source database
