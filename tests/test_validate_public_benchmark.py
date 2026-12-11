@@ -91,7 +91,6 @@ def test_rejects_manifest_hash_mismatch():
         validate_report(report, manifest, ["regex"])
 
 
-
 def test_rejects_report_missing_precision_evidence():
     report, manifest = _fixture()
     del report["runs"][0]["precision_overall"]
