@@ -69,3 +69,27 @@ sqlite3 backup.db 'PRAGMA integrity_check;'
 Always test restores periodically. A successful upload is not proof that a
 backup is recoverable. GitHub artifact retention is 30 days; this is not a
 substitute for a separate, independently controlled off-site backup.
+
+
+## Automated restore verification
+
+The `Backup Restore Verification` workflow runs on relevant pull requests,
+pushes to `main`, weekly, and on manual dispatch. It uses disposable local
+PostgreSQL and SQLite databases; it does not read production database secrets
+or upload backup artifacts.
+
+For each engine, the workflow:
+
+1. Creates a small database with known recovery-probe rows.
+2. Runs the real backup script.
+3. Generates a temporary age key pair and encrypts the backup.
+4. Deletes the plaintext backup before decrypting it again.
+5. Restores the decrypted PostgreSQL archive into a separate disposable
+   database, or opens the restored SQLite file.
+6. Verifies database integrity and exact expected records.
+
+A successful workflow proves that the tested backup format can complete a
+local encryption/decryption/restore round trip. It does not prove that
+production credentials, network access, retention, or the production recovery
+environment are correctly configured. Keep performing controlled recovery
+drills against an isolated environment.
