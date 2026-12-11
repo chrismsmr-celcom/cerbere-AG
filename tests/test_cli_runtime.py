@@ -1,4 +1,3 @@
-from pathlib import Path
 import pytest
 
 from agentguard.cli_runtime import evaluate_runtime, isolated_command
