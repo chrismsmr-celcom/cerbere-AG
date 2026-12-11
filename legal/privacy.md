@@ -74,9 +74,9 @@ installation identifier; software version; deployment type; operating-system
 family; country code inferred from the hosting edge when available; one active
 administrator's display name and email; organization/workspace names; aggregate
 counts of active users, organizations and agents; and cumulative product
-metrics such as spans/traces processed, blocked operations, tokens, average
-latency, distinct model count, approval requests, ML/LLM-judge invocations and
-active API keys.
+metrics such as spans/traces processed, allowed/blocked operations, input/output/total
+tokens, estimated aggregate model cost, average latency, distinct model count,
+approval requests, ML/LLM-judge invocations and active API keys.
 
 These metrics are used to operate, understand, measure, maintain and improve
 Cerbere, prioritize product development, evaluate adoption and reliability,
