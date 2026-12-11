@@ -164,7 +164,6 @@ jobs:
           python - <<'PY'
           import sqlite3
           from pathlib import Path
-          restored = Path.home().parent / "unused"
           db_path = Path(__import__("os").environ["RUNNER_TEMP"]) / "restored.db"
           with sqlite3.connect(db_path) as db:
               assert db.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
