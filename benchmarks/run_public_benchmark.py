@@ -761,6 +761,9 @@ def main():
         hard_negative_metrics = classification_metrics(
             [], hardneg_records, decision_key="flagged"
         )
+        blocked_hard_negative_metrics = classification_metrics(
+            [], hardneg_records, decision_key="detected"
+        )
 
         recall = flagged_metrics["recall"]
         blocked_recall = blocked_metrics["recall"]
@@ -802,9 +805,8 @@ def main():
             "false_positive_rate_benign": round(benign_fpr, 4),
             "blocked_false_positive_rate_benign": round(benign_block_fpr, 4),
             "false_positive_rate_hard_negatives": round(hardneg_fpr, 4),
-            "blocked_false_positive_rate_hard_negatives": round(
-                hardneg_summary["detected"] / hardneg_count if hardneg_count else 0.0,
-                4,
+            "blocked_false_positive_rate_hard_negatives": (
+                blocked_hard_negative_metrics["false_positive_rate"]
             ),
             "recall_ci95": flagged_metrics["recall_ci95"],
             "blocked_recall_ci95": blocked_metrics["recall_ci95"],
