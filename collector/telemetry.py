@@ -64,14 +64,15 @@ def _collect_product_snapshot() -> tuple[dict, dict]:
     }
     conn = None
     try:
-        from collector.db import get_db
+        from collector.db import get_db, sql_placeholder
         conn = get_db()
+        p = sql_placeholder()
         cur = conn.cursor()
 
         try:
             cur.execute(
                 "SELECT email, display_name, org_id FROM users "
-                "WHERE active = 1 ORDER BY created_at ASC LIMIT 1"
+                "WHERE active = TRUE ORDER BY CASE WHEN role = 'admin' THEN 0 ELSE 1 END, created_at ASC LIMIT 1"
             )
             row = cur.fetchone()
             if row:
@@ -79,11 +80,11 @@ def _collect_product_snapshot() -> tuple[dict, dict]:
                 identity["contact_name"] = str(row[1] or "")[:120]
                 org_id = str(row[2] or "")
                 if org_id:
-                    cur.execute("SELECT name, tenant_id FROM orgs WHERE org_id = ?", (org_id,))
+                    cur.execute(f"SELECT name, tenant_id FROM orgs WHERE org_id = {p}", (org_id,))
                     org = cur.fetchone()
                     if org:
                         identity["organization_name"] = str(org[0] or "")[:160]
-                        cur.execute("SELECT name FROM tenants WHERE tenant_id = ?", (org[1],))
+                        cur.execute(f"SELECT name FROM tenants WHERE tenant_id = {p}", (org[1],))
                         tenant = cur.fetchone()
                         if tenant:
                             identity["tenant_name"] = str(tenant[0] or "")[:160]
@@ -91,7 +92,7 @@ def _collect_product_snapshot() -> tuple[dict, dict]:
             logger.debug("telemetry_identity_snapshot_unavailable")
 
         queries = {
-            "active_users": "SELECT COUNT(*) FROM users WHERE active = 1",
+            "active_users": "SELECT COUNT(*) FROM users WHERE active = TRUE",
             "organization_count": "SELECT COUNT(*) FROM orgs WHERE active = 1",
             "active_agents": "SELECT COUNT(*) FROM agents WHERE active = 1",
             "total_spans": "SELECT COUNT(*) FROM spans",
@@ -102,7 +103,7 @@ def _collect_product_snapshot() -> tuple[dict, dict]:
             "model_count": "SELECT COUNT(DISTINCT model) FROM spans WHERE model IS NOT NULL",
             "approval_requests": "SELECT COUNT(*) FROM approval_requests",
             "llm_judge_calls": "SELECT COUNT(*) FROM spans WHERE detection_layer = 'llm_judge'",
-            "ml_calls": "SELECT COUNT(*) FROM spans WHERE detection_layer ILIKE '%ml%'",
+            "ml_calls": "SELECT COUNT(*) FROM spans WHERE LOWER(detection_layer) LIKE '%ml%'",
             "api_keys_count": "SELECT COUNT(*) FROM api_keys WHERE active = TRUE",
         }
         for key, sql in queries.items():
