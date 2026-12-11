@@ -58,7 +58,7 @@ def _collect_product_snapshot() -> tuple[dict, dict]:
     metrics = {
         "active_users": 0, "organization_count": 0, "active_agents": 0,
         "total_spans": 0, "total_traces": 0, "blocked_operations": 0,
-        "total_tokens": 0, "avg_latency_ms": 0, "model_count": 0,
+        "total_tokens": 0, "input_tokens": 0, "output_tokens": 0,\n        "total_cost_micros": 0, "allowed_operations": 0,\n        "avg_latency_ms": 0, "model_count": 0,
         "approval_requests": 0, "llm_judge_calls": 0, "ml_calls": 0,
         "api_keys_count": 0,
     }
@@ -98,7 +98,7 @@ def _collect_product_snapshot() -> tuple[dict, dict]:
             "total_spans": "SELECT COUNT(*) FROM spans",
             "total_traces": "SELECT COUNT(DISTINCT trace_id) FROM spans",
             "blocked_operations": "SELECT COUNT(*) FROM spans WHERE blocked = TRUE",
-            "total_tokens": "SELECT COALESCE(SUM(input_tokens + output_tokens), 0) FROM spans",
+            "total_tokens": "SELECT COALESCE(SUM(input_tokens + output_tokens), 0) FROM spans",\n            "input_tokens": "SELECT COALESCE(SUM(input_tokens), 0) FROM spans",\n            "output_tokens": "SELECT COALESCE(SUM(output_tokens), 0) FROM spans",\n            "total_cost_micros": "SELECT COALESCE(ROUND(SUM(cost_usd) * 1000000), 0) FROM spans",
             "avg_latency_ms": "SELECT COALESCE(AVG(NULLIF(latency_ms, 0)), 0) FROM spans",
             "model_count": "SELECT COUNT(DISTINCT model) FROM spans WHERE model IS NOT NULL",
             "approval_requests": "SELECT COUNT(*) FROM approval_requests",
@@ -127,7 +127,7 @@ def _collect_product_snapshot() -> tuple[dict, dict]:
                 conn.close()
             except Exception:
                 pass
-    return identity, metrics
+    metrics["allowed_operations"] = max(0, metrics["total_spans"] - metrics["blocked_operations"])\n    return identity, metrics
 
 
 class TelemetryReporter:
