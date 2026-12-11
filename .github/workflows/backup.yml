@@ -42,8 +42,15 @@ jobs:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           AGENTGUARD_DB_TYPE: ${{ secrets.AGENTGUARD_DB_TYPE || 'sqlite' }}
           AGENTGUARD_DB_PATH: ${{ secrets.AGENTGUARD_DB_PATH || '/tmp/agentguard.db' }}
+          KEEP_COUNT: ${{ inputs.keep || '30' }}
+        shell: bash
         run: |
-          python scripts/backup_db.py --dir backups --keep ${{ github.event.inputs.keep || '30' }}
+          # Validate the dispatch input before passing it as a CLI argument.
+          if [[ ! "$KEEP_COUNT" =~ ^[0-9]+$ ]] || (( KEEP_COUNT < 1 || KEEP_COUNT > 365 )); then
+            echo "::error::keep must be an integer between 1 and 365"
+            exit 1
+          fi
+          python scripts/backup_db.py --dir backups --keep "$KEEP_COUNT"
       
       - name: Upload backup artifact
         uses: actions/upload-artifact@v7
