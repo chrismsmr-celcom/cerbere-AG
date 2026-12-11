@@ -125,14 +125,14 @@ def _macos_command(argv: Sequence[str], workspace: Path) -> tuple[list[str], str
     if not sandbox:
         raise RuntimeError("macOS isolation requires sandbox-exec; refusing to claim filesystem/network isolation")
     workspace_value = str(workspace)
-    if any(char in workspace_value for char in ('"', "\\\\", "\\n", "\\r")):
+    if any(char in workspace_value for char in ('"', "\\", "\n", "\r")):
         raise RuntimeError("Workspace path contains characters unsupported by the macOS sandbox profile")
     profile = (
         "(version 1)\n(deny default)\n(allow process*)\n"
         "(allow file-read* (subpath \"/System\") (subpath \"/usr\") "
         "(subpath \"/bin\") (subpath \"/Library\") (subpath \"/private/var/db\") "
-        f"(subpath \"{workspace}\"))\n"
-        f"(allow file-write* (subpath \"{workspace}\") (subpath \"/private/tmp\"))\n"
+        f"(subpath \"{workspace_value}\"))\n"
+        f"(allow file-write* (subpath \"{workspace_value}\") (subpath \"/private/tmp\"))\n"
         "(deny network*)\n"
     )
     handle = tempfile.NamedTemporaryFile("w", suffix=".sb", delete=False, encoding="utf-8")
