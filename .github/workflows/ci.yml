@@ -168,12 +168,25 @@ jobs:
 
       - name: Fetch complete PR history for Gitleaks
         if: github.event_name == 'pull_request'
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        shell: bash
         run: |
+          # Fetch the immutable PR head ref, never interpolate an attacker-controlled branch name.
+          if [[ ! "$PR_NUMBER" =~ ^[0-9]+$ ]]; then
+            echo "::error::Invalid pull request number"
+            exit 1
+          fi
+          if [[ ! "$BASE_SHA" =~ ^[0-9a-f]{40}$ || ! "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Invalid pull request commit SHA"
+            exit 1
+          fi
           git fetch --force --no-tags origin \
-            "refs/heads/${{ github.event.pull_request.base.ref }}:refs/remotes/origin/${{ github.event.pull_request.base.ref }}" \
-            "refs/heads/${{ github.event.pull_request.head.ref }}:refs/remotes/origin/${{ github.event.pull_request.head.ref }}"
-          git cat-file -e "${{ github.event.pull_request.base.sha }}^{commit}"
-          git cat-file -e "${{ github.event.pull_request.head.sha }}^{commit}"
+            "+refs/pull/$PR_NUMBER/head:refs/remotes/pull/$PR_NUMBER/head"
+          git cat-file -e "$BASE_SHA^{commit}"
+          git cat-file -e "$HEAD_SHA^{commit}"
 
       - name: Run Gitleaks (secrets detection)
         uses: gitleaks/gitleaks-action@v2
