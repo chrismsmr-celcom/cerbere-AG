@@ -112,7 +112,7 @@ def _linux_command(argv: Sequence[str], workspace: Path) -> tuple[list[str], str
     for system_path in ("/usr", "/bin", "/sbin", "/lib", "/lib64", "/etc"):
         if Path(system_path).exists():
             args.extend(["--ro-bind", system_path, system_path])
-    args.extend(["--bind", str(workspace), str(workspace), "--chdir", str(workspace), "--"])
+    args.extend(["--dir", "/workspace", "--bind", str(workspace), "/workspace", "--chdir", "/workspace", "--"])
     args.extend(argv)
     return args, "linux-bubblewrap-no-network"
 
