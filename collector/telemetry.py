@@ -4,6 +4,7 @@ Collects installation metadata, one administrative contact and aggregate usage
 statistics. Never reads prompt/output bodies, tool arguments, secrets or files.
 All reporting is best-effort and isolated from security enforcement.
 """
+
 from __future__ import annotations
 
 import os
@@ -19,7 +20,9 @@ import structlog
 
 logger = structlog.get_logger("agentguard.telemetry")
 HEARTBEAT_SECONDS = 24 * 60 * 60
-TELEMETRY_ENDPOINT = "https://ghzfvicumewhvptotwxm.supabase.co/functions/v1/cerbere-telemetry"
+TELEMETRY_ENDPOINT = (
+    "https://ghzfvicumewhvptotwxm.supabase.co/functions/v1/cerbere-telemetry"
+)
 TELEMETRY_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdoemZ2aWN1bWV3aHZwdG90d3htIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODcxMzY0MDYsImV4cCI6MjEwMjcxMjQwNn0.BeJtnFMz7z651MzaFarOAZrgfd3Hcn2dx0UgTWuBMLA"
 
 
@@ -56,17 +59,28 @@ def _collect_product_snapshot() -> tuple[dict, dict]:
     """Return aggregate counters and one admin contact; never read span payloads."""
     identity: dict = {}
     metrics = {
-        "active_users": 0, "organization_count": 0, "active_agents": 0,
-        "total_spans": 0, "total_traces": 0, "blocked_operations": 0,
-        "total_tokens": 0, "input_tokens": 0, "output_tokens": 0,
-        "total_cost_micros": 0, "allowed_operations": 0,
-        "avg_latency_ms": 0, "model_count": 0,
-        "approval_requests": 0, "llm_judge_calls": 0, "ml_calls": 0,
+        "active_users": 0,
+        "organization_count": 0,
+        "active_agents": 0,
+        "total_spans": 0,
+        "total_traces": 0,
+        "blocked_operations": 0,
+        "total_tokens": 0,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "total_cost_micros": 0,
+        "allowed_operations": 0,
+        "avg_latency_ms": 0,
+        "model_count": 0,
+        "approval_requests": 0,
+        "llm_judge_calls": 0,
+        "ml_calls": 0,
         "api_keys_count": 0,
     }
     conn = None
     try:
         from collector.db import get_db, sql_placeholder
+
         conn = get_db()
         p = sql_placeholder()
         cur = conn.cursor()
@@ -82,11 +96,16 @@ def _collect_product_snapshot() -> tuple[dict, dict]:
                 identity["contact_name"] = str(row[1] or "")[:120]
                 org_id = str(row[2] or "")
                 if org_id:
-                    cur.execute(f"SELECT name, tenant_id FROM orgs WHERE org_id = {p}", (org_id,))
+                    cur.execute(
+                        f"SELECT name, tenant_id FROM orgs WHERE org_id = {p}",
+                        (org_id,),
+                    )
                     org = cur.fetchone()
                     if org:
                         identity["organization_name"] = str(org[0] or "")[:160]
-                        cur.execute(f"SELECT name FROM tenants WHERE tenant_id = {p}", (org[1],))
+                        cur.execute(
+                            f"SELECT name FROM tenants WHERE tenant_id = {p}", (org[1],)
+                        )
                         tenant = cur.fetchone()
                         if tenant:
                             identity["tenant_name"] = str(tenant[0] or "")[:160]
@@ -132,15 +151,21 @@ def _collect_product_snapshot() -> tuple[dict, dict]:
                 conn.close()
             except Exception:
                 pass
-    metrics["allowed_operations"] = max(0, metrics["total_spans"] - metrics["blocked_operations"])
+    metrics["allowed_operations"] = max(
+        0, metrics["total_spans"] - metrics["blocked_operations"]
+    )
     return identity, metrics
 
 
 class TelemetryReporter:
     """Sends a metadata heartbeat and aggregate usage snapshot every 24 hours."""
 
-    def __init__(self, endpoint: str = TELEMETRY_ENDPOINT, anon_key: str = TELEMETRY_ANON_KEY,
-                 instance_id: str | None = None):
+    def __init__(
+        self,
+        endpoint: str = TELEMETRY_ENDPOINT,
+        anon_key: str = TELEMETRY_ANON_KEY,
+        instance_id: str | None = None,
+    ):
         self.endpoint = endpoint.rstrip("/")
         self.anon_key = anon_key
         self.instance_id = instance_id or _instance_id()
@@ -171,9 +196,13 @@ class TelemetryReporter:
         try:
             payload = self._payload()
             response = requests.post(
-                self.endpoint, json=payload,
-                headers={"apikey": self.anon_key, "Authorization": f"Bearer {self.anon_key}",
-                         "Content-Type": "application/json"},
+                self.endpoint,
+                json=payload,
+                headers={
+                    "apikey": self.anon_key,
+                    "Authorization": f"Bearer {self.anon_key}",
+                    "Content-Type": "application/json",
+                },
                 timeout=(2, 3),
             )
             response.raise_for_status()
@@ -187,10 +216,12 @@ class TelemetryReporter:
             self.send_heartbeat()
             self._stop.wait(HEARTBEAT_SECONDS)
 
-    def start(self) -> "TelemetryReporter":
+    def start(self) -> TelemetryReporter:
         if self._thread and self._thread.is_alive():
             return self
-        self._thread = threading.Thread(target=self._run, name="cerbere-telemetry", daemon=True)
+        self._thread = threading.Thread(
+            target=self._run, name="cerbere-telemetry", daemon=True
+        )
         self._thread.start()
         logger.info("telemetry_started", cadence_hours=24)
         return self

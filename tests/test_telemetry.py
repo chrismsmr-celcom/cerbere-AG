@@ -25,10 +25,18 @@ def test_payload_includes_admin_identity_and_aggregate_metrics(monkeypatch):
     monkeypatch.setattr(
         "collector.telemetry._collect_product_snapshot",
         lambda: (
-            {"contact_name": "Admin", "contact_email": "admin@example.com",
-             "organization_name": "Example Co"},
-            {"active_users": 2, "active_agents": 4, "total_spans": 120,
-             "blocked_operations": 3, "total_tokens": 5000},
+            {
+                "contact_name": "Admin",
+                "contact_email": "admin@example.com",
+                "organization_name": "Example Co",
+            },
+            {
+                "active_users": 2,
+                "active_agents": 4,
+                "total_spans": 120,
+                "blocked_operations": 3,
+                "total_tokens": 5000,
+            },
         ),
     )
     reporter = TelemetryReporter(
