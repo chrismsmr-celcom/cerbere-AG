@@ -6,9 +6,9 @@ online backup API so a live database is copied consistently.
 
 import argparse
 import os
-import shutil
 import sqlite3
 import subprocess
+from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
@@ -78,8 +78,10 @@ def backup_sqlite(db_path: str, backup_dir: Path, timestamp: str) -> Path:
     )
     try:
         log(f"Creating SQLite backup: {final_path.name}")
-        with sqlite3.connect(f"file:{source_path.resolve()}?mode=ro", uri=True) as source:
-            with sqlite3.connect(temporary_path) as destination:
+        with closing(
+            sqlite3.connect(f"file:{source_path.resolve()}?mode=ro", uri=True)
+        ) as source:
+            with closing(sqlite3.connect(temporary_path)) as destination:
                 source.backup(destination)
                 integrity = destination.execute("PRAGMA integrity_check").fetchone()
                 if not integrity or integrity[0] != "ok":
@@ -97,7 +99,7 @@ def rotate(backup_dir: Path, keep: int) -> None:
     """Keep only the newest generated backup files."""
     backups = sorted(
         backup_dir.glob("agentguard_*"),
-        key=lambda path: path.stat().st_mtime,
+        key=lambda path: (path.stat().st_mtime_ns, path.name),
         reverse=True,
     )
     for old_backup in backups[keep:]:
@@ -118,23 +120,20 @@ def main() -> None:
     db_type = os.environ.get("AGENTGUARD_DB_TYPE", "postgres").strip().lower()
     database_url = os.environ.get("DATABASE_URL", "").strip()
     db_path = os.environ.get("AGENTGUARD_DB_PATH", "").strip()
+    timestamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
 
     if db_type == "postgres":
         if not database_url:
             raise RuntimeError(
                 "AGENTGUARD_DB_TYPE=postgres requires DATABASE_URL; refusing SQLite fallback"
             )
-        backup_file = backup_postgres(
-            database_url, args.dir, datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
-        )
+        backup_file = backup_postgres(database_url, args.dir, timestamp)
     elif db_type == "sqlite":
         if not db_path:
             raise RuntimeError(
                 "AGENTGUARD_DB_TYPE=sqlite requires AGENTGUARD_DB_PATH"
             )
-        backup_file = backup_sqlite(
-            db_path, args.dir, datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
-        )
+        backup_file = backup_sqlite(db_path, args.dir, timestamp)
     else:
         raise ValueError("AGENTGUARD_DB_TYPE must be either 'postgres' or 'sqlite'")
 
