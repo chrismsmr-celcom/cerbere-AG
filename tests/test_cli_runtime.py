@@ -31,3 +31,11 @@ def test_isolation_required_never_silently_falls_back(tmp_path, monkeypatch):
     monkeypatch.setattr("agentguard.cli_runtime.os.name", "nt")
     with pytest.raises(RuntimeError, match="Windows"):
         isolated_command(["whoami"], tmp_path, "required")
+
+
+def test_runtime_blocks_absolute_path_embedded_in_option(tmp_path):
+    result = evaluate_runtime(
+        ["tool", "--output=/etc/ssh/sshd_config"],
+        workspace=tmp_path,
+    )
+    assert result.allowed is False
