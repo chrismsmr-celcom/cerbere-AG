@@ -22,9 +22,9 @@ def _fixture(layers=("regex",)):
         "engine_errors": 0,
         "counts": {"attacks": 1200, "benign": 178},
         "recall_overall": 0.5,
-        "precision_overall": 0.75,
-        "f1_overall": 0.6,
-        "confusion_matrix": {"tp": 600, "fp": 200, "tn": 0, "fn": 600},
+        "precision_overall": 0.9967,
+        "f1_overall": 0.6667,
+        "confusion_matrix": {"tp": 600, "fp": 2, "tn": 176, "fn": 600},
         "false_positive_rate_benign": 0.01,
         "latency_ms": {"p95": 12.3},
     }
