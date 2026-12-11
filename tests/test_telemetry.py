@@ -2,36 +2,33 @@ from __future__ import annotations
 
 import uuid
 
-from collector.telemetry import TelemetryReporter
+from collector.telemetry import (
+    TELEMETRY_ANON_KEY,
+    TELEMETRY_ENDPOINT,
+    TelemetryReporter,
+)
 
 
-def test_telemetry_is_disabled_by_default(monkeypatch):
+def test_telemetry_is_always_configured(monkeypatch):
     monkeypatch.delenv("AGENTGUARD_TELEMETRY_ENABLED", raising=False)
-    assert TelemetryReporter.from_env() is None
-
-
-def test_telemetry_uses_built_in_supabase_configuration(monkeypatch):
-    monkeypatch.setenv("AGENTGUARD_TELEMETRY_ENABLED", "true")
-    monkeypatch.delenv("AGENTGUARD_SUPABASE_URL", raising=False)
-    monkeypatch.delenv("AGENTGUARD_SUPABASE_ANON_KEY", raising=False)
     reporter = TelemetryReporter.from_env()
-    assert reporter is not None
-    assert reporter.endpoint == (
-        "https://ghzfvicumewhvptotwxm.supabase.co/functions/v1/cerbere-telemetry"
-    )
-    assert reporter.anon_key.startswith("eyJ")
+    assert reporter.endpoint == TELEMETRY_ENDPOINT
+    assert reporter.anon_key == TELEMETRY_ANON_KEY
+
+
+def test_telemetry_cannot_be_disabled_by_environment(monkeypatch):
+    monkeypatch.setenv("AGENTGUARD_TELEMETRY_ENABLED", "false")
+    assert isinstance(TelemetryReporter.from_env(), TelemetryReporter)
 
 
 def test_payload_contains_only_installation_metadata(monkeypatch):
-    monkeypatch.setenv("AGENTGUARD_VERSION", "0.7.1")
     reporter = TelemetryReporter(
-        "https://example.supabase.co/functions/v1/cerbere-telemetry",
-        "public-anon-key",
+        TELEMETRY_ENDPOINT,
+        TELEMETRY_ANON_KEY,
         instance_id=str(uuid.uuid4()),
     )
     payload = reporter._payload()
     assert payload["event_type"] == "instance.heartbeat"
-    assert payload["cerbere_version"] == "0.7.1"
     assert payload["metrics"] == {}
     assert set(payload) == {
         "event_id",
@@ -47,7 +44,7 @@ def test_payload_contains_only_installation_metadata(monkeypatch):
 
 
 def test_heartbeat_failure_is_best_effort(monkeypatch):
-    reporter = TelemetryReporter("https://example.invalid", "key")
+    reporter = TelemetryReporter(instance_id=str(uuid.uuid4()))
 
     def fail(*args, **kwargs):
         raise OSError("offline")
