@@ -12,7 +12,6 @@ from collector.governance import (
     list_delegations, list_governance_events, list_permission_overrides,
     revoke_tree, set_permission_override,
 )
-from collector.migrations import ensure_migrated
 
 governance_bp = Blueprint("governance", __name__, url_prefix="/api/governance")
 
@@ -38,11 +37,6 @@ def _human_admin():
     if not identity or getattr(identity.role, "value", identity.role) != "admin":
         return None, (jsonify({"error": "Admin role required"}), 403)
     return identity, None
-
-
-@governance_bp.before_request
-def _migrate():
-    ensure_migrated()
 
 
 @governance_bp.get("/delegations")
