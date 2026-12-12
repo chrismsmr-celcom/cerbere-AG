@@ -261,3 +261,19 @@ def test_cursor_result_hook_records_injection_inspection_findings():
     assert allowed is True  # post-execution telemetry cannot undo the host action
     assert captured["inspection_safe"] is False
     assert any(f["category"] == "prompt_injection" for f in captured["inspection_findings"])
+
+
+def test_cursor_post_tool_use_replaces_secret_bearing_model_visible_output():
+    response, allowed = run_hook(
+        {
+            "hook_event_name": "postToolUse",
+            "conversation_id": "cursor-session-4",
+            "tool_name": "mcp__github__get_issue",
+            "tool_output": {"body": "token sk-1234567890abcdefghijklmnop"},
+        },
+        "cursor",
+        authorize=lambda event: None,
+    )
+    assert allowed is True
+    assert "updated_mcp_tool_output" in response
+    assert "sk-1234567890abcdefghijklmnop" not in response["updated_mcp_tool_output"]
