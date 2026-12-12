@@ -96,9 +96,23 @@ def grant_delegation(*, tenant_id: str, org_id: str, parent_agent_id: str, child
             raise PermissionError("Parent delegation is expired, revoked or out of scope")
         if not all(_scope_matches(parent["scopes"], s) for s in clean_scopes):
             raise PermissionError("Child scopes must be a subset of parent authority")
+        if now + ttl_seconds > parent["expires_at"]:
+            raise PermissionError("Child delegation cannot outlive its parent authority")
         root_id = parent["root_delegation_id"]
         generation = parent["generation"] + 1
     else:
+        # A root agent cannot mint authority from nothing. Operators must
+        # explicitly configure the maximum scopes that root agents may delegate.
+        import os
+        configured = {
+            value.strip() for value in os.getenv(
+                "AGENTGUARD_DELEGABLE_SCOPES", ""
+            ).split(",") if value.strip()
+        }
+        if not configured or not all(_scope_matches(sorted(configured), scope) for scope in clean_scopes):
+            raise PermissionError(
+                "Root delegation is disabled or exceeds AGENTGUARD_DELEGABLE_SCOPES"
+            )
         root_id = ""
         generation = 0
     delegation_id = "dlg_" + secrets.token_urlsafe(18)
