@@ -452,11 +452,11 @@ Without Docker: `pip install -r requirements.txt && gunicorn wsgi:app --bind 0.0
 
 | Status | Item |
 |---|---|
-| ✅ Shipped | Three-layer detection · taint tracking · runtime risk and trajectory analysis · human approval queue · signed decisions · multi-tenant collector · MCP server and gateway · Claude Code, Cursor and Codex native hook adapters (experimental; event coverage documented) · company SSO (OIDC) · public benchmark |
-| 🔨 Next | Scoped subagent authority propagation · deeper result-side inspection across native integrations · "Why was this blocked?" view · documentation site |
-| 🔭 Later | OpenTelemetry export · judge router across models · CLI · scoped agent-to-agent delegation · hierarchical revocation · cross-agent data lineage · finer-grained human RBAC |
+| ✅ Shipped | Three-layer detection · taint tracking · runtime risk and trajectory analysis · human approval queue · signed decisions · multi-tenant collector · MCP server and gateway · Claude Code, Cursor and Codex hook adapters · company SSO (OIDC) · public benchmark · CLI enforcement |
+| 🔨 In review | Scoped subagent authority propagation · persistent delegation registry · hierarchical revocation · Cursor result-side inspection · cross-agent agent/tool/data lineage · adaptive judge provider routing · tenant/org-scoped human RBAC overrides |
+| 🔭 Next | Full result-side inspection across every native host · lineage coverage conformance tests · operational rollout and production validation |
 
-Roadmap items are subject to change.
+Implementation details and operational limits: [Multi-agent governance](docs/multi-agent-governance.md). Roadmap items are subject to change.
 
 <br/>
 
