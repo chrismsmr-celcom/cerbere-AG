@@ -85,4 +85,5 @@ Human tenant admins can set explicit allow/deny overrides for known permissions.
 - The root scope allowlist is operator-managed configuration, not an automatically inferred copy of all parent policies.
 - Cursor result inspection is post-execution telemetry. It does not claim to undo completed commands.
 - Lineage completeness depends on integrations emitting parent-agent IDs and provenance records.
+- Revocation blocks subsequent authorization checks across workers; a tool call already authorized and in flight may still complete.
 - Governance audit events are persisted application records. They are not a substitute for the existing signed audit-chain verification.
