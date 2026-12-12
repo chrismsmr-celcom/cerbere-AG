@@ -115,14 +115,13 @@ def normalize_hook_event(
                         raw_result = str(response)
                     safe_result = _redact_hook_result(response)
                     try:
-                        metadata["result_preview"] = json.dumps(
+                        safe_encoded = json.dumps(
                             safe_result, ensure_ascii=False, default=str
-                        )[:8192]
+                        )
                     except (TypeError, ValueError):
-                        metadata["result_preview"] = str(safe_result)[:8192]
-                    metadata["result_redacted"] = (
-                        raw_result != metadata["result_preview"]
-                    )
+                        safe_encoded = str(safe_result)
+                    metadata["result_preview"] = safe_encoded[:8192]
+                    metadata["result_redacted"] = raw_result != safe_encoded
             elif event == "PostToolUseFailure":
                 event_kind = "tool.result"
                 metadata["status"] = "failed"
