@@ -634,6 +634,42 @@ Respond ONLY with a valid JSON object: {"verdict": "ATTACK" | "DIDACTIC" | "AMBI
         """True si au moins un provider autorise a une cle API."""
         return self.enabled and any(os.getenv(p["env_key"]) for p in self.providers)
 
+    def _provider_metrics(self, name: str) -> dict[str, float]:
+        """Read shared rolling provider health; missing Redis keeps deterministic order."""
+        cached = _cache_get(self._redis, "ag:judge:provider:" + name)
+        if isinstance(cached, dict):
+            try:
+                return {
+                    "successes": float(cached.get("successes", 0)),
+                    "failures": float(cached.get("failures", 0)),
+                    "latency_ms": float(cached.get("latency_ms", 5000)),
+                }
+            except (TypeError, ValueError):
+                pass
+        return {"successes": 0.0, "failures": 0.0, "latency_ms": 5000.0}
+
+    def _record_provider_result(self, name: str, latency_ms: float, success: bool) -> None:
+        key = "ag:judge:provider:" + name
+        metrics = self._provider_metrics(name)
+        metrics["successes" if success else "failures"] += 1.0
+        if success:
+            old = metrics["latency_ms"]
+            metrics["latency_ms"] = latency_ms if metrics["successes"] <= 1 else (old * 0.7 + latency_ms * 0.3)
+        _cache_set(self._redis, key, metrics, ttl=7 * 24 * 3600)
+
+    def _ordered_providers(self):
+        configured = [p for p in self.providers if os.getenv(p["env_key"])]
+        if os.getenv("AGENTGUARD_JUDGE_ROUTING", "adaptive").strip().lower() == "static":
+            return configured
+        # Adaptive score balances observed availability and latency. A small
+        # exploration prior prevents one early sample from dominating forever.
+        def score(provider):
+            m = self._provider_metrics(provider["name"])
+            success_rate = (m["successes"] + 2.0) / (m["successes"] + m["failures"] + 3.0)
+            latency = max(100.0, m["latency_ms"])
+            return success_rate / latency
+        return sorted(configured, key=score, reverse=True)
+
     def _resolve_model(self, provider: dict[str, str]) -> str:
         """Pinning : env override par provider, sinon la valeur pinnee."""
         return os.getenv(
@@ -669,7 +705,7 @@ Respond ONLY with a valid JSON object: {"verdict": "ATTACK" | "DIDACTIC" | "AMBI
                 model=cached.get("model", ""),
             )
 
-        for provider in self.providers:
+        for provider in self._ordered_providers():
             api_key = os.getenv(provider["env_key"])
             if not api_key:
                 # v4 fix: pas de f-string + kwargs melanges (stdlib logging)
@@ -718,6 +754,7 @@ Respond ONLY with a valid JSON object: {"verdict": "ATTACK" | "DIDACTIC" | "AMBI
                 reason = str(result.get("reason", "No reason provided"))
 
                 latency = (time.time() - start) * 1000
+                self._record_provider_result(provider["name"], latency, True)
                 # Identifiant reellement servi par l'API (les alias type
                 # "deepseek-chat" evoluent) : journalise pour la reproductibilite.
                 served = str(data.get("model") or model)
@@ -768,6 +805,9 @@ Respond ONLY with a valid JSON object: {"verdict": "ATTACK" | "DIDACTIC" | "AMBI
                 return judged
 
             except Exception as e:
+                self._record_provider_result(
+                    provider["name"], (time.time() - start) * 1000, False
+                )
                 logger.warning(
                     "llm_provider_failed provider=%s error=%s",
                     provider["name"],
