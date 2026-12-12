@@ -146,7 +146,7 @@ def lineage():
     return jsonify(get_lineage(tenant, org))
 
 
-@governance_bp.delete("/rbac")
+@governance_bp.post("/rbac/reset")
 def rbac_reset():
     identity, error = _human_admin()
     if error:
