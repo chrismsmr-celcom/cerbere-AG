@@ -170,6 +170,10 @@ def normalize_hook_event(
                 value = re.sub(r"\\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})\\b", "[REDACTED_SECRET]", value)
                 return value
             return value
+        try:
+            raw_encoded = json.dumps(result, ensure_ascii=False, default=str)
+        except (TypeError, ValueError):
+            raw_encoded = str(result)
         safe_result = redact_result(result)
         try:
             encoded = json.dumps(safe_result, ensure_ascii=False, default=str)
@@ -179,6 +183,7 @@ def normalize_hook_event(
             "host_event_name": event,
             "status": status,
             "result_preview": encoded[:8192],
+            "result_redacted": raw_encoded != encoded,
             "result_truncated": len(encoded) > 8192,
             "result_type": type(result).__name__,
         }
@@ -354,6 +359,7 @@ def run_hook(
                         event.metadata["configured_secret_redacted"] = True
                 if event.event_name == "postToolUse" and (
                     not inspected.safe or inspected.redacted_text != preview
+                    or event.metadata.get("result_redacted", False)
                 ):
                     replacement = (
                         "[Blocked by Cerbere: unsafe tool result withheld]"
@@ -362,7 +368,9 @@ def run_hook(
                     (authorize or _authorize)(event)
                     return {"updated_mcp_tool_output": replacement}, True
 
-            if agent == "claude-code" and event.event_name == "PostToolUse" and not inspected.safe:
+            if agent == "claude-code" and event.event_name == "PostToolUse" and (
+                not inspected.safe or inspected.redacted_text != preview
+            ):
                 from agentguard.integrations.native_secret_cloaking import withhold_value
 
                 (authorize or _authorize)(event)
