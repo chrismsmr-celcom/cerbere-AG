@@ -310,6 +310,7 @@ def execute(
             "w", suffix=".cid", delete=False, encoding="utf-8"
         ) as handle:
             cidfile = handle.name
+        Path(cidfile).unlink(missing_ok=True)
         command[2:2] = ["--cidfile", cidfile]
     env = {
         key: value
