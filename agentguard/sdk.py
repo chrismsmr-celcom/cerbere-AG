@@ -1425,6 +1425,12 @@ class AgentGuard:
             if self.delegation_token:
                 raise SecurityException("AgentGuard DENY: delegation requires an authenticated agent API key")
             return
+        if (
+            not self.delegation_token
+            and os.getenv("AGENTGUARD_DELEGATION_ENFORCEMENT", "true").strip().lower()
+            in {"0", "false", "no", "off"}
+        ):
+            return
         scope = "tool." + str(tool_name).strip()
         body = {"scope": scope}
         if self.delegation_token:
