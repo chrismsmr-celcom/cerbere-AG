@@ -126,7 +126,7 @@ def grant_delegation(*, tenant_id: str, org_id: str, parent_agent_id: str, child
             cur.execute("BEGIN IMMEDIATE")
         # Lock the root and immediate parent in stable order. Revocation takes
         # the same locks, preventing a child grant racing a parent revocation.
-        lock_ids = sorted({value for value in (root_id, parent_delegation_id) if value})
+        lock_ids = sorted({value for value in ((root_id if parent_delegation_id else None), parent_delegation_id) if value})
         for lock_id in lock_ids:
             suffix = " FOR UPDATE" if is_postgres() else ""
             cur.execute(
