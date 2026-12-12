@@ -99,6 +99,7 @@ def test_canonical_event_ingestion_persists_value_free_provenance(app, monkeypat
             None,
             1700000001.0,
         ),
+        commit=True,
     )
     payload = {
         "event_id": "event-provenance-0001",
@@ -216,6 +217,7 @@ def test_delegated_event_persists_cross_agent_lineage(app, monkeypatch):
             None,
             1700000003.0,
         ),
+        commit=True,
     )
     payload = {
         "event_id": "event-lineage-child-0001",
