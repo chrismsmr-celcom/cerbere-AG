@@ -87,7 +87,7 @@ export default function Governance() {
     </Panel>
     <Panel title="Cross-agent lineage">
       {edges.length === 0 ? <Empty title="No agent lineage yet" text="Parent-to-child edges appear when agents delegate scoped authority." /> :
-        <div className="divide-y divide-line">{edges.map((e) => <div key={e.delegation_id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-[13px]">
+        <div className="divide-y divide-line">{edges.map((e, i) => <div key={e.delegation_id || `${e.source}:${e.target}:${e.kind}:${i}`} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-[13px]">
           <div><span className="font-mono text-paper">{e.source}</span><span className="mx-2 text-faint">→</span><span className="font-mono text-paper">{e.target}</span><div className="mt-1 text-[12px] text-dim">{e.kind === 'delegation' ? `${(e.scopes || []).join(', ')} · depth ${e.generation ?? 0}` : e.kind || 'Observed relationship'}</div></div>
           {e.kind === 'delegation' && <span className={e.revoked || e.expired ? 'text-block' : 'text-allow'}>{e.revoked ? 'Revoked' : e.expired ? 'Expired' : 'Active'}</span>}
         </div>)}</div>}
