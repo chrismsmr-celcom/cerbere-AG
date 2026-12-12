@@ -210,3 +210,36 @@ def test_claude_post_tool_failure_does_not_authorize_again(monkeypatch):
     assert captured["metadata"]["status"] == "failed"
     assert "private output" not in str(captured)
     assert captured["flushed"] is True
+
+
+def test_cursor_after_shell_execution_inspects_redacted_result():
+    event = normalize_hook_event(
+        {
+            "hook_event_name": "afterShellExecution",
+            "conversation_id": "cursor-session-1",
+            "command": "cat customers.txt",
+            "output": "contact alice@example.com card 4111 1111 1111 1111",
+            "exit_code": 0,
+        },
+        "cursor",
+    )
+    assert event.event_kind == "tool.result"
+    assert event.session_id == "cursor-session-1"
+    assert "alice@example.com" not in event.metadata["result_preview"]
+    assert "4111 1111 1111 1111" not in event.metadata["result_preview"]
+
+
+def test_cursor_after_mcp_execution_inspects_result_without_reauthorizing():
+    event = normalize_hook_event(
+        {
+            "hook_event_name": "afterMCPExecution",
+            "conversation_id": "cursor-session-2",
+            "mcp_server_name": "github",
+            "tool_name": "get_issue",
+            "result": {"title": "Issue", "body": "hello"},
+        },
+        "cursor",
+    )
+    assert event.event_kind == "tool.result"
+    assert event.tool_name == "mcp:github:get_issue"
+    assert '"title": "Issue"' in event.metadata["result_preview"]
