@@ -30,6 +30,7 @@ def _initialized_delegation_store(tmp_path, monkeypatch):
     run_migrations(init=True)
 
 
+
 def test_delegation_is_scoped_to_tenant_parent_child_and_scope():
     registry = DelegationRegistry()
     registry.grant(
