@@ -4,11 +4,16 @@ import time
 import pytest
 
 from collector.db import get_db, init_db
-from collector.migrations import run_migrations
 from collector.governance import (
-    authorize_delegation, delete_permission_override, get_lineage, grant_delegation,
-    permission_override, revoke_tree, set_permission_override,
+    authorize_delegation,
+    delete_permission_override,
+    get_lineage,
+    grant_delegation,
+    permission_override,
+    revoke_tree,
+    set_permission_override,
 )
+from collector.migrations import run_migrations
 
 
 @pytest.fixture(autouse=True)
