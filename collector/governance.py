@@ -110,6 +110,8 @@ def grant_delegation(*, tenant_id: str, org_id: str, parent_agent_id: str, child
         root_id = parent["root_delegation_id"]
         generation = parent["generation"] + 1
     else:
+        if is_delegated_agent(tenant_id, org_id, parent_agent_id):
+            raise PermissionError("A delegated agent must pass its parent_delegation_id")
         # A root agent cannot mint authority from nothing. Operators must
         # explicitly configure the maximum scopes that root agents may delegate.
         import os
