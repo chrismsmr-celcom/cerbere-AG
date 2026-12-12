@@ -374,7 +374,17 @@ def run_hook(
             from agentguard.result_inspection import inspect_result
 
             preview = str((event.metadata or {}).get("result_preview", ""))
-            inspected = inspect_result(preview, block_on_injection=True)
+            if event.result_output is not None:
+                inspection_input = json.dumps(
+                    event.result_output, ensure_ascii=False, default=str
+                )
+            elif agent == "claude-code" and event.event_name == "PostToolUse":
+                inspection_input = json.dumps(
+                    payload.get("tool_response"), ensure_ascii=False, default=str
+                )
+            else:
+                inspection_input = preview
+            inspected = inspect_result(inspection_input, block_on_injection=True)
             event.metadata["result_preview"] = inspected.redacted_text[:8192]
             event.metadata["inspection_safe"] = inspected.safe
             event.metadata["inspection_findings"] = [
