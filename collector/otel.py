@@ -67,6 +67,7 @@ def configure_flask_telemetry(app) -> bool:
                 _provider = provider
 
             if not app.extensions.get("cerbere_otel_instrumented"):
+
                 def redact_request_metadata(span, environ):
                     # Query strings can contain credentials or customer data.
                     if span and span.is_recording():
