@@ -3,10 +3,12 @@
 Reads one Gemini hook JSON object from stdin and emits JSON only on stdout.
 """
 from __future__ import annotations
+
 import json
 import sys
 from dataclasses import dataclass
 from typing import Any
+
 
 @dataclass(frozen=True)
 class GeminiEvent:
@@ -47,6 +49,7 @@ def main() -> int:
         print(json.dumps({"decision": "deny",
                           "reason": f"Cerbere hook failed closed: {type(exc).__name__}"}))
         return 0
+
 
 if __name__ == "__main__":
     raise SystemExit(main())
