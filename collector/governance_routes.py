@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import time
 
-from flask import Blueprint, current_app, g, jsonify, request
+from flask import Blueprint, current_app, jsonify, request
 
 from agentguard.identity import IdentityType
 from collector.auth import require_auth, require_human_auth, resolve_full_identity
