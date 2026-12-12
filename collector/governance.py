@@ -92,10 +92,10 @@ def grant_delegation(*, tenant_id: str, org_id: str, parent_agent_id: str, child
     if parent_delegation_id:
         if not parent or parent["child_agent_id"] != parent_agent_id or parent["org_id"] != org_id:
             raise PermissionError("Parent delegation does not belong to the authenticated parent agent")
-        if not authorize_delegation(parent_delegation_id, tenant_id=tenant_id, child_agent_id=parent_agent_id, scope=clean_scopes[0], now=now):
-            raise PermissionError("Parent delegation is expired, revoked or out of scope")
         if not all(_scope_matches(parent["scopes"], s) for s in clean_scopes):
             raise PermissionError("Child scopes must be a subset of parent authority")
+        if not authorize_delegation(parent_delegation_id, tenant_id=tenant_id, child_agent_id=parent_agent_id, scope=clean_scopes[0], now=now):
+            raise PermissionError("Parent delegation is expired, revoked or out of scope")
         if now + ttl_seconds > parent["expires_at"]:
             raise PermissionError("Child delegation cannot outlive its parent authority")
         root_id = parent["root_delegation_id"]
