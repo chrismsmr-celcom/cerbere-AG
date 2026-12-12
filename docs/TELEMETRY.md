@@ -77,7 +77,7 @@ default; override this with `AGENTGUARD_OTEL_EXCLUDED_URLS` (comma-separated
 regular expressions). The service name defaults to `cerbere-collector`.
 
 This integration does not add request bodies, prompts, tool arguments,
-response payloads, credentials or secrets as span attributes. Your reverse
+response payloads, credentials or secrets as span attributes. Query-string values are redacted by the request hook. Your reverse
 proxy and observability vendor may apply their own capture rules; disable body
 capture there too. Export failures must not change authorization or stop the
 collector from starting.
