@@ -51,6 +51,7 @@ class NormalizedHookEvent:
     session_id: str | None = None
     event_kind: str = "tool.pre"
     metadata: dict[str, Any] | None = None
+    result_output: Any | None = None
 
 
 def _object(value: Any) -> dict[str, Any]:
@@ -222,6 +223,7 @@ def normalize_hook_event(
             session_id=payload.get("conversation_id"),
             event_kind="tool.result",
             metadata=metadata,
+            result_output=safe_result,
         )
 
     if event == "beforeShellExecution":
