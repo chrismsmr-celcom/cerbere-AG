@@ -48,6 +48,15 @@ def get_delegation(delegation_id: str, tenant_id: str):
     return _row(_run(_SELECT + " WHERE delegation_id = ? AND tenant_id = ?", (delegation_id, tenant_id), "one"))
 
 
+
+def is_delegated_agent(tenant_id: str, org_id: str, agent_id: str) -> bool:
+    """Once delegated, an agent cannot silently drop its token and regain root authority."""
+    return _run(
+        "SELECT 1 FROM agent_delegations WHERE tenant_id = ? AND org_id = ? AND child_agent_id = ? LIMIT 1",
+        (tenant_id, org_id, agent_id), "one",
+    ) is not None
+
+
 def list_delegations(tenant_id: str, org_id: str, limit: int = 250):
     rows = _run(_SELECT + " WHERE tenant_id = ? AND org_id = ? ORDER BY created_at DESC LIMIT ?", (tenant_id, org_id, min(max(limit, 1), 500)), "all") or []
     return [_row(r) for r in rows]
