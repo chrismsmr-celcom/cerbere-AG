@@ -47,6 +47,12 @@ def test_child_cannot_escalate_or_outlive_parent(monkeypatch):
         child_agent_id="worker", scopes=["tool.read"], ttl_seconds=60,
         actor_id="root",
     )
+    with pytest.raises(PermissionError, match="parent_delegation_id"):
+        grant_delegation(
+            tenant_id="tenant_a", org_id="org_a", parent_agent_id="worker",
+            child_agent_id="another-child", scopes=["tool.read"], ttl_seconds=30,
+            actor_id="worker",
+        )
     with pytest.raises(PermissionError, match="subset"):
         grant_delegation(
             tenant_id="tenant_a", org_id="org_a", parent_agent_id="worker",
