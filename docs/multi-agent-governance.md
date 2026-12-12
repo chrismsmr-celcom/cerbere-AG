@@ -83,7 +83,7 @@ Human tenant admins can set explicit allow/deny overrides for known permissions.
 - Delegated tool execution requires the SDK or adapter to be configured with the child agent's own API key and delegation token.
 - With `AGENTGUARD_DELEGATION_ENFORCEMENT=true` (default), the collector must be reachable before every guarded tool call made with a structured agent API key, including root-agent checks; this intentionally fails closed. Legacy organization-wide keys are not treated as agent identities. Explicit delegation tokens are always verified when supplied.
 - The root scope allowlist is operator-managed configuration, not an automatically inferred copy of all parent policies.
-- Cursor result inspection is post-execution telemetry. It does not claim to undo completed commands.
+- Cursor after-execution events are telemetry only. The postToolUse hook can replace supported MCP output before it returns to the model, but it cannot undo the already-completed tool action or apply server-specific result policy without MCP server identity.
 - Lineage completeness depends on integrations emitting parent-agent IDs and provenance records.
 - Revocation blocks subsequent authorization checks across workers; a tool call already authorized and in flight may still complete.
 - Governance audit events are persisted application records. They are not a substitute for the existing signed audit-chain verification.
