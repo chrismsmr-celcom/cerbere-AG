@@ -8,9 +8,17 @@ from flask import Blueprint, current_app, jsonify, request
 from agentguard.identity import IdentityType
 from collector.auth import require_auth, require_human_auth, resolve_full_identity
 from collector.governance import (
-    authorize_delegation, delete_permission_override, get_delegation, get_lineage, grant_delegation, is_delegated_agent,
-    list_delegations, list_governance_events, list_permission_overrides,
-    revoke_tree, set_permission_override,
+    authorize_delegation,
+    delete_permission_override,
+    get_delegation,
+    get_lineage,
+    grant_delegation,
+    is_delegated_agent,
+    list_delegations,
+    list_governance_events,
+    list_permission_overrides,
+    revoke_tree,
+    set_permission_override,
 )
 
 governance_bp = Blueprint("governance", __name__, url_prefix="/api/governance")
