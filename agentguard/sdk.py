@@ -145,6 +145,7 @@ class AgentGuard:
         integration_id: str = "python-sdk",
         surface: str = "python",
         correlation_id: str | None = None,
+        delegation_token: str | None = None,
     ):
         self.collector_url = (
             collector_url
@@ -162,6 +163,7 @@ class AgentGuard:
         self.integration_id = str(integration_id)[:128]
         self.surface = str(surface)[:64]
         self.correlation_id = str(correlation_id)[:128] if correlation_id else None
+        self.delegation_token = delegation_token or os.getenv("AGENTGUARD_DELEGATION_TOKEN")
         self._event_sender: SpanSender | None = None
 
         self.max_budget = max(0.0, float(max_budget))
@@ -1415,6 +1417,31 @@ class AgentGuard:
         span.taint_level = taint_level
         span.risk_score = decision.risk_score
 
+    def _verify_delegated_scope(self, tool_name: str) -> None:
+        """Verify a child agent's signed, revocable authority before tool execution."""
+        if not self.delegation_token:
+            return
+        if not self.api_key:
+            raise SecurityException("AgentGuard DENY: delegation requires an authenticated agent API key")
+        scope = "tool." + str(tool_name).strip()
+        try:
+            response = requests.post(
+                f"{self.collector_url}/api/governance/delegations/verify",
+                headers={"X-API-Key": self.api_key},
+                json={"delegation_token": self.delegation_token, "scope": scope},
+                timeout=self.collector_timeout,
+            )
+            if response.status_code != 200 or not response.json().get("authorized"):
+                raise SecurityException(
+                    f"AgentGuard DENY: delegated authority does not permit {scope}"
+                )
+        except SecurityException:
+            raise
+        except Exception as exc:
+            raise SecurityException(
+                "AgentGuard DENY: delegated authority could not be verified; refusing execution"
+            ) from exc
+
     def _execute_guarded_tool(
         self,
         tool_name: str,
@@ -1423,6 +1450,7 @@ class AgentGuard:
     ):
         self._ensure_connected()
         self._refresh_runtime_mode()
+        self._verify_delegated_scope(tool_name)
 
         span_id = uuid7()
         start = time.time()
