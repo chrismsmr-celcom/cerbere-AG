@@ -147,6 +147,13 @@ class DelegationRegistry:
         org_id=None,
     ):
         _ensure_migrated()
+        identifier = (
+            str(delegation_id).strip()
+            if delegation_id is not None
+            else str(uuid.uuid4())
+        )
+        if not identifier:
+            raise DelegationError("Delegation ID must not be empty")
         scopes = {str(s).strip() for s in (scopes or ()) if str(s).strip()}
         if (
             not tenant_id
@@ -193,7 +200,6 @@ class DelegationRegistry:
                     raise DelegationError("Child scopes exceed parent authority")
                 if expires > p.expires_at:
                     raise DelegationError("Child delegation cannot outlive its parent")
-            identifier = delegation_id or str(uuid.uuid4())
             self._execute(
                 conn,
                 "INSERT INTO agent_delegations (delegation_id,tenant_id,parent_agent_id,child_agent_id,scopes,expires_at,created_at,parent_delegation_id,revoked_at,org_id) VALUES (?,?,?,?,?,?,?,?,NULL,?)",
