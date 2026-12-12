@@ -66,7 +66,7 @@ def test_sdk_checks_that_agent_is_not_delegated_even_without_a_token(monkeypatch
     monkeypatch.setattr("agentguard.sdk.requests.post", post)
     guard = AgentGuard(
         collector_url="https://collector.example",
-        api_key="child-agent-api-key",
+        api_key="ag_ten_org_agt_0123456789abcdef0123456789abcdef",
     )
     with pytest.raises(SecurityException, match="does not permit"):
         guard._verify_delegated_scope("delete_database")
@@ -82,7 +82,7 @@ def test_sdk_root_agent_is_verified_without_a_delegation_token(monkeypatch):
     monkeypatch.setattr("agentguard.sdk.requests.post", post)
     guard = AgentGuard(
         collector_url="https://collector.example",
-        api_key="root-agent-api-key",
+        api_key="ag_ten_org_agt_abcdef0123456789abcdef0123456789",
     )
     guard._verify_delegated_scope("read_file")
     assert captured["json"] == {"scope": "tool.read_file"}
