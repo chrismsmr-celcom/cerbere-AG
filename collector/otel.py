@@ -67,8 +67,15 @@ def configure_flask_telemetry(app) -> bool:
                 _provider = provider
 
             if not app.extensions.get("cerbere_otel_instrumented"):
+                def redact_request_metadata(span, environ):
+                    # Query strings can contain credentials or customer data.
+                    if span and span.is_recording():
+                        span.set_attribute("url.query", "[REDACTED]")
+                        span.set_attribute("http.target", environ.get("PATH_INFO", "/"))
+
                 FlaskInstrumentor().instrument_app(
                     app,
+                    request_hook=redact_request_metadata,
                     excluded_urls=os.getenv(
                         "AGENTGUARD_OTEL_EXCLUDED_URLS",
                         r"/health,/healthz,/ready",
