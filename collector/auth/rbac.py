@@ -126,10 +126,19 @@ def require_permission(permission: str):
             try:
                 from agentguard.identity import role_has_permission
 
-                if not role_has_permission(
-                    identity.role,
-                    permission,
-                ):
+                # Tenant/org overrides are persisted and take precedence over
+                # the built-in role matrix. Database errors fail closed.
+                from collector.governance import permission_override
+
+                override = permission_override(
+                    identity.tenant_id, identity.org_id,
+                    getattr(identity.role, "value", identity.role), permission,
+                )
+                allowed = (
+                    override if override is not None
+                    else role_has_permission(identity.role, permission)
+                )
+                if not allowed:
                     return jsonify(
                         {
                             "error": "Forbidden",
