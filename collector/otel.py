@@ -57,8 +57,9 @@ def configure_flask_telemetry(app) -> bool:
                         ],
                     }
                 )
+                # Let the exporter resolve trace-specific and generic OTLP
+                # environment variables; generic endpoints gain /v1/traces.
                 exporter = OTLPSpanExporter(
-                    endpoint=endpoint,
                     timeout=float(os.getenv("OTEL_EXPORTER_OTLP_TIMEOUT", "10")),
                 )
                 provider = TracerProvider(resource=resource)
@@ -68,15 +69,20 @@ def configure_flask_telemetry(app) -> bool:
 
             if not app.extensions.get("cerbere_otel_instrumented"):
 
-                def redact_request_metadata(span, environ):
+                def redact_request_metadata(span, status, response_headers):
+                    # Run after Flask instrumentation has populated HTTP attributes.
                     # Query strings can contain credentials or customer data.
                     if span and span.is_recording():
-                        span.set_attribute("url.query", "[REDACTED]")
-                        span.set_attribute("http.target", environ.get("PATH_INFO", "/"))
+                        attributes = span.attributes or {}
+                        target = attributes.get("http.target")
+                        if isinstance(target, str):
+                            span.set_attribute("http.target", target.split("?", 1)[0])
+                        if "url.query" in attributes:
+                            span.set_attribute("url.query", "[REDACTED]")
 
                 FlaskInstrumentor().instrument_app(
                     app,
-                    request_hook=redact_request_metadata,
+                    response_hook=redact_request_metadata,
                     excluded_urls=os.getenv(
                         "AGENTGUARD_OTEL_EXCLUDED_URLS",
                         r"/health,/healthz,/ready",
