@@ -55,3 +55,32 @@ def test_sdk_fails_closed_when_delegation_verification_is_unavailable(monkeypatc
     )
     with pytest.raises(SecurityException, match="could not be verified"):
         guard._verify_delegated_scope("read_file")
+
+
+def test_sdk_checks_that_agent_is_not_delegated_even_without_a_token(monkeypatch):
+    captured = {}
+    def post(url, **kwargs):
+        captured.update(kwargs)
+        return Response(403, {"authorized": False, "error": "Delegated agent must present its signed authority token"})
+    monkeypatch.setattr("agentguard.sdk.requests.post", post)
+    guard = AgentGuard(
+        collector_url="https://collector.example",
+        api_key="child-agent-api-key",
+    )
+    with pytest.raises(SecurityException, match="does not permit"):
+        guard._verify_delegated_scope("delete_database")
+    assert captured["json"] == {"scope": "tool.delete_database"}
+
+
+def test_sdk_root_agent_is_verified_without_a_delegation_token(monkeypatch):
+    captured = {}
+    def post(url, **kwargs):
+        captured.update(kwargs)
+        return Response(200, {"authorized": True, "delegated": False})
+    monkeypatch.setattr("agentguard.sdk.requests.post", post)
+    guard = AgentGuard(
+        collector_url="https://collector.example",
+        api_key="root-agent-api-key",
+    )
+    guard._verify_delegated_scope("read_file")
+    assert captured["json"] == {"scope": "tool.read_file"}
