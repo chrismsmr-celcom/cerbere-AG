@@ -39,6 +39,11 @@ export default function Governance() {
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['governance', 'rbac'] }); qc.invalidateQueries({ queryKey: ['governance', 'audit'] }); toast('Permission override saved') },
     onError: (e: Error) => toast(e.message, 'error'),
   })
+  const reset = useMutation({
+    mutationFn: (item: { role: string; permission: string }) => post('/api/governance/rbac/reset', item),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['governance', 'rbac'] }); qc.invalidateQueries({ queryKey: ['governance', 'audit'] }); toast('Permission override reset to the built-in role matrix') },
+    onError: (e: Error) => toast(e.message, 'error'),
+  })
   const revoke = useMutation({
     mutationFn: (id: string) => post(`/api/governance/delegations/${encodeURIComponent(id)}/revoke`, {}),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['governance'] }); toast('Delegation tree revoked') },
@@ -94,7 +99,7 @@ export default function Governance() {
         <Field label="Access"><Select value={allowed} onChange={(e) => setAllowed(e.target.value)} options={[{ value: 'true', label: 'Allow' }, { value: 'false', label: 'Deny' }]} /></Field>
         <div className="flex items-end"><Button variant="primary" disabled={save.isPending} onClick={() => save.mutate()}>Save override</Button></div>
       </div>
-      {rows.length > 0 && <div className="overflow-x-auto border-t border-line"><table className="w-full text-left text-[13px]"><thead className="text-faint"><tr>{['Role', 'Permission', 'Effect', 'Updated by', 'Updated'].map((h) => <th key={h} className="px-4 py-2 font-normal">{h}</th>)}</tr></thead><tbody>{rows.map((r) => <tr key={r.role + r.permission} className="border-t border-line/60"><td className="px-4 py-2">{r.role}</td><td className="px-4 py-2 font-mono text-[12px]">{r.permission}</td><td className="px-4 py-2">{r.allowed ? 'Allow' : 'Deny'}</td><td className="px-4 py-2 text-dim">{r.updated_by}</td><td className="px-4 py-2 text-dim">{stamp(r.updated_at)}</td></tr>)}</tbody></table></div>}
+      {rows.length > 0 && <div className="overflow-x-auto border-t border-line"><table className="w-full text-left text-[13px]"><thead className="text-faint"><tr>{['Role', 'Permission', 'Effect', 'Updated by', 'Updated', ''].map((h) => <th key={h} className="px-4 py-2 font-normal">{h}</th>)}</tr></thead><tbody>{rows.map((r) => <tr key={r.role + r.permission} className="border-t border-line/60"><td className="px-4 py-2">{r.role}</td><td className="px-4 py-2 font-mono text-[12px]">{r.permission}</td><td className="px-4 py-2">{r.allowed ? 'Allow' : 'Deny'}</td><td className="px-4 py-2 text-dim">{r.updated_by}</td><td className="px-4 py-2 text-dim">{stamp(r.updated_at)}</td><td className="px-4 py-2"><Button disabled={reset.isPending} onClick={() => reset.mutate({ role: r.role, permission: r.permission })}>Reset</Button></td></tr>)}</tbody></table></div>}
       <p className="px-4 pb-3 text-[12px] text-faint">Overrides are scoped to the current tenant and organization. Only a human tenant admin can change them. No override means the built-in role matrix applies.</p>
     </Panel>
     <Panel title="Governance audit events">
