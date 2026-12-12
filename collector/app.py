@@ -54,6 +54,11 @@ def create_app() -> Flask:
         static_url_path="/static",
     )
 
+    # Optional OpenTelemetry export is isolated from policy enforcement.
+    from collector.otel import configure_flask_telemetry
+
+    configure_flask_telemetry(app)
+
     # ==========================================================
     # ENVIRONMENT
     # ==========================================================
