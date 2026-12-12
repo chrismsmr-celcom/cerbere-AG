@@ -295,27 +295,33 @@ class DelegationRegistry:
                 tenant_id = owner[0]
             rows = self._execute(
                 conn,
-                "SELECT delegation_id,parent_delegation_id FROM agent_delegations WHERE tenant_id=?",
+                "SELECT delegation_id,parent_delegation_id,revoked_at FROM agent_delegations WHERE tenant_id=?",
                 (tenant_id,),
             ).fetchall()
             root = self._execute(
                 conn,
-                "SELECT delegation_id FROM agent_delegations WHERE delegation_id=? AND tenant_id=?",
+                "SELECT delegation_id,revoked_at FROM agent_delegations WHERE delegation_id=? AND tenant_id=?",
                 (delegation_id, tenant_id),
             ).fetchone()
-            if not root:
+            if not root or root[1] is not None:
                 return False if legacy_result else []
             children = {}
-            for child, parent in rows:
+            active_ids = set()
+            for child, parent, revoked_at in rows:
                 if parent:
                     children.setdefault(parent, []).append(child)
+                if revoked_at is None:
+                    active_ids.add(child)
             revoked = []
             pending = [delegation_id]
+            visited = set()
             while pending:
                 current = pending.pop()
-                if current in revoked:
+                if current in visited:
                     continue
-                revoked.append(current)
+                visited.add(current)
+                if current in active_ids:
+                    revoked.append(current)
                 pending.extend(children.get(current, []))
             now = time.time()
             for item in revoked:
