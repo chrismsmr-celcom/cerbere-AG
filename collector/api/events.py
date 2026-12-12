@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 
 from flask import current_app, g, jsonify, request
 
@@ -76,7 +77,7 @@ def receive_agent_event():
                 or claims.get("child_agent_id") != str(agent_id)
                 or delegation["child_agent_id"] != str(agent_id)
                 or delegation["revoked_at"] is not None
-                or delegation["expires_at"] <= __import__("time").time()
+                or delegation["expires_at"] <= time.time()
             ):
                 return jsonify({"error": "Invalid, expired or revoked delegation"}), 403
             payload["parent_agent_id"] = delegation["parent_agent_id"]
