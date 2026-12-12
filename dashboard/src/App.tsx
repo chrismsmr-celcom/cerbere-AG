@@ -12,6 +12,7 @@ import Flow from './pages/Flow'
 import AgentGraph from './pages/AgentGraph'
 import RiskLatency from './pages/RiskLatency'
 import Compliance from './pages/Compliance'
+import Governance from './pages/Governance'
 import Settings from './pages/Settings'
 
 const client = new QueryClient({
@@ -35,6 +36,7 @@ export default function App() {
               <Route path="graph" element={<AgentGraph />} />
               <Route path="risk" element={<RiskLatency />} />
               <Route path="compliance" element={<Compliance />} />
+              <Route path="governance" element={<Governance />} />
               <Route path="settings" element={<Settings />} />
               <Route path="*" element={<Overview />} />
             </Route>
