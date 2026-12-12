@@ -145,7 +145,8 @@ class DelegationRegistry:
         *,
         parent_delegation_id=None,
         org_id=None,
-    ):        _ensure_migrated()
+    ):
+        _ensure_migrated()
         scopes = {str(s).strip() for s in (scopes or ()) if str(s).strip()}
         if (
             not tenant_id
