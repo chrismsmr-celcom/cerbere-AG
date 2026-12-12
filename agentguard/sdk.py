@@ -164,6 +164,7 @@ class AgentGuard:
         self.surface = str(surface)[:64]
         self.correlation_id = str(correlation_id)[:128] if correlation_id else None
         self.delegation_token = delegation_token or os.getenv("AGENTGUARD_DELEGATION_TOKEN")
+        self.delegation_id = os.getenv("AGENTGUARD_DELEGATION_ID")
         self._event_sender: SpanSender | None = None
 
         self.max_budget = max(0.0, float(max_budget))
@@ -1418,6 +1419,60 @@ class AgentGuard:
     ) -> None:
         span.taint_level = taint_level
         span.risk_score = decision.risk_score
+
+    def delegate_agent(
+        self,
+        child_agent_id: str,
+        scopes: list[str],
+        ttl_seconds: int = 900,
+    ) -> dict[str, Any]:
+        """Issue a least-privilege delegation and return the child's bootstrap environment."""
+        if not self.api_key:
+            raise SecurityException("AgentGuard DENY: an authenticated agent API key is required to delegate")
+        if not isinstance(child_agent_id, str) or not child_agent_id.strip():
+            raise ValueError("child_agent_id is required")
+        if not isinstance(scopes, list) or not scopes:
+            raise ValueError("At least one delegated scope is required")
+        body: dict[str, Any] = {
+            "child_agent_id": child_agent_id.strip(),
+            "scopes": scopes,
+            "ttl_seconds": ttl_seconds,
+        }
+        if self.delegation_token:
+            if not self.delegation_id:
+                raise SecurityException(
+                    "AgentGuard DENY: AGENTGUARD_DELEGATION_ID is required for nested delegation"
+                )
+            body["parent_delegation_id"] = self.delegation_id
+        try:
+            response = requests.post(
+                f"{self.collector_url}/api/governance/delegations",
+                headers=self._headers(),
+                json=body,
+                timeout=self.collector_timeout,
+            )
+            if response.status_code != 201:
+                raise SecurityException(
+                    "AgentGuard DENY: collector refused delegated authority"
+                )
+            payload = response.json()
+            delegation = payload["delegation"]
+            token = payload["delegation_token"]
+            return {
+                "delegation": delegation,
+                "delegation_token": token,
+                "child_environment": {
+                    "AGENTGUARD_AGENT_ID": child_agent_id.strip(),
+                    "AGENTGUARD_DELEGATION_TOKEN": token,
+                    "AGENTGUARD_DELEGATION_ID": delegation["delegation_id"],
+                },
+            }
+        except SecurityException:
+            raise
+        except Exception as exc:
+            raise SecurityException(
+                "AgentGuard DENY: delegated authority could not be issued"
+            ) from exc
 
     def _verify_delegated_scope(self, tool_name: str) -> None:
         """Verify a child agent's signed, revocable authority before tool execution."""
