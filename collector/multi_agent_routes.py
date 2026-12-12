@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import json
 import time
-from functools import wraps
 import uuid
+from functools import wraps
 
 from flask import Blueprint, jsonify, request
 
@@ -20,6 +20,7 @@ registry = DelegationRegistry()
 
 def _require_auth(view):
     """Flask view decorator backed by the auth package's boolean check."""
+
     @wraps(view)
     def wrapped(*args, **kwargs):
         from collector import auth as auth_package
