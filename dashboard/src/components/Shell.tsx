@@ -7,6 +7,7 @@ import {
   Crosshair,
   FileCheck2,
   Gauge,
+  GitBranch,
   LayoutDashboard,
   LifeBuoy,
   Moon,
@@ -65,6 +66,7 @@ function useNav(): { group: string; items: Item[] }[] {
         { to: '/approvals', path: '/approvals', label: 'Approvals', icon: <ShieldCheck size={16} />, badge: pending },
         { to: '/agents', path: '/agents', label: 'Agents', icon: <Bot size={16} /> },
         { to: '/compliance', path: '/compliance', label: 'Compliance', icon: <FileCheck2 size={16} /> },
+        { to: '/governance', path: '/governance', label: 'Governance', icon: <GitBranch size={16} /> },
         { to: '/settings', path: '/settings', label: 'Settings', icon: <Settings size={16} /> },
       ],
     },
@@ -88,6 +90,7 @@ const TITLES: Record<string, string> = {
   '/graph': 'Agent graph',
   '/risk': 'Risk vs latency',
   '/compliance': 'Compliance',
+  '/governance': 'Governance',
   '/settings': 'Settings',
 }
 
