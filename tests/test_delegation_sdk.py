@@ -86,3 +86,37 @@ def test_sdk_root_agent_is_verified_without_a_delegation_token(monkeypatch):
     )
     guard._verify_delegated_scope("read_file")
     assert captured["json"] == {"scope": "tool.read_file"}
+
+
+def test_sdk_delegate_agent_returns_child_bootstrap_environment(monkeypatch):
+    payload = {
+        "delegation": {"delegation_id": "dlg_child_1", "child_agent_id": "agent-child"},
+        "delegation_token": "signed-child-token",
+    }
+    captured = {}
+    def post(url, **kwargs):
+        captured["url"] = url
+        captured.update(kwargs)
+        return Response(201, payload)
+    monkeypatch.setattr("agentguard.sdk.requests.post", post)
+    guard = AgentGuard(
+        collector_url="https://collector.example",
+        api_key="parent-agent-key",
+    )
+    result = guard.delegate_agent("agent-child", ["tool.read_file"], 600)
+    assert captured["url"].endswith("/api/governance/delegations")
+    assert result["child_environment"] == {
+        "AGENTGUARD_AGENT_ID": "agent-child",
+        "AGENTGUARD_DELEGATION_TOKEN": "signed-child-token",
+        "AGENTGUARD_DELEGATION_ID": "dlg_child_1",
+    }
+
+
+def test_sdk_nested_delegation_requires_parent_delegation_id(monkeypatch):
+    guard = AgentGuard(
+        collector_url="https://collector.example",
+        api_key="child-agent-key",
+        delegation_token="signed-parent-token",
+    )
+    with pytest.raises(SecurityException, match="AGENTGUARD_DELEGATION_ID"):
+        guard.delegate_agent("grandchild", ["tool.read_file"])
