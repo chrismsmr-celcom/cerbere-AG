@@ -203,6 +203,55 @@ def _macos_command(argv: Sequence[str], workspace: Path) -> tuple[list[str], str
     return [sandbox, "-f", profile_path, *argv], f"macos-sandbox-exec:{profile_path}"
 
 
+def _windows_command(argv: Sequence[str], workspace: Path) -> tuple[list[str], str]:
+    """Run Windows-hosted CLI commands in a disposable Linux container.
+
+    Docker Desktop's Linux VM supplies the isolation boundary. The container
+    has no network, a read-only root filesystem, and only the workspace bind
+    mounted writable. The selected image must contain the requested executable.
+    """
+    docker = shutil.which("docker")
+    if not docker:
+        raise RuntimeError(
+            "Windows required isolation needs Docker Desktop with the Linux container engine and docker on PATH"
+        )
+    image = os.getenv("AGENTGUARD_CLI_SANDBOX_IMAGE", "alpine:3.20").strip()
+    if not image or image.startswith("-"):
+        raise RuntimeError("AGENTGUARD_CLI_SANDBOX_IMAGE must be a valid image reference")
+    return (
+        [
+            docker,
+            "run",
+            "--rm",
+            "--pull=missing",
+            "--network",
+            "none",
+            "--read-only",
+            "--tmpfs",
+            "/tmp:rw,noexec,nosuid,size=64m",
+            "--mount",
+            f"type=bind,source={workspace},target=/workspace",
+            "--workdir",
+            "/workspace",
+            "--cap-drop",
+            "ALL",
+            "--security-opt",
+            "no-new-privileges",
+            "--pids-limit",
+            "128",
+            "--memory",
+            "1g",
+            "--cpus",
+            "2",
+            "--user",
+            "0:0",
+            image,
+            *argv,
+        ],
+        "windows-docker-linux-container",
+    )
+
+
 def isolated_command(
     argv: Sequence[str], workspace: Path, mode: str
 ) -> tuple[list[str], str]:
@@ -213,10 +262,7 @@ def isolated_command(
     if sys.platform == "darwin":
         return _macos_command(argv, workspace)
     if os.name == "nt":
-        raise RuntimeError(
-            "Windows filesystem/network isolation backend is not yet implemented. "
-            "Required isolation fails closed; use --isolation off only in a disposable environment."
-        )
+        return _windows_command(argv, workspace)
     raise RuntimeError(f"No isolation backend for platform: {sys.platform}")
 
 
@@ -258,6 +304,13 @@ def execute(
             "Outbound networking is disabled in required isolation; destination-aware egress proxy is not implemented"
         )
     command, backend = isolated_command(argv, root, isolation)
+    cidfile: str | None = None
+    if backend == "windows-docker-linux-container":
+        with tempfile.NamedTemporaryFile(
+            "w", suffix=".cid", delete=False, encoding="utf-8"
+        ) as handle:
+            cidfile = handle.name
+        command[2:2] = ["--cidfile", cidfile]
     env = {
         key: value
         for key, value in os.environ.items()
@@ -290,6 +343,19 @@ def execute(
         return process.wait(timeout=max(1.0, min(float(timeout), 3600.0)))
     except subprocess.TimeoutExpired:
         if os.name == "nt":
+            if cidfile:
+                try:
+                    container_id = Path(cidfile).read_text(encoding="utf-8").strip()
+                    if container_id:
+                        subprocess.run(
+                            ["docker", "kill", container_id],
+                            stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL,
+                            check=False,
+                            timeout=10,
+                        )
+                except (OSError, subprocess.SubprocessError):
+                    pass
             subprocess.run(
                 ["taskkill", "/PID", str(process.pid), "/T", "/F"],
                 stdout=subprocess.DEVNULL,
@@ -311,3 +377,5 @@ def execute(
     finally:
         if backend.startswith("macos-sandbox-exec:"):
             Path(backend.split(":", 1)[1]).unlink(missing_ok=True)
+        if cidfile:
+            Path(cidfile).unlink(missing_ok=True)
