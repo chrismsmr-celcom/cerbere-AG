@@ -21,7 +21,7 @@ Self-hosted. Framework-independent. Built for MCP and existing agent stacks.
 [![Apache-2.0](https://img.shields.io/badge/Apache--2.0-core-4c9a6a?style=flat-square)](LICENSE)
 ![MCP Ready](https://img.shields.io/badge/MCP-Ready-0b0b0c?style=flat-square)
 [![PyPI](https://img.shields.io/pypi/v/cerbere-ag?style=flat-square&color=e8845a&label=pypi)](https://pypi.org/project/cerbere-ag/)
-[![Tests](https://img.shields.io/github/actions/workflow/status/chrismsmr-celcom/cerbere-AG/ci.yml?style=flat-square&label=tests)](https://github.com/chrismsmr-celcom/cerbere-AG/actions/workflows/ci.yml)
+[![Tests](https://img.shields.io/github/actions/workflow/status/christopherdikesa/cerbere-AG/ci.yml?style=flat-square&label=tests)](https://github.com/christopherdikesa/cerbere-AG/actions/workflows/ci.yml)
 
 </div>
 
@@ -49,7 +49,7 @@ Self-hosted. Framework-independent. Built for MCP and existing agent stacks.
 <p align="center">
 
 ```bash
-git clone https://github.com/chrismsmr-celcom/cerbere-AG.git && cd cerbere-AG
+git clone https://github.com/christopherdikesa/cerbere-AG.git && cd cerbere-AG
 ./scripts/selfhost-init.sh        # writes .env with random secrets
 docker compose pull
 docker compose up -d              # prebuilt collector + dashboard + PostgreSQL + Redis
@@ -98,7 +98,7 @@ When agents work together, trust must extend across the relationship — not sto
 - **Revocation:** withdrawing authority must also invalidate dependent delegations.
 - **Lineage:** preserve who delegated what, which agent acted, and which data or decision flowed between them.
 
-These multi-agent delegation capabilities are part of the architecture being built; they are **not yet shipped**. Today, Cerbere provides the existing identity foundation, runtime controls, signed decisions, taint tracking and audit evidence. See the roadmap for the work still ahead.
+These multi-agent delegation capabilities are shipped: Cerbere supports scoped parent-to-child delegation, expiry limits, identity-bound runtime authorization, cascading revocation, cross-agent data lineage and audited RBAC overrides. See [Multi-Agent Security](docs/multi-agent-security.md) for the implementation details and limitations.
 
 ## What Cerbere controls
 
