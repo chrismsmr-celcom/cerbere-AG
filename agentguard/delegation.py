@@ -136,18 +136,17 @@ class DelegationRegistry:
 
     def grant(
         self,
-        *,
-        tenant_id,
-        parent_agent_id,
-        child_agent_id,
-        scopes,
-        ttl_seconds,
-        parent_delegation_id=None,
         delegation_id=None,
+        tenant_id=None,
+        parent_agent_id=None,
+        child_agent_id=None,
+        scopes=None,
+        ttl_seconds=None,
+        *,
+        parent_delegation_id=None,
         org_id=None,
-    ):
-        _ensure_migrated()
-        scopes = {str(s).strip() for s in scopes if str(s).strip()}
+    ):        _ensure_migrated()
+        scopes = {str(s).strip() for s in (scopes or ()) if str(s).strip()}
         if (
             not tenant_id
             or not parent_agent_id
@@ -159,7 +158,7 @@ class DelegationRegistry:
             )
         if not scopes or len(scopes) > 64 or any(len(s) > 256 for s in scopes):
             raise DelegationError("Delegation requires 1–64 valid scopes")
-        if ttl_seconds < 1 or ttl_seconds > 30 * 86400:
+        if ttl_seconds is None or ttl_seconds < 1 or ttl_seconds > 30 * 86400:
             raise DelegationError("TTL must be between 1 second and 30 days")
         now = time.time()
         expires = now + float(ttl_seconds)
@@ -278,10 +277,21 @@ class DelegationRegistry:
         finally:
             conn.close()
 
-    def revoke(self, delegation_id, *, tenant_id):
+    def revoke(self, delegation_id, tenant_id=None):
+        """Revoke a grant and descendants; legacy calls retain a boolean result."""
         _ensure_migrated()
+        legacy_result = tenant_id is None
         conn = _get_conn()
         try:
+            if tenant_id is None:
+                owner = self._execute(
+                    conn,
+                    "SELECT tenant_id FROM agent_delegations WHERE delegation_id=?",
+                    (delegation_id,),
+                ).fetchone()
+                if not owner:
+                    return False
+                tenant_id = owner[0]
             rows = self._execute(
                 conn,
                 "SELECT delegation_id,parent_delegation_id FROM agent_delegations WHERE tenant_id=?",
@@ -293,7 +303,7 @@ class DelegationRegistry:
                 (delegation_id, tenant_id),
             ).fetchone()
             if not root:
-                return []
+                return False if legacy_result else []
             children = {}
             for child, parent in rows:
                 if parent:
@@ -314,7 +324,7 @@ class DelegationRegistry:
                     (now, item, tenant_id),
                 )
             conn.commit()
-            return revoked
+            return bool(revoked) if legacy_result else revoked
         except Exception:
             conn.rollback()
             raise
