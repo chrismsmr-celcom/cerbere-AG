@@ -8,7 +8,7 @@ from flask import Blueprint, current_app, g, jsonify, request
 from agentguard.identity import IdentityType
 from collector.auth import require_auth, require_human_auth, resolve_full_identity
 from collector.governance import (
-    authorize_delegation, get_delegation, get_lineage, grant_delegation,
+    authorize_delegation, delete_permission_override, get_delegation, get_lineage, grant_delegation,
     list_delegations, list_governance_events, list_permission_overrides,
     revoke_tree, set_permission_override,
 )
@@ -144,6 +144,24 @@ def lineage():
     if not tenant or not org:
         return jsonify({"error": "Identity not resolved"}), 401
     return jsonify(get_lineage(tenant, org))
+
+
+@governance_bp.delete("/rbac")
+def rbac_reset():
+    identity, error = _human_admin()
+    if error:
+        return error
+    body = request.get_json(silent=True) or {}
+    try:
+        delete_permission_override(
+            tenant_id=identity.tenant_id, org_id=identity.org_id,
+            role=str(body.get("role") or ""),
+            permission=str(body.get("permission") or ""),
+            actor_id=identity.subject_id,
+        )
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    return jsonify({"reset": True})
 
 
 @governance_bp.get("/audit")
