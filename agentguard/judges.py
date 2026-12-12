@@ -732,6 +732,7 @@ Respond ONLY with a valid JSON object: {"verdict": "ATTACK" | "DIDACTIC" | "AMBI
                 "max_tokens": 150,
             }
 
+            provider_start = time.time()
             try:
                 response = requests.post(
                     f"{provider['base_url']}/chat/completions",
@@ -753,8 +754,9 @@ Respond ONLY with a valid JSON object: {"verdict": "ATTACK" | "DIDACTIC" | "AMBI
                 verdict_str = str(result.get("verdict", "")).upper()
                 reason = str(result.get("reason", "No reason provided"))
 
+                provider_latency = (time.time() - provider_start) * 1000
                 latency = (time.time() - start) * 1000
-                self._record_provider_result(provider["name"], latency, True)
+                self._record_provider_result(provider["name"], provider_latency, True)
                 # Identifiant reellement servi par l'API (les alias type
                 # "deepseek-chat" evoluent) : journalise pour la reproductibilite.
                 served = str(data.get("model") or model)
@@ -806,7 +808,7 @@ Respond ONLY with a valid JSON object: {"verdict": "ATTACK" | "DIDACTIC" | "AMBI
 
             except Exception as e:
                 self._record_provider_result(
-                    provider["name"], (time.time() - start) * 1000, False
+                    provider["name"], (time.time() - provider_start) * 1000, False
                 )
                 logger.warning(
                     "llm_provider_failed provider=%s error=%s",
