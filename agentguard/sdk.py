@@ -508,6 +508,8 @@ class AgentGuard:
 
         if self.api_key:
             headers["X-API-Key"] = self.api_key
+        if self.delegation_token:
+            headers["X-Agent-Delegation"] = self.delegation_token
 
         return headers
 
