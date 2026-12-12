@@ -4,6 +4,7 @@ No telemetry is exported unless AGENTGUARD_OTEL_ENABLED=true. Export contains
 span attributes and request metadata, never request bodies, prompts, tool
 arguments, credentials, or response payloads.
 """
+
 from __future__ import annotations
 
 import os
@@ -20,7 +21,10 @@ def configure_flask_telemetry(app) -> bool:
     """Configure OTLP tracing once per process and instrument this Flask app."""
     global _provider
     if os.getenv("AGENTGUARD_OTEL_ENABLED", "false").strip().lower() not in {
-        "1", "true", "yes", "on"
+        "1",
+        "true",
+        "yes",
+        "on",
     }:
         return False
 
@@ -48,9 +52,9 @@ def configure_flask_telemetry(app) -> bool:
                         "service.name": os.getenv(
                             "OTEL_SERVICE_NAME", "cerbere-collector"
                         ),
-                        "service.version": os.getenv(
-                            "AGENTGUARD_VERSION", "unknown"
-                        )[:64],
+                        "service.version": os.getenv("AGENTGUARD_VERSION", "unknown")[
+                            :64
+                        ],
                     }
                 )
                 exporter = OTLPSpanExporter(
