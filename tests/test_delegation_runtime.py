@@ -77,6 +77,7 @@ def test_delegated_sdk_denies_revoked_scope(monkeypatch):
 
 
 def test_root_sdk_also_checks_server_side_delegation_requirement(monkeypatch):
+    monkeypatch.setenv("AGENTGUARD_DELEGATION_ENFORCEMENT", "true")
     monkeypatch.delenv("AGENTGUARD_PARENT_AGENT_ID", raising=False)
     monkeypatch.delenv("AGENTGUARD_DELEGATION_ID", raising=False)
     captured = {}
@@ -112,3 +113,15 @@ def test_uncredentialed_local_sdk_mode_does_not_claim_delegated_authority(monkey
 
     monkeypatch.setattr("agentguard.sdk.requests.post", unexpected_post)
     AgentGuard._verify_delegated_tool_scope(OfflineGuard(), "Read")
+
+
+def test_root_sdk_preserves_legacy_behavior_when_enforcement_is_disabled(monkeypatch):
+    monkeypatch.setenv("AGENTGUARD_DELEGATION_ENFORCEMENT", "false")
+    monkeypatch.delenv("AGENTGUARD_PARENT_AGENT_ID", raising=False)
+    monkeypatch.delenv("AGENTGUARD_DELEGATION_ID", raising=False)
+
+    def unexpected_post(*args, **kwargs):
+        raise AssertionError("disabled root enforcement must not call the collector")
+
+    monkeypatch.setattr("agentguard.sdk.requests.post", unexpected_post)
+    AgentGuard._verify_delegated_tool_scope(DummyGuard(), "Read")
