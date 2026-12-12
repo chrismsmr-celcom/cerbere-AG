@@ -28,5 +28,6 @@ def test_empty_command_is_denied():
 def test_allows_shell_script_file_for_os_sandboxing():
     assert inspect_command(["bash", "scripts/check.sh"])["decision"] == "ALLOW"
 
+
 def test_denies_powershell_encoded_command():
     assert inspect_command(["pwsh", "-EncodedCommand", "YQ=="])["decision"] == "DENY"

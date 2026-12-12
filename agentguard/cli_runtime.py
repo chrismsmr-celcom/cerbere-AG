@@ -4,6 +4,7 @@ Policy evaluation is shared with DecisionEngine and HostSecurityPolicy.
 OS containment is only claimed when a native backend is active. Required
 isolation fails closed when the platform cannot provide the requested control.
 """
+
 from __future__ import annotations
 
 import os
@@ -12,9 +13,9 @@ import signal
 import subprocess
 import sys
 import tempfile
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from collections.abc import Sequence
 
 from agentguard.decision_engine import DecisionEngine, DecisionRequest
 from agentguard.egress import evaluate_egress
@@ -67,53 +68,109 @@ def evaluate_runtime(
     for value in _path_arguments(argv):
         path = Path(value).expanduser()
         if path.is_absolute() and not _is_within(path, workspace_path):
-            return RuntimeDecision(False, (f"Filesystem path escapes workspace: {value}",),
-                                   {"decision": "block"}, "none")
-        if not path.is_absolute() and not _is_within(workspace_path / path, workspace_path):
-            return RuntimeDecision(False, (f"Filesystem path escapes workspace: {value}",),
-                                   {"decision": "block"}, "none")
+            return RuntimeDecision(
+                False,
+                (f"Filesystem path escapes workspace: {value}",),
+                {"decision": "block"},
+                "none",
+            )
+        if not path.is_absolute() and not _is_within(
+            workspace_path / path, workspace_path
+        ):
+            return RuntimeDecision(
+                False,
+                (f"Filesystem path escapes workspace: {value}",),
+                {"decision": "block"},
+                "none",
+            )
 
     executable = Path(argv[0]).name.lower()
-    network_tools = {"curl", "wget", "ssh", "scp", "sftp", "rsync", "nc", "ncat", "netcat", "socat", "ftp"}
+    network_tools = {
+        "curl",
+        "wget",
+        "ssh",
+        "scp",
+        "sftp",
+        "rsync",
+        "nc",
+        "ncat",
+        "netcat",
+        "socat",
+        "ftp",
+    }
     network_intent = executable in network_tools or any(
         token.startswith(("http://", "https://")) for token in argv
     )
-    destinations = [token for token in argv if token.startswith(("http://", "https://"))]
+    destinations = [
+        token for token in argv if token.startswith(("http://", "https://"))
+    ]
     for destination in destinations:
-        egress = evaluate_egress(destination, allowed_egress, denied_egress, default_allow=False)
+        egress = evaluate_egress(
+            destination, allowed_egress, denied_egress, default_allow=False
+        )
         if not egress.allowed:
-            return RuntimeDecision(False, (f"Network egress denied: {egress.reason}",),
-                                   {"decision": "block"}, "none")
+            return RuntimeDecision(
+                False,
+                (f"Network egress denied: {egress.reason}",),
+                {"decision": "block"},
+                "none",
+            )
     if network_intent and not destinations:
-        return RuntimeDecision(False, ("Network command has no explicit allowlisted destination",),
-                               {"decision": "block"}, "none")
+        return RuntimeDecision(
+            False,
+            ("Network command has no explicit allowlisted destination",),
+            {"decision": "block"},
+            "none",
+        )
     engine = DecisionEngine()
-    result = engine.evaluate(DecisionRequest(
-        agent_id=agent_id,
-        tool_name="cli.execute",
-        tool_category="network" if network_intent else "read",
-        identity_trusted=True,
-        tool_registered=True,
-        external_side_effect=network_intent,
-        irreversible=False,
-        taint_level="PUBLIC",
-        metadata={"surface": "cli", "executable": executable},
-    ))
+    result = engine.evaluate(
+        DecisionRequest(
+            agent_id=agent_id,
+            tool_name="cli.execute",
+            tool_category="network" if network_intent else "read",
+            identity_trusted=True,
+            tool_registered=True,
+            external_side_effect=network_intent,
+            irreversible=False,
+            taint_level="PUBLIC",
+            metadata={"surface": "cli", "executable": executable},
+        )
+    )
     if result.decision.value != "allow":
         return RuntimeDecision(False, tuple(result.reasons), result.to_dict(), "none")
-    return RuntimeDecision(True, tuple(host.reason for _ in [0]), result.to_dict(), "pending")
+    return RuntimeDecision(
+        True, tuple(host.reason for _ in [0]), result.to_dict(), "pending"
+    )
 
 
 def _linux_command(argv: Sequence[str], workspace: Path) -> tuple[list[str], str]:
     bwrap = shutil.which("bwrap")
     if not bwrap:
-        raise RuntimeError("Linux isolation requires bubblewrap (bwrap); install it or use --isolation off explicitly")
+        raise RuntimeError(
+            "Linux isolation requires bubblewrap (bwrap); install it or use --isolation off explicitly"
+        )
     args = [
-        bwrap, "--die-with-parent", "--new-session", "--unshare-all", "--cap-drop", "ALL",
-        "--ro-bind", "/", "/",
-        "--bind", str(workspace), str(workspace),
-        "--tmpfs", "/tmp", "--proc", "/proc", "--dev", "/dev",
-        "--chdir", str(workspace), "--",
+        bwrap,
+        "--die-with-parent",
+        "--new-session",
+        "--unshare-all",
+        "--cap-drop",
+        "ALL",
+        "--ro-bind",
+        "/",
+        "/",
+        "--bind",
+        str(workspace),
+        str(workspace),
+        "--tmpfs",
+        "/tmp",
+        "--proc",
+        "/proc",
+        "--dev",
+        "/dev",
+        "--chdir",
+        str(workspace),
+        "--",
     ]
     args.extend(argv)
     return args, "linux-bubblewrap-no-network"
@@ -122,25 +179,33 @@ def _linux_command(argv: Sequence[str], workspace: Path) -> tuple[list[str], str
 def _macos_command(argv: Sequence[str], workspace: Path) -> tuple[list[str], str]:
     sandbox = shutil.which("sandbox-exec")
     if not sandbox:
-        raise RuntimeError("macOS isolation requires sandbox-exec; refusing to claim filesystem/network isolation")
+        raise RuntimeError(
+            "macOS isolation requires sandbox-exec; refusing to claim filesystem/network isolation"
+        )
     workspace_value = str(workspace)
     if any(char in workspace_value for char in ('"', "\\", "\n", "\r")):
-        raise RuntimeError("Workspace path contains characters unsupported by the macOS sandbox profile")
+        raise RuntimeError(
+            "Workspace path contains characters unsupported by the macOS sandbox profile"
+        )
     profile = (
         "(version 1)\n(deny default)\n(allow process*)\n"
-        "(allow file-read* (subpath \"/System\") (subpath \"/usr\") "
-        "(subpath \"/bin\") (subpath \"/Library\") (subpath \"/private/var/db\") "
-        f"(subpath \"{workspace_value}\"))\n"
-        f"(allow file-write* (subpath \"{workspace_value}\") (subpath \"/private/tmp\"))\n"
+        '(allow file-read* (subpath "/System") (subpath "/usr") '
+        '(subpath "/bin") (subpath "/Library") (subpath "/private/var/db") '
+        f'(subpath "{workspace_value}"))\n'
+        f'(allow file-write* (subpath "{workspace_value}") (subpath "/private/tmp"))\n'
         "(deny network*)\n"
     )
-    with tempfile.NamedTemporaryFile("w", suffix=".sb", delete=False, encoding="utf-8") as handle:
+    with tempfile.NamedTemporaryFile(
+        "w", suffix=".sb", delete=False, encoding="utf-8"
+    ) as handle:
         handle.write(profile)
         profile_path = handle.name
     return [sandbox, "-f", profile_path, *argv], f"macos-sandbox-exec:{profile_path}"
 
 
-def isolated_command(argv: Sequence[str], workspace: Path, mode: str) -> tuple[list[str], str]:
+def isolated_command(
+    argv: Sequence[str], workspace: Path, mode: str
+) -> tuple[list[str], str]:
     if mode == "off":
         return list(argv), "disabled-by-user"
     if sys.platform.startswith("linux"):
@@ -167,11 +232,24 @@ def execute(
     if not argv:
         raise ValueError("empty command")
     root = Path(workspace).expanduser().resolve(strict=True)
-    decision = evaluate_runtime(argv, workspace=root, allowed_egress=allowed_egress,
-                                denied_egress=denied_egress)
+    decision = evaluate_runtime(
+        argv, workspace=root, allowed_egress=allowed_egress, denied_egress=denied_egress
+    )
     if not decision.allowed:
         raise PermissionError("; ".join(decision.reasons))
-    network_tools = {"curl", "wget", "ssh", "scp", "sftp", "rsync", "nc", "ncat", "netcat", "socat", "ftp"}
+    network_tools = {
+        "curl",
+        "wget",
+        "ssh",
+        "scp",
+        "sftp",
+        "rsync",
+        "nc",
+        "ncat",
+        "netcat",
+        "socat",
+        "ftp",
+    }
     network_intent = Path(argv[0]).name.lower() in network_tools or any(
         token.startswith(("http://", "https://")) for token in argv
     )
@@ -181,9 +259,25 @@ def execute(
         )
     command, backend = isolated_command(argv, root, isolation)
     env = {
-        key: value for key, value in os.environ.items()
-        if key in {"PATH", "HOME", "USER", "LOGNAME", "LANG", "LC_ALL", "LC_CTYPE",
-                   "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "USERPROFILE", "PATHEXT", "COMSPEC"}
+        key: value
+        for key, value in os.environ.items()
+        if key
+        in {
+            "PATH",
+            "HOME",
+            "USER",
+            "LOGNAME",
+            "LANG",
+            "LC_ALL",
+            "LC_CTYPE",
+            "SYSTEMROOT",
+            "WINDIR",
+            "TEMP",
+            "TMP",
+            "USERPROFILE",
+            "PATHEXT",
+            "COMSPEC",
+        }
         or key.startswith("LC_")
     }
     kwargs = {"cwd": str(root), "env": env, "shell": False}
@@ -196,8 +290,12 @@ def execute(
         return process.wait(timeout=max(1.0, min(float(timeout), 3600.0)))
     except subprocess.TimeoutExpired:
         if os.name == "nt":
-            subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"],
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+            subprocess.run(
+                ["taskkill", "/PID", str(process.pid), "/T", "/F"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=False,
+            )
         else:
             try:
                 os.killpg(process.pid, signal.SIGTERM)
@@ -207,7 +305,9 @@ def execute(
                     os.killpg(process.pid, signal.SIGKILL)
                 except ProcessLookupError:
                     pass
-        raise TimeoutError(f"Command exceeded {timeout} seconds; process group terminated")
+        raise TimeoutError(
+            f"Command exceeded {timeout} seconds; process group terminated"
+        )
     finally:
         if backend.startswith("macos-sandbox-exec:"):
             Path(backend.split(":", 1)[1]).unlink(missing_ok=True)
