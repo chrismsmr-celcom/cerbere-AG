@@ -356,6 +356,7 @@ def run_hook(
                     )
                     if changed:
                         event.metadata["result_preview"] = cloaked[:8192]
+                        event.metadata["result_redacted"] = True
                         event.metadata["configured_secret_redacted"] = True
                 if event.event_name == "postToolUse" and (
                     not inspected.safe or inspected.redacted_text != preview
@@ -363,7 +364,7 @@ def run_hook(
                 ):
                     replacement = (
                         "[Blocked by Cerbere: unsafe tool result withheld]"
-                        if not inspected.safe else inspected.redacted_text
+                        if not inspected.safe else event.metadata["result_preview"]
                     )
                     (authorize or _authorize)(event)
                     return {"updated_mcp_tool_output": replacement}, True
