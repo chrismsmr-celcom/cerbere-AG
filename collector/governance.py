@@ -309,6 +309,20 @@ def permission_override(tenant_id: str, org_id: str, role: str, permission: str)
     return None if not row else bool(row[0])
 
 
+
+def delete_permission_override(*, tenant_id: str, org_id: str, role: str,
+                               permission: str, actor_id: str) -> bool:
+    row = _run(
+        "DELETE FROM role_permission_overrides WHERE tenant_id = ? AND org_id = ? AND role = ? AND permission = ?",
+        (tenant_id, org_id, role, permission), commit=True,
+    )
+    # _run returns no rowcount for a write; read-after-delete is unnecessary
+    # for authorization, so record the reset intent in the audit stream.
+    _audit(tenant_id, org_id, actor_id, "rbac.permission_reset",
+           f"{role}:{permission}", {"role": role, "permission": permission})
+    return True
+
+
 def list_permission_overrides(tenant_id: str, org_id: str):
     rows = _run("SELECT role, permission, allowed, updated_by, updated_at FROM role_permission_overrides WHERE tenant_id = ? AND org_id = ? ORDER BY role, permission", (tenant_id, org_id), "all") or []
     return [{"role": r[0], "permission": r[1], "allowed": bool(r[2]), "updated_by": r[3], "updated_at": r[4]} for r in rows]
