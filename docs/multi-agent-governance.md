@@ -42,7 +42,7 @@ For nested delegation, the child agent submits its own authenticated API key and
 
 ## Cursor result inspection
 
-Cursor `afterShellExecution` and `afterMCPExecution` events are normalized as `tool.result` events. Result previews are bounded and redact common email, payment-number and API-secret patterns before telemetry is emitted. These events occur after the host tool has completed: they provide investigation and lineage evidence, not retroactive execution blocking. Pre-execution hooks remain the enforcement point.
+Cursor `afterShellExecution` and `afterMCPExecution` events are observation-only: their return values are not used to replace the model-visible result. Cerbere normalizes them as `tool.result` events and records bounded, redacted previews for investigation. Cursor `postToolUse` can replace an MCP result through `updated_mcp_tool_output`; Cerbere applies this to unsafe injection-bearing output and to common secret patterns. Cursor's `postToolUse` payload does not currently carry MCP server identity, so result replacement is generic rather than server-specific. Pre-execution hooks remain the enforcement point for actions themselves.
 
 ## Cross-agent data lineage
 
