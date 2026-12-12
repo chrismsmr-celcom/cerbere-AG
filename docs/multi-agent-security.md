@@ -20,9 +20,10 @@ Configure a delegated child with:
 - AGENTGUARD_AGENT_ID: the matching registered child agent ID;
 - AGENTGUARD_PARENT_AGENT_ID: the immediate parent agent ID;
 - AGENTGUARD_DELEGATION_ID: the grant ID created by the control plane;
-- AGENTGUARD_COLLECTOR_URL: collector base URL.
+- AGENTGUARD_COLLECTOR_URL: collector base URL;
+- AGENTGUARD_DELEGATION_ENFORCEMENT=true: enable online delegation checks for every authenticated SDK tool call.
 
-Before every SDK tool execution, the core SDK synchronously asks the collector to verify the authenticated agent's execution mode. Root agents are allowed only when the server has no delegated-only binding for that identity. A child must present its parent ID and grant ID; the collector verifies tenant, authenticated child identity, parent, grant, expiry, ancestor chain and tools.<normalized-tool-name> scope. A child cannot bypass delegation by removing local environment variables: the delegated-only requirement is bound to the registered agent identity in the database and survives revocation. An unavailable authorization endpoint fails closed for both root and delegated agents.
+When `AGENTGUARD_DELEGATION_ENFORCEMENT=true`, the core SDK synchronously asks the collector to verify the authenticated agent before every tool execution. This setting must be controlled by the runtime operator, not by agent-authored configuration. Root agents are allowed only when the server has no delegated-only binding for that identity. A child must present its parent ID and grant ID; the collector verifies tenant, organization, authenticated child identity, parent, grant, expiry, ancestor chain and `tools.<normalized-tool-name>` scope. The delegated-only requirement is bound to the registered agent identity in the database, so removing the child-specific parent/grant variables does not bypass the check while global enforcement remains enabled. An unavailable authorization endpoint fails closed whenever delegation enforcement is enabled. For backward compatibility, SDK delegation checks are opt-in unless a parent or grant ID is explicitly configured.
 
 An authorized human administrator/developer can create a root grant. A delegated child agent can create a descendant grant through POST /api/security/delegations using its own API key, its own agent ID as parent_agent_id, and its parent_delegation_id. The registry enforces scope and expiry attenuation. A child can revoke only its own child-delegation subtree; a human with delegations:manage can revoke any grant in the tenant.
 
