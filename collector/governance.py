@@ -174,16 +174,68 @@ def list_governance_events(tenant_id: str, org_id: str, limit: int = 250):
 
 
 def get_lineage(tenant_id: str, org_id: str):
+    """Build a value-free graph from delegation, canonical events and provenance."""
     items = list_delegations(tenant_id, org_id, 500)
-    by_id = {i["delegation_id"]: i for i in items}
-    nodes, edges = {}, []
+    nodes: dict[str, dict[str, Any]] = {}
+    edges: list[dict[str, Any]] = []
+
+    def add_node(node_id: str, kind: str, **attrs):
+        nodes.setdefault(node_id, {"id": node_id, "kind": kind, **attrs})
+
     for item in items:
-        for agent_id in (item["parent_agent_id"], item["child_agent_id"]):
-            nodes[agent_id] = {"id": agent_id, "kind": "agent"}
-        edges.append({"source": item["parent_agent_id"], "target": item["child_agent_id"],
-                      "delegation_id": item["delegation_id"], "parent_delegation_id": item["parent_delegation_id"],
-                      "scopes": item["scopes"], "revoked": item["revoked_at"] is not None,
-                      "expired": item["expires_at"] <= time.time(), "generation": item["generation"]})
+        parent = "agent:" + item["parent_agent_id"]
+        child = "agent:" + item["child_agent_id"]
+        add_node(parent, "agent", label=item["parent_agent_id"])
+        add_node(child, "agent", label=item["child_agent_id"])
+        edges.append({
+            "source": parent, "target": child, "kind": "delegation",
+            "delegation_id": item["delegation_id"],
+            "parent_delegation_id": item["parent_delegation_id"],
+            "scopes": item["scopes"], "revoked": item["revoked_at"] is not None,
+            "expired": item["expires_at"] <= time.time(),
+            "generation": item["generation"],
+        })
+
+    try:
+        rows = _run(
+            "SELECT event_id, agent_id, session_id, payload FROM agent_event_envelopes WHERE tenant_id = ? AND org_id = ? ORDER BY occurred_at DESC LIMIT ?",
+            (tenant_id, org_id, 2000), "all",
+        ) or []
+        for event_id, agent_id, session_id, raw in rows:
+            payload = raw if isinstance(raw, dict) else json.loads(raw or "{}")
+            agent_node = "agent:" + str(agent_id)
+            add_node(agent_node, "agent", label=str(agent_id))
+            parent_id = payload.get("parent_agent_id")
+            if parent_id and str(parent_id) != str(agent_id):
+                parent_node = "agent:" + str(parent_id)
+                add_node(parent_node, "agent", label=str(parent_id))
+                edges.append({"source": parent_node, "target": agent_node, "kind": "parent_child_event", "event_id": event_id})
+            tool_name = payload.get("tool_name")
+            tool_node = None
+            if tool_name:
+                tool_node = f"tool:{agent_id}:{tool_name}"
+                add_node(tool_node, "tool", label=str(tool_name))
+                edges.append({"source": agent_node, "target": tool_node, "kind": "tool_call", "event_id": event_id, "session_id": session_id})
+            records = payload.get("provenance_records") or []
+            for record in records:
+                data_id = str(record.get("data_id") or "")
+                if not data_id:
+                    continue
+                data_node = "data:" + data_id
+                classification = str(record.get("classification") or "INTERNAL")
+                add_node(data_node, "data", label=data_id, classification=classification,
+                         source=str(record.get("source") or "")[:128],
+                         transformation=str(record.get("transformation") or "identity"))
+                source_node = tool_node or agent_node
+                edges.append({"source": source_node, "target": data_node, "kind": "produces_data", "event_id": event_id})
+                for parent_data_id in record.get("parent_data_ids") or []:
+                    parent_data_node = "data:" + str(parent_data_id)
+                    add_node(parent_data_node, "data", label=str(parent_data_id))
+                    edges.append({"source": parent_data_node, "target": data_node, "kind": "data_lineage", "event_id": event_id})
+    except Exception:
+        # Older installations may not have received canonical events yet.
+        pass
+
     return {"nodes": list(nodes.values()), "edges": edges}
 
 
