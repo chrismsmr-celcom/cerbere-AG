@@ -1426,7 +1426,9 @@ class AgentGuard:
     def _verify_delegated_tool_scope(self, tool_name: str) -> None:
         parent_agent_id = os.getenv("AGENTGUARD_PARENT_AGENT_ID", "").strip()
         delegation_id = os.getenv("AGENTGUARD_DELEGATION_ID", "").strip()
-        enforcement = os.getenv("AGENTGUARD_DELEGATION_ENFORCEMENT", "false").strip().lower()
+        enforcement = (
+            os.getenv("AGENTGUARD_DELEGATION_ENFORCEMENT", "false").strip().lower()
+        )
         enforcement_enabled = enforcement in {"1", "true", "yes", "on"}
         if not enforcement_enabled and not parent_agent_id and not delegation_id:
             # Preserve existing standalone SDK behavior unless the operator
