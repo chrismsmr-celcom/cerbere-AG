@@ -217,7 +217,9 @@ def _windows_command(argv: Sequence[str], workspace: Path) -> tuple[list[str], s
         )
     image = os.getenv("AGENTGUARD_CLI_SANDBOX_IMAGE", "alpine:3.20").strip()
     if not image or image.startswith("-"):
-        raise RuntimeError("AGENTGUARD_CLI_SANDBOX_IMAGE must be a valid image reference")
+        raise RuntimeError(
+            "AGENTGUARD_CLI_SANDBOX_IMAGE must be a valid image reference"
+        )
     return (
         [
             docker,
