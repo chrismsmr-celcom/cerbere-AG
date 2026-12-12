@@ -278,7 +278,10 @@ def test_cursor_post_tool_use_replaces_secret_bearing_model_visible_output():
     )
     assert allowed is True
     assert "updated_mcp_tool_output" in response
-    assert "sk-1234567890abcdefghijklmnop" not in response["updated_mcp_tool_output"]["body"]
+    assert (
+        "sk-1234567890abcdefghijklmnop"
+        not in response["updated_mcp_tool_output"]["body"]
+    )
 
 
 def test_claude_post_tool_use_withholds_injection_bearing_result():
