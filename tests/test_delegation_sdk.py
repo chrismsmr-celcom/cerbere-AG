@@ -1,0 +1,57 @@
+import pytest
+
+from agentguard.exceptions import SecurityException
+from agentguard.sdk import AgentGuard
+
+
+class Response:
+    def __init__(self, status_code, payload):
+        self.status_code = status_code
+        self._payload = payload
+    def json(self):
+        return self._payload
+
+
+def test_sdk_verifies_delegated_scope_before_tool_execution(monkeypatch):
+    captured = {}
+    def post(url, **kwargs):
+        captured["url"] = url
+        captured.update(kwargs)
+        return Response(200, {"authorized": True})
+    monkeypatch.setattr("agentguard.sdk.requests.post", post)
+    guard = AgentGuard(
+        collector_url="https://collector.example",
+        api_key="agent-api-key",
+        delegation_token="signed-delegation",
+    )
+    guard._verify_delegated_scope("read_file")
+    assert captured["url"].endswith("/api/governance/delegations/verify")
+    assert captured["json"]["scope"] == "tool.read_file"
+    assert captured["json"]["delegation_token"] == "signed-delegation"
+
+
+def test_sdk_fails_closed_when_delegated_scope_is_denied(monkeypatch):
+    monkeypatch.setattr(
+        "agentguard.sdk.requests.post",
+        lambda *args, **kwargs: Response(403, {"authorized": False}),
+    )
+    guard = AgentGuard(
+        collector_url="https://collector.example",
+        api_key="agent-api-key",
+        delegation_token="revoked-delegation",
+    )
+    with pytest.raises(SecurityException, match="does not permit"):
+        guard._verify_delegated_scope("delete_database")
+
+
+def test_sdk_fails_closed_when_delegation_verification_is_unavailable(monkeypatch):
+    def unavailable(*args, **kwargs):
+        raise TimeoutError("collector timeout")
+    monkeypatch.setattr("agentguard.sdk.requests.post", unavailable)
+    guard = AgentGuard(
+        collector_url="https://collector.example",
+        api_key="agent-api-key",
+        delegation_token="delegation",
+    )
+    with pytest.raises(SecurityException, match="could not be verified"):
+        guard._verify_delegated_scope("read_file")
