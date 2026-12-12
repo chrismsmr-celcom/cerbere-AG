@@ -1425,6 +1425,13 @@ class AgentGuard:
             if self.delegation_token:
                 raise SecurityException("AgentGuard DENY: delegation requires an authenticated agent API key")
             return
+        if not self.delegation_token:
+            from .identity import parse_agent_api_key
+
+            # Legacy organization keys do not cryptographically identify an
+            # agent and therefore cannot participate in scoped delegation.
+            if not parse_agent_api_key(self.api_key):
+                return
         if (
             not self.delegation_token
             and os.getenv("AGENTGUARD_DELEGATION_ENFORCEMENT", "true").strip().lower()
