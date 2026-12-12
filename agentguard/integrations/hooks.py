@@ -108,10 +108,12 @@ def normalize_hook_event(
                 metadata["reason"] = str(payload.get("reason") or "")[:128]
             elif event == "SubagentStart":
                 event_kind = "agent.delegate"
+                metadata["parent_agent_id"] = os.getenv("AGENTGUARD_AGENT_ID", "coding-agent")[:128]
                 metadata["subagent_id"] = str(payload.get("agent_id") or "")[:128]
                 metadata["subagent_type"] = str(payload.get("agent_type") or "")[:128]
             elif event == "SubagentStop":
                 event_kind = "agent.end"
+                metadata["parent_agent_id"] = os.getenv("AGENTGUARD_AGENT_ID", "coding-agent")[:128]
                 metadata["subagent_id"] = str(payload.get("agent_id") or "")[:128]
                 metadata["subagent_type"] = str(payload.get("agent_type") or "")[:128]
         return NormalizedHookEvent(
@@ -125,6 +127,41 @@ def normalize_hook_event(
 
     if agent != "cursor":
         raise ValueError(f"Unsupported agent: {agent}")
+
+    if event in {"afterShellExecution", "afterMCPExecution"}:
+        # Result-side observation: the host action has already completed.
+        if event == "afterShellExecution":
+            name = "Shell"
+            result = payload.get("output")
+            status = "failed" if payload.get("exit_code", 0) else "completed"
+        else:
+            name = str(payload.get("tool_name") or "").strip()
+            server = str(payload.get("mcp_server_name") or "").strip()
+            if not name or not server:
+                raise ValueError("Cursor afterMCPExecution requires tool_name and mcp_server_name")
+            name = f"mcp:{server}:{name}"
+            result = payload.get("result")
+            status = str(payload.get("status") or "completed")[:32]
+        if result is None:
+            result = payload.get("error")
+        from collector.db import redact_pii
+        safe_result = redact_pii(result)
+        try:
+            encoded = json.dumps(safe_result, ensure_ascii=False, default=str)
+        except (TypeError, ValueError):
+            encoded = str(safe_result)
+        metadata = {
+            "host_event_name": event,
+            "status": status,
+            "result_preview": encoded[:8192],
+            "result_truncated": len(encoded) > 8192,
+            "result_type": type(result).__name__,
+        }
+        return NormalizedHookEvent(
+            tool_name=name, arguments={}, event_name=event,
+            session_id=payload.get("conversation_id"),
+            event_kind="tool.result", metadata=metadata,
+        )
 
     if event == "beforeShellExecution":
         command = payload.get("command")
