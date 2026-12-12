@@ -217,14 +217,14 @@ def test_cli_migrate_and_status(db, capsys):
     assert "pending  0001  baseline" in capsys.readouterr().out
 
     assert cli.main(["migrate"]) == 0
-    assert "Applied migrations: 0001, 0002, 0003, 0004" in capsys.readouterr().out
+    assert "Applied migrations: 0001, 0002, 0003, 0004, 0005" in capsys.readouterr().out
 
     assert cli.main(["migrate"]) == 0
     assert "up to date" in capsys.readouterr().out
 
     assert cli.main(["migrate", "--status"]) == 0
     out = capsys.readouterr().out
-    assert "applied  0004  llm_judge_configs" in out and "pending" not in out
+    assert "applied  0005  agent_governance" in out and "pending" not in out
 
     _exec(
         "INSERT INTO schema_migrations (version, name) VALUES (999, 'from_the_future')"
