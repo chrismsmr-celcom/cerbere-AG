@@ -108,7 +108,12 @@ def test_tool_contract_enforces_tenant_provenance_and_destination():
     ).allowed
 
 
-def test_delegation_scope_expiry_and_revocation():
+def test_delegation_scope_expiry_and_revocation(tmp_path, monkeypatch):
+    monkeypatch.setenv("AGENTGUARD_DB_TYPE", "sqlite")
+    monkeypatch.setenv("AGENTGUARD_DB_PATH", str(tmp_path / "agent-infrastructure.db"))
+    from collector.migrations import run_migrations
+
+    run_migrations(init=True)
     registry = DelegationRegistry()
     registry.grant("d1", "t1", "parent", "child", {"db.read", "files.*"}, 60)
     assert registry.authorize(
