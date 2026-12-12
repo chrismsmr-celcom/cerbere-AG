@@ -147,6 +147,52 @@ def _m0004_llm_judge_configs(ctx: Ctx) -> None:
     )
 
 
+
+def _m0005_agent_governance(ctx: Ctx) -> None:
+    """Durable delegated authority, revocation, RBAC overrides and lineage evidence."""
+    ctx.execute("""CREATE TABLE IF NOT EXISTS agent_delegations (
+        delegation_id TEXT PRIMARY KEY,
+        tenant_id TEXT NOT NULL,
+        org_id TEXT NOT NULL,
+        parent_agent_id TEXT NOT NULL,
+        child_agent_id TEXT NOT NULL,
+        parent_delegation_id TEXT,
+        root_delegation_id TEXT NOT NULL,
+        scopes TEXT NOT NULL,
+        created_at REAL NOT NULL,
+        expires_at REAL NOT NULL,
+        revoked_at REAL,
+        revoked_by TEXT,
+        generation INTEGER NOT NULL DEFAULT 0
+    )""")
+    ctx.create_index("idx_delegations_tenant_parent", "agent_delegations", "tenant_id, parent_agent_id")
+    ctx.create_index("idx_delegations_tenant_child", "agent_delegations", "tenant_id, child_agent_id")
+    ctx.create_index("idx_delegations_root", "agent_delegations", "root_delegation_id")
+    ctx.execute("""CREATE TABLE IF NOT EXISTS governance_events (
+        event_id TEXT PRIMARY KEY,
+        tenant_id TEXT NOT NULL,
+        org_id TEXT NOT NULL,
+        actor_id TEXT NOT NULL,
+        event_type TEXT NOT NULL,
+        resource_id TEXT NOT NULL,
+        details TEXT NOT NULL,
+        created_at REAL NOT NULL
+    )""")
+    ctx.create_index("idx_governance_events_tenant_time", "governance_events", "tenant_id, created_at")
+    ctx.execute("""CREATE TABLE IF NOT EXISTS role_permission_overrides (
+        override_id TEXT PRIMARY KEY,
+        tenant_id TEXT NOT NULL,
+        org_id TEXT NOT NULL,
+        role TEXT NOT NULL,
+        permission TEXT NOT NULL,
+        allowed INTEGER NOT NULL,
+        updated_by TEXT NOT NULL,
+        updated_at REAL NOT NULL,
+        UNIQUE(tenant_id, org_id, role, permission)
+    )""")
+    ctx.create_index("idx_rbac_overrides_scope", "role_permission_overrides", "tenant_id, org_id, role")
+
+
 @dataclass(frozen=True)
 class Migration:
     version: int
@@ -159,6 +205,7 @@ MIGRATIONS: list[Migration] = [
     Migration(2, "users_password_hash", _m0002_users_password_hash),
     Migration(3, "users_oidc_identity", _m0003_users_oidc_identity),
     Migration(4, "llm_judge_configs", _m0004_llm_judge_configs),
+    Migration(5, "agent_governance", _m0005_agent_governance),
 ]
 
 _CREATE_TABLE = (
