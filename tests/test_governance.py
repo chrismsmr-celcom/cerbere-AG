@@ -6,7 +6,7 @@ import pytest
 from collector.db import get_db, init_db
 from collector.migrations import run_migrations
 from collector.governance import (
-    authorize_delegation, get_lineage, grant_delegation,
+    authorize_delegation, delete_permission_override, get_lineage, grant_delegation,
     permission_override, revoke_tree, set_permission_override,
 )
 
@@ -127,3 +127,16 @@ def test_lineage_joins_parent_tool_and_value_free_data_provenance():
     kinds = {n["kind"] for n in graph["nodes"]}
     assert {"agent", "tool", "data"}.issubset(kinds)
     assert any(e["kind"] == "data_lineage" for e in graph["edges"])
+
+
+def test_rbac_override_can_be_reset_to_default():
+    set_permission_override(
+        tenant_id="tenant_a", org_id="org_a", role="developer",
+        permission="agent:create", allowed=False, actor_id="admin",
+    )
+    assert permission_override("tenant_a", "org_a", "developer", "agent:create") is False
+    assert delete_permission_override(
+        tenant_id="tenant_a", org_id="org_a", role="developer",
+        permission="agent:create", actor_id="admin",
+    )
+    assert permission_override("tenant_a", "org_a", "developer", "agent:create") is None
