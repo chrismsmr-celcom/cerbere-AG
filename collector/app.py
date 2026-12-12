@@ -518,6 +518,7 @@ def _register_blueprints(app: Flask):
     from collector.devtools import devtools_bp
     from collector.docs import docs_bp
     from collector.identity_routes import identity_bp
+    from collector.governance_routes import governance_bp
     from collector.legal import legal_bp
     from collector.trace_view import trace_bp
 
@@ -541,6 +542,7 @@ def _register_blueprints(app: Flask):
     app.register_blueprint(audit_bp)
     app.register_blueprint(trace_bp)
     app.register_blueprint(identity_bp)
+    app.register_blueprint(governance_bp)
     app.register_blueprint(legal_bp)
     app.register_blueprint(billing_bp)
     app.register_blueprint(docs_bp)
