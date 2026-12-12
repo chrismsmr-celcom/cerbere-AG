@@ -82,7 +82,7 @@ export default function Governance() {
               <td className="px-3 py-2">{state === 'Active' && <Button variant="danger" disabled={revoke.isPending} onClick={() => revoke.mutate(d.delegation_id)}>Revoke tree</Button>}</td>
             </tr>
           })}</tbody>
-        </table>}
+        </table></div>}
       <p className="px-4 py-3 text-[12px] text-faint">Revoking a delegation invalidates every descendant. Child grants must be a strict subset of the parent's scopes and cannot outlive the parent token's effective authority.</p>
     </Panel>
     <Panel title="Cross-agent lineage">
