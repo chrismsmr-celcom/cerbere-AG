@@ -46,7 +46,7 @@ inspection runs before results return to the agent.
 can bypass the gateway. The gateway does not intercept native shell or
 filesystem tools outside MCP.
 
-Reference: [MCP server and gateway](../mcp/README.md).
+Reference: [MCP server and gateway](https://github.com/christopherdikesa/cerbere-AG/blob/main/mcp/README.md).
 
 ## Security engineer: start in observe mode
 
@@ -101,7 +101,7 @@ The guard must wrap the function that performs the side effect. A policy
 definition or decorator on an unused function does not protect another
 execution path.
 
-Reference: [Python SDK quick start](../README.md#-quick-start).
+Reference: [Python SDK quick start](https://github.com/christopherdikesa/cerbere-AG#-quick-start).
 
 ## Administrator: investigate a denied action
 
