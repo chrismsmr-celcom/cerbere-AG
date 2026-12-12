@@ -80,7 +80,7 @@ Human tenant admins can set explicit allow/deny overrides for known permissions.
 ## Operational boundaries
 
 - Delegated tool execution requires the SDK or adapter to be configured with the child agent's own API key and delegation token.
-- The collector must be reachable for each delegated tool authorization; this check intentionally fails closed.
+- With `AGENTGUARD_DELEGATION_ENFORCEMENT=true` (default), the collector must be reachable before every guarded tool call made with a structured agent API key, including root-agent checks; this intentionally fails closed. Legacy organization-wide keys are not treated as agent identities. Explicit delegation tokens are always verified when supplied.
 - The root scope allowlist is operator-managed configuration, not an automatically inferred copy of all parent policies.
 - Cursor result inspection is post-execution telemetry. It does not claim to undo completed commands.
 - Lineage completeness depends on integrations emitting parent-agent IDs and provenance records.
