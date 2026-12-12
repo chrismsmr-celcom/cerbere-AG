@@ -43,7 +43,9 @@ def test_runtime_blocks_absolute_path_embedded_in_option(tmp_path):
     assert result.allowed is False
 
 
-def test_windows_isolation_uses_networkless_docker_container(tmp_path, monkeypatch):
+def test_windows_isolation_uses_networkless_docker_container(
+    tmp_path, monkeypatch
+):
     monkeypatch.setattr("agentguard.cli_runtime.os.name", "nt")
     monkeypatch.setattr("agentguard.cli_runtime.sys.platform", "win32")
     monkeypatch.setattr("agentguard.cli_runtime.shutil.which", lambda _: "docker")
