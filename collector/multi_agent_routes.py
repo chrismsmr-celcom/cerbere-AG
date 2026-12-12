@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import time
 import uuid
-from functools import wraps
 
 from flask import Blueprint, jsonify, request
 
@@ -16,20 +15,6 @@ from collector.migrations import ensure_migrated
 
 security_bp = Blueprint("multi_agent_security", __name__, url_prefix="/api/security")
 registry = DelegationRegistry()
-
-
-def _require_auth(view):
-    """Flask view decorator backed by the auth package's boolean check."""
-
-    @wraps(view)
-    def wrapped(*args, **kwargs):
-        from collector import auth as auth_package
-
-        if not auth_package.require_auth():
-            return jsonify({"error": "Unauthorized"}), 401
-        return view(*args, **kwargs)
-
-    return wrapped
 
 
 def _sql(conn, sql, params=()):
@@ -90,7 +75,6 @@ def _delegation_dict(item):
 
 
 @security_bp.get("/delegations")
-@_require_auth
 def list_delegations():
     identity = resolve_full_identity()
     if not _permission_allowed(identity, "delegations:read"):
@@ -109,7 +93,6 @@ def list_delegations():
 
 
 @security_bp.post("/delegations")
-@_require_auth
 def create_delegation():
     identity = resolve_full_identity()
     if identity is None:
@@ -189,7 +172,6 @@ def create_delegation():
 
 
 @security_bp.post("/delegations/<delegation_id>/revoke")
-@_require_auth
 def revoke_delegation(delegation_id):
     identity = resolve_full_identity()
     if identity is None:
@@ -245,7 +227,6 @@ def revoke_delegation(delegation_id):
 
 
 @security_bp.delete("/delegations/requirements/<agent_id>")
-@_require_auth
 def clear_delegation_requirement(agent_id):
     identity = resolve_full_identity()
     if not _permission_allowed(identity, "delegations:manage"):
@@ -296,7 +277,6 @@ def clear_delegation_requirement(agent_id):
 
 
 @security_bp.post("/delegations/authorize")
-@_require_auth
 def authorize_delegation():
     """Runtime authorization endpoint; child identity comes only from its API key."""
     identity = resolve_full_identity()
@@ -365,7 +345,6 @@ def authorize_delegation():
 
 
 @security_bp.post("/lineage")
-@_require_auth
 def ingest_lineage():
     identity = resolve_full_identity()
     if (
@@ -438,7 +417,6 @@ def ingest_lineage():
 
 
 @security_bp.get("/lineage")
-@_require_auth
 def list_lineage():
     identity = resolve_full_identity()
     if not _permission_allowed(identity, "lineage:read"):
@@ -494,7 +472,6 @@ def list_lineage():
 
 
 @security_bp.get("/access")
-@_require_auth
 def access_matrix():
     identity = resolve_full_identity()
     if not _permission_allowed(identity, "rbac:manage"):
@@ -512,7 +489,6 @@ def access_matrix():
 
 
 @security_bp.get("/access/users/<user_id>")
-@_require_auth
 def get_user_access(user_id):
     identity = resolve_full_identity()
     if not _permission_allowed(identity, "rbac:manage"):
@@ -546,7 +522,6 @@ def get_user_access(user_id):
 
 
 @security_bp.put("/access/users/<user_id>")
-@_require_auth
 def set_user_access(user_id):
     identity = resolve_full_identity()
     if not _permission_allowed(identity, "rbac:manage"):
