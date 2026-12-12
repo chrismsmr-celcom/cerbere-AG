@@ -30,6 +30,17 @@ def _scope():
     return identity.tenant_id, identity.org_id
 
 
+def _human_viewer():
+    if not require_human_auth():
+        return None, (jsonify({"error": "Human session required"}), 401)
+    identity = _identity()
+    if not identity or getattr(identity.role, "value", identity.role) not in {
+        "admin", "developer", "auditor", "viewer"
+    }:
+        return None, (jsonify({"error": "Human dashboard role required"}), 403)
+    return identity, None
+
+
 def _human_admin():
     if not require_human_auth():
         return None, (jsonify({"error": "Human session required"}), 401)
@@ -41,8 +52,9 @@ def _human_admin():
 
 @governance_bp.get("/delegations")
 def delegations_list():
-    if not require_auth():
-        return jsonify({"error": "Unauthorized"}), 401
+    _, error = _human_viewer()
+    if error:
+        return error
     tenant, org = _scope()
     if not tenant or not org:
         return jsonify({"error": "Identity not resolved"}), 401
@@ -125,8 +137,9 @@ def delegations_revoke(delegation_id):
 
 @governance_bp.get("/lineage")
 def lineage():
-    if not require_auth():
-        return jsonify({"error": "Unauthorized"}), 401
+    _, error = _human_viewer()
+    if error:
+        return error
     tenant, org = _scope()
     if not tenant or not org:
         return jsonify({"error": "Identity not resolved"}), 401
@@ -135,8 +148,9 @@ def lineage():
 
 @governance_bp.get("/audit")
 def governance_audit():
-    if not require_auth():
-        return jsonify({"error": "Unauthorized"}), 401
+    _, error = _human_viewer()
+    if error:
+        return error
     tenant, org = _scope()
     if not tenant or not org:
         return jsonify({"error": "Identity not resolved"}), 401
@@ -145,8 +159,9 @@ def governance_audit():
 
 @governance_bp.get("/rbac")
 def rbac_list():
-    if not require_auth():
-        return jsonify({"error": "Unauthorized"}), 401
+    _, error = _human_viewer()
+    if error:
+        return error
     tenant, org = _scope()
     if not tenant or not org:
         return jsonify({"error": "Identity not resolved"}), 401
