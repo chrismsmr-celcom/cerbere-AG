@@ -32,7 +32,7 @@ The response includes a signed `delegation_token`. Configure the child runtime w
 AGENTGUARD_DELEGATION_TOKEN=<signed-token>
 ```
 
-The SDK verifies `tool.<tool_name>` with the collector before every guarded tool execution. Missing, invalid, expired, revoked, out-of-scope tokens and collector verification failures deny execution. A child may delegate only a subset of its own scopes and may not extend the parent's expiry. Nested grants include `parent_delegation_id`.
+The SDK verifies `tool.<tool_name>` with the collector before every guarded tool execution. This online check also prevents an agent with a delegation record from dropping its token and silently reverting to root authority. Missing, invalid, expired, revoked, out-of-scope tokens and collector verification failures deny execution. Set `AGENTGUARD_DELEGATION_ENFORCEMENT=false` only to disable the no-token root/delegated status check; any explicitly supplied token is still verified. A child may delegate only a subset of its own scopes and may not extend the parent's expiry. Nested grants include `parent_delegation_id`.
 
 For nested delegation, the child agent submits its own authenticated API key and the parent delegation ID in the request body. The collector verifies that the authenticated agent is the child named by that parent grant.
 
