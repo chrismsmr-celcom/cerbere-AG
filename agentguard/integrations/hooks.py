@@ -318,6 +318,28 @@ def run_hook(
                     "Native secret reference resolution requires enforcement mode"
                 )
 
+        if event.event_kind == "tool.result":
+            # Result inspection is evidence-only after the host has executed.
+            from agentguard.result_inspection import inspect_result
+
+            preview = str((event.metadata or {}).get("result_preview", ""))
+            inspected = inspect_result(preview, block_on_injection=True)
+            event.metadata["result_preview"] = inspected.redacted_text[:8192]
+            event.metadata["inspection_safe"] = inspected.safe
+            event.metadata["inspection_findings"] = [
+                {"category": finding.category, "confidence": finding.confidence}
+                for finding in inspected.findings
+            ]
+            if agent == "cursor":
+                result_cloaker = NativeSecretCloaker.from_environment()
+                if result_cloaker.enabled:
+                    cloaked, changed = result_cloaker.cloak_value(
+                        event.metadata["result_preview"]
+                    )
+                    if changed:
+                        event.metadata["result_preview"] = cloaked[:8192]
+                        event.metadata["configured_secret_redacted"] = True
+
         (authorize or _authorize)(event)
 
         if (
