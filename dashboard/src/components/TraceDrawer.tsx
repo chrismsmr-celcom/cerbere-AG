@@ -244,7 +244,7 @@ function SpanDetail({ span }: { span: Span }) {
           <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-[12px] sm:grid-cols-3">
             <div><dt className="text-faint">Decision</dt><dd className="text-paper">{d}</dd></div>
             <div><dt className="text-faint">Detection layer</dt><dd className="text-paper">{span.detection_layer || 'Not recorded'}</dd></div>
-            <div><dt className="text-faint">Risk score</dt><dd className="text-paper">{span.ml_score != null ? span.ml_score.toFixed(3) : 'Not recorded'}</dd></div>
+            <div><dt className="text-faint">Risk score</dt><dd className="text-paper">{typeof span.ml_score === 'number' && Number.isFinite(span.ml_score) ? span.ml_score.toFixed(3) : 'Not recorded'}</dd></div>
           </dl>
           {failed.length > 0 && (
             <div className="space-y-2 border-t border-line pt-2">
@@ -255,7 +255,7 @@ function SpanDetail({ span }: { span: Span }) {
                     <span className="text-paper">{c.check_name || 'Security check'}</span>
                     <span className="text-red-300">{c.risk_level || 'failed'}</span>
                   </div>
-                  {c.details && <p className="mt-1 whitespace-pre-wrap break-words text-dim">{c.details}</p>}
+                  {c.details != null && <p className="mt-1 whitespace-pre-wrap break-words text-dim">{typeof c.details === 'string' ? c.details : pretty(c.details)}</p>}
                 </div>
               ))}
             </div>
