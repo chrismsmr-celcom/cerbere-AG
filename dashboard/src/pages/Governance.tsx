@@ -8,7 +8,7 @@ type Delegation = {
   parent_delegation_id: string | null; scopes: string[]; expires_at: number
   revoked_at: number | null; generation: number
 }
-type Lineage = { nodes: { id: string; kind: string }[]; edges: { source: string; target: string; delegation_id: string; scopes: string[]; revoked: boolean; expired: boolean; generation: number }[] }
+type Lineage = { nodes: { id: string; kind: string }[]; edges: { source: string; target: string; delegation_id?: string; kind?: string; scopes?: string[]; revoked?: boolean; expired?: boolean; generation?: number }[] }
 type Override = { role: string; permission: string; allowed: boolean; updated_by: string; updated_at: number }
 type Audit = { event_id: string; actor_id: string; event_type: string; resource_id: string; details: Record<string, unknown>; created_at: number }
 
@@ -83,8 +83,8 @@ export default function Governance() {
     <Panel title="Cross-agent lineage">
       {edges.length === 0 ? <Empty title="No agent lineage yet" text="Parent-to-child edges appear when agents delegate scoped authority." /> :
         <div className="divide-y divide-line">{edges.map((e) => <div key={e.delegation_id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-[13px]">
-          <div><span className="font-mono text-paper">{e.source}</span><span className="mx-2 text-faint">→</span><span className="font-mono text-paper">{e.target}</span><div className="mt-1 text-[12px] text-dim">{e.scopes.join(', ')} · depth {e.generation}</div></div>
-          <span className={e.revoked || e.expired ? 'text-block' : 'text-allow'}>{e.revoked ? 'Revoked' : e.expired ? 'Expired' : 'Active'}</span>
+          <div><span className="font-mono text-paper">{e.source}</span><span className="mx-2 text-faint">→</span><span className="font-mono text-paper">{e.target}</span><div className="mt-1 text-[12px] text-dim">{e.kind === 'delegation' ? `${(e.scopes || []).join(', ')} · depth ${e.generation ?? 0}` : e.kind || 'Observed relationship'}</div></div>
+          {e.kind === 'delegation' && <span className={e.revoked || e.expired ? 'text-block' : 'text-allow'}>{e.revoked ? 'Revoked' : e.expired ? 'Expired' : 'Active'}</span>}
         </div>)}</div>}
     </Panel>
     <Panel title="Human RBAC overrides">
