@@ -86,6 +86,10 @@ def normalize_hook_event(
                 response = payload.get("tool_response")
                 if response is not None:
                     metadata["result_type"] = type(response).__name__
+                    try:
+                        metadata["result_preview"] = json.dumps(response, ensure_ascii=False, default=str)[:8192]
+                    except (TypeError, ValueError):
+                        metadata["result_preview"] = str(response)[:8192]
             elif event == "PostToolUseFailure":
                 event_kind = "tool.result"
                 metadata["status"] = "failed"
@@ -129,20 +133,30 @@ def normalize_hook_event(
     if agent != "cursor":
         raise ValueError(f"Unsupported agent: {agent}")
 
-    if event in {"afterShellExecution", "afterMCPExecution"}:
-        # Result-side observation: the host action has already completed.
+    if event in {"afterShellExecution", "afterMCPExecution", "postToolUse"}:
+        # Cursor after* events are observation-only. postToolUse can replace
+        # an MCP result, but does not include the originating MCP server.
         if event == "afterShellExecution":
             name = "Shell"
             result = payload.get("output")
             status = "failed" if payload.get("exit_code", 0) else "completed"
-        else:
+        elif event == "afterMCPExecution":
             name = str(payload.get("tool_name") or "").strip()
             server = str(payload.get("mcp_server_name") or "").strip()
             if not name or not server:
                 raise ValueError("Cursor afterMCPExecution requires tool_name and mcp_server_name")
             name = f"mcp:{server}:{name}"
-            result = payload.get("result")
+            result = payload.get("result_json", payload.get("result"))
             status = str(payload.get("status") or "completed")[:32]
+        else:
+            name = str(payload.get("tool_name") or "").strip()
+            if not name:
+                raise ValueError("Cursor postToolUse payload is missing tool_name")
+            result = payload.get("tool_output")
+            server = str(payload.get("mcp_server_name") or "").strip()
+            if server:
+                name = f"mcp:{server}:{name}"
+            status = "completed"
         if result is None:
             result = payload.get("error")
         def redact_result(value):
@@ -319,7 +333,6 @@ def run_hook(
                 )
 
         if event.event_kind == "tool.result":
-            # Result inspection is evidence-only after the host has executed.
             from agentguard.result_inspection import inspect_result
 
             preview = str((event.metadata or {}).get("result_preview", ""))
@@ -339,6 +352,26 @@ def run_hook(
                     if changed:
                         event.metadata["result_preview"] = cloaked[:8192]
                         event.metadata["configured_secret_redacted"] = True
+                if event.event_name == "postToolUse" and (
+                    not inspected.safe or inspected.redacted_text != preview
+                ):
+                    replacement = (
+                        "[Blocked by Cerbere: unsafe tool result withheld]"
+                        if not inspected.safe else inspected.redacted_text
+                    )
+                    (authorize or _authorize)(event)
+                    return {"updated_mcp_tool_output": replacement}, True
+
+            if agent == "claude-code" and event.event_name == "PostToolUse" and not inspected.safe:
+                from agentguard.integrations.native_secret_cloaking import withhold_value
+
+                (authorize or _authorize)(event)
+                return {
+                    "hookSpecificOutput": {
+                        "hookEventName": "PostToolUse",
+                        "updatedToolOutput": withhold_value(payload.get("tool_response")),
+                    }
+                }, False
 
         (authorize or _authorize)(event)
 
