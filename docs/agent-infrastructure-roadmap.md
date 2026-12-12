@@ -12,8 +12,8 @@ This branch adds reusable primitives for the ten roadmap areas. It does not clai
 
 ## P1 — agent coverage and delegated authority
 - Registry categories distinguish coding, business, workflow, framework, and protocol surfaces. Planned entries are not shipped integrations.
-- `DelegationRegistry` enforces tenant, parent/child identity, scopes, TTL and revocation. Its initial implementation is in-memory; production use requires shared durable storage and audit events.
-- `SequencePolicyEngine` correlates ordered canonical events within bounded per-agent/session windows. Rules must be configured explicitly; no universal attack semantics are implied.
+- `DelegationRegistry` enforces tenant and organization boundaries, parent/child identity, attenuated scopes, TTL and hierarchical revocation. Grants are persisted through the collector database (SQLite or PostgreSQL) and shared by workers using that store. Multi-worker PostgreSQL concurrency still needs deployment-specific validation.
+- `SequencePolicyEngine` correlates ordered canonical events within bounded per-agent/session windows. Its sequence state is currently process-local; cross-worker deployments need shared durable state. Rules must be configured explicitly; no universal attack semantics are implied.
 
 ## P2 — network, host and evidence
 - `evaluate_egress` provides host normalization and allow/deny policy evaluation. It is not an OS firewall, DNS-rebinding defense, or network namespace.
@@ -21,7 +21,7 @@ This branch adds reusable primitives for the ten roadmap areas. It does not clai
 - `attestation` creates digest-checked portable bundles and optional Ed25519 signatures. Private keys must be managed outside the process and signatures do not prove that the source host was uncompromised.
 
 ## Integration requirements before production claims
-1. Persist delegations and sequence state in a tenant-scoped shared store.
+1. Validate PostgreSQL multi-worker delegation behavior and persist sequence-policy state in a tenant/org-scoped shared store; delegation records are already durable.
 2. Emit canonical events from SDK, collector, MCP and native hooks; route all through one policy evaluator.
 3. Apply tool contracts to actual taint labels before external sinks.
 4. Add vendor-specific result adapters and verify that the MCP gateway cannot be bypassed.
