@@ -14,7 +14,7 @@ import sys
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Sequence
+from collections.abc import Sequence
 
 from agentguard.decision_engine import DecisionEngine, DecisionRequest
 from agentguard.egress import evaluate_egress
@@ -43,8 +43,7 @@ def _path_arguments(argv: Sequence[str]) -> list[str]:
         if value.startswith(("http://", "https://")):
             continue
         candidate = value.split("=", 1)[1] if "=" in value else value
-        if candidate.startswith("@"):
-            candidate = candidate[1:]
+        candidate = candidate.removeprefix("@")
         if candidate.startswith("-") or not candidate:
             continue
         if "/" in candidate or "\\" in candidate or candidate in {".", ".."}:
@@ -135,15 +134,10 @@ def _macos_command(argv: Sequence[str], workspace: Path) -> tuple[list[str], str
         f"(allow file-write* (subpath \"{workspace_value}\") (subpath \"/private/tmp\"))\n"
         "(deny network*)\n"
     )
-    handle = tempfile.NamedTemporaryFile("w", suffix=".sb", delete=False, encoding="utf-8")
-    try:
+    with tempfile.NamedTemporaryFile("w", suffix=".sb", delete=False, encoding="utf-8") as handle:
         handle.write(profile)
-        handle.close()
-    except Exception:
-        handle.close()
-        Path(handle.name).unlink(missing_ok=True)
-        raise
-    return [sandbox, "-f", handle.name, *argv], f"macos-sandbox-exec:{handle.name}"
+        profile_path = handle.name
+    return [sandbox, "-f", profile_path, *argv], f"macos-sandbox-exec:{profile_path}"
 
 
 def isolated_command(argv: Sequence[str], workspace: Path, mode: str) -> tuple[list[str], str]:
