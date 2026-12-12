@@ -2,7 +2,7 @@
 
 ## Delegated authority
 
-Agent-to-agent delegation is persisted in `agent_delegations` and scoped by tenant and organization. A parent agent must authenticate with its own agent API key; the child identity is checked again when it presents the signed token. The token is not the source of truth: every tool call performs an online check against the persisted delegation record. Keep `AGENTGUARD_FLASK_SECRET` stable and shared by every collector worker; it signs delegation tokens and must survive restarts.
+Agent-to-agent delegation is persisted in `agent_delegations` and scoped by tenant and organization. A parent agent must authenticate with its own structured, agent-bound API key (organization-wide legacy keys cannot delegate); the child identity is checked again when it presents the signed token. The token is not the source of truth: every tool call performs an online check against the persisted delegation record. Keep `AGENTGUARD_FLASK_SECRET` stable and shared by every collector worker; it signs delegation tokens and must survive restarts.
 
 Root agents can only delegate scopes explicitly allowed by the operator:
 
