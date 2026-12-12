@@ -8,7 +8,7 @@ from flask import Blueprint, current_app, g, jsonify, request
 from agentguard.identity import IdentityType
 from collector.auth import require_auth, require_human_auth, resolve_full_identity
 from collector.governance import (
-    authorize_delegation, delete_permission_override, get_delegation, get_lineage, grant_delegation,
+    authorize_delegation, delete_permission_override, get_delegation, get_lineage, grant_delegation, is_delegated_agent,
     list_delegations, list_governance_events, list_permission_overrides,
     revoke_tree, set_permission_override,
 )
@@ -102,8 +102,12 @@ def delegations_verify():
     body = request.get_json(silent=True) or {}
     token = str(body.get("delegation_token") or request.headers.get("X-Agent-Delegation") or "")
     scope = str(body.get("scope") or "")
-    if not identity or identity.identity_type != IdentityType.AGENT or not token or not scope:
-        return jsonify({"authorized": False, "error": "Verified agent identity, token and scope are required"}), 400
+    if not identity or identity.identity_type != IdentityType.AGENT or not scope:
+        return jsonify({"authorized": False, "error": "Verified agent identity and scope are required"}), 400
+    if not token:
+        if is_delegated_agent(identity.tenant_id, identity.org_id, identity.subject_id):
+            return jsonify({"authorized": False, "error": "Delegated agent must present its signed authority token"}), 403
+        return jsonify({"authorized": True, "delegated": False, "scope": scope}), 200
     try:
         claims = current_app.auth_serializer.loads(token, salt="agentguard-delegation-v1", max_age=86400)
     except Exception:
