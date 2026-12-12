@@ -384,10 +384,15 @@ def run_hook(
             if agent == "cursor":
                 result_cloaker = NativeSecretCloaker.from_environment()
                 if result_cloaker.enabled:
-                    cloaked, changed = result_cloaker.cloak_value(
-                        event.metadata["result_preview"]
-                    )
+                    try:
+                        full_result = json.dumps(
+                            event.result_output, ensure_ascii=False, default=str
+                        )
+                    except (TypeError, ValueError):
+                        full_result = str(event.result_output)
+                    cloaked, changed = result_cloaker.cloak_value(full_result)
                     if changed:
+                        event.result_output = cloaked
                         event.metadata["result_preview"] = cloaked[:8192]
                         event.metadata["result_redacted"] = True
                         event.metadata["configured_secret_redacted"] = True
