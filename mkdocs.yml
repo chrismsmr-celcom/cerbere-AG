@@ -1,0 +1,58 @@
+site_name: Cerbere AG Documentation
+site_description: Runtime security, policy enforcement, data protection and evidence for autonomous agents.
+site_url: https://christopherdikesa.github.io/cerbere-AG/
+repo_url: https://github.com/christopherdikesa/cerbere-AG
+repo_name: christopherdikesa/cerbere-AG
+docs_dir: docs
+theme:
+  name: material
+  palette:
+    - scheme: slate
+      primary: black
+      accent: deep orange
+  features:
+    - navigation.sections
+    - navigation.indexes
+    - content.code.copy
+    - search.suggest
+    - search.highlight
+nav:
+  - Overview: index.md
+  - Getting started:
+      - Quickstart: QUICKSTART.md
+      - Self-hosting: SELF_HOSTING.md
+      - Upgrading: UPGRADING.md
+  - Runtime security:
+      - Security model: SECURITY_PRIMITIVES.md
+      - Security validation: SECURITY_VALIDATION.md
+      - CLI enforcement: cli-enforcement.md
+      - CLI security: cli-security.md
+      - Secret Cloaking: secret-cloaking.md
+      - Secret Cloaking threat model: SECRET_CLOAKING_THREAT_MODEL.md
+  - Integrations:
+      - Coding agents: coding-agent-integrations.md
+      - Native decision bridge: native-decision-bridge.md
+      - MCP gateway: mcp-gateway-decision-bridge.md
+      - Codex hooks: codex-native-hooks.md
+  - Operations:
+      - Telemetry: TELEMETRY.md
+      - PostgreSQL: POSTGRESQL.md
+      - Backup and recovery: operations/database-backup-recovery.md
+      - Debugging: DEBUG.md
+  - Reference:
+      - Use cases: USE_CASES.md
+      - Benchmarks: BENCHMARK.md
+      - Implementation roadmap: agent-infrastructure-roadmap.md
+      - Evidence recovery: EVIDENCE_RECOVERY.md
+      - Licensing: LICENSING.md
+plugins:
+  - search
+markdown_extensions:
+  - admonition
+  - attr_list
+  - def_list
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.superfences
