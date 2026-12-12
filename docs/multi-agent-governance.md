@@ -2,7 +2,7 @@
 
 ## Delegated authority
 
-Agent-to-agent delegation is persisted in `agent_delegations` and scoped by tenant and organization. A parent agent must authenticate with its own agent API key; the child identity is checked again when it presents the signed token. The token is not the source of truth: every tool call performs an online check against the persisted delegation record.
+Agent-to-agent delegation is persisted in `agent_delegations` and scoped by tenant and organization. A parent agent must authenticate with its own agent API key; the child identity is checked again when it presents the signed token. The token is not the source of truth: every tool call performs an online check against the persisted delegation record. Keep `AGENTGUARD_FLASK_SECRET` stable and shared by every collector worker; it signs delegation tokens and must survive restarts.
 
 Root agents can only delegate scopes explicitly allowed by the operator:
 
@@ -42,7 +42,7 @@ For nested delegation, the child agent submits its own authenticated API key and
 
 ## Cursor result inspection
 
-Cursor `afterShellExecution` and `afterMCPExecution` events are observation-only: their return values are not used to replace the model-visible result. Cerbere normalizes them as `tool.result` events and records bounded, redacted previews for investigation. Cursor `postToolUse` can replace an MCP result through `updated_mcp_tool_output`; Cerbere applies this to unsafe injection-bearing output and to common secret patterns. Cursor's `postToolUse` payload does not currently carry MCP server identity, so result replacement is generic rather than server-specific. Pre-execution hooks remain the enforcement point for actions themselves.
+Cursor `afterShellExecution` and `afterMCPExecution` events are observation-only: their return values are not used to replace the model-visible result. Cerbere normalizes them as `tool.result` events and records bounded, redacted previews for investigation. Cursor `postToolUse` can replace an MCP result through `updated_mcp_tool_output`; Cerbere applies this to unsafe injection-bearing output and to common secret patterns. Cursor's documented MCP after-hook return is observation-only; the result-replacement hook currently lacks MCP server identity, so it cannot apply per-server result policy. Cursor's `postToolUse` payload does not currently carry MCP server identity, so result replacement is generic rather than server-specific. Pre-execution hooks remain the enforcement point for actions themselves.
 
 ## Cross-agent data lineage
 
