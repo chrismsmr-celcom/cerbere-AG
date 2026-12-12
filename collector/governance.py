@@ -149,6 +149,7 @@ def revoke_tree(delegation_id: str, *, tenant_id: str, org_id: str, actor_id: st
             )
         if not cur.fetchone():
             raise KeyError("Delegation not found")
+        ph = "%s" if is_postgres() else "?"
         pending, seen = [delegation_id], set()
         while pending:
             current = pending.pop()
@@ -157,14 +158,14 @@ def revoke_tree(delegation_id: str, *, tenant_id: str, org_id: str, actor_id: st
             seen.add(current)
             affected.append(current)
             cur.execute(
-                "SELECT delegation_id FROM agent_delegations WHERE tenant_id = ? AND parent_delegation_id = ?",
+                f"SELECT delegation_id FROM agent_delegations WHERE tenant_id = {ph} AND parent_delegation_id = {ph}",
                 (tenant_id, current),
             )
             pending.extend(row[0] for row in cur.fetchall())
         now = time.time()
         for item_id in affected:
             cur.execute(
-                "UPDATE agent_delegations SET revoked_at = ?, revoked_by = ? WHERE delegation_id = ? AND tenant_id = ? AND revoked_at IS NULL",
+                f"UPDATE agent_delegations SET revoked_at = {ph}, revoked_by = {ph} WHERE delegation_id = {ph} AND tenant_id = {ph} AND revoked_at IS NULL",
                 (now, actor_id, item_id, tenant_id),
             )
         conn.commit()
