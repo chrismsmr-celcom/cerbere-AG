@@ -74,7 +74,7 @@ export default function Governance() {
               <td className="num px-3 py-2">{d.generation}</td>
               <td className="px-3 py-2 text-dim">{stamp(d.expires_at)}</td>
               <td className="px-3 py-2">{state}</td>
-              <td className="px-3 py-2">{state === 'Active' && <Button size="sm" variant="danger" disabled={revoke.isPending} onClick={() => revoke.mutate(d.delegation_id)}>Revoke tree</Button>}</td>
+              <td className="px-3 py-2">{state === 'Active' && <Button variant="danger" disabled={revoke.isPending} onClick={() => revoke.mutate(d.delegation_id)}>Revoke tree</Button>}</td>
             </tr>
           })}</tbody>
         </table>}
