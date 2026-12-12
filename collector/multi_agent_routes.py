@@ -10,7 +10,7 @@ import uuid
 from flask import Blueprint, jsonify, request
 
 from agentguard.delegation import DelegationError, DelegationRegistry
-from collector.auth import require_auth, resolve_full_identity
+from collector.auth import resolve_full_identity
 from collector.db import get_conn, is_postgres
 from collector.migrations import ensure_migrated
 
@@ -22,7 +22,9 @@ def _require_auth(view):
     """Flask view decorator backed by the auth package's boolean check."""
     @wraps(view)
     def wrapped(*args, **kwargs):
-        if not require_auth():
+        from collector import auth as auth_package
+
+        if not auth_package.require_auth():
             return jsonify({"error": "Unauthorized"}), 401
         return view(*args, **kwargs)
 
