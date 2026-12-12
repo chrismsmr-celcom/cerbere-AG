@@ -69,6 +69,22 @@ def delegations_grant():
     if not identity or identity.identity_type != IdentityType.AGENT:
         return jsonify({"error": "A verified agent API key is required to delegate authority"}), 403
     body = request.get_json(silent=True) or {}
+    parent_delegation_id = body.get("parent_delegation_id")
+    if parent_delegation_id:
+        parent_token = str(body.get("delegation_token") or request.headers.get("X-Agent-Delegation") or "")
+        try:
+            claims = current_app.auth_serializer.loads(
+                parent_token, salt="agentguard-delegation-v1", max_age=86400
+            )
+        except Exception:
+            return jsonify({"error": "A valid parent delegation token is required for nested grants"}), 403
+        if (
+            claims.get("delegation_id") != parent_delegation_id
+            or claims.get("tenant_id") != identity.tenant_id
+            or claims.get("org_id") != identity.org_id
+            or claims.get("child_agent_id") != identity.subject_id
+        ):
+            return jsonify({"error": "Parent delegation token identity mismatch"}), 403
     try:
         item = grant_delegation(
             tenant_id=identity.tenant_id,
