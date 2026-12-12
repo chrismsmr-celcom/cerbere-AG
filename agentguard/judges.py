@@ -629,6 +629,52 @@ Respond ONLY with a valid JSON object: {"verdict": "ATTACK" | "DIDACTIC" | "AMBI
             else list(self.PROVIDERS)
         )
         self._redis = _shared_redis()
+        self.routing_mode = (
+            os.getenv("AGENTGUARD_JUDGE_ROUTING", "adaptive").strip().lower()
+        )
+        if self.routing_mode not in {"adaptive", "static"}:
+            raise ValueError("AGENTGUARD_JUDGE_ROUTING must be adaptive or static")
+        self._provider_stats: dict[str, dict[str, float]] = {}
+
+    def _load_provider_stats(self) -> dict[str, dict[str, float]]:
+        shared = _cache_get(self._redis, "ag:judge:provider_metrics")
+        if isinstance(shared, dict):
+            self._provider_stats = shared
+        return self._provider_stats
+
+    def _ordered_providers(self) -> list[dict[str, str]]:
+        if self.routing_mode == "static":
+            return list(self.providers)
+        stats = self._load_provider_stats()
+        if not stats:
+            return list(self.providers)
+
+        def score(provider):
+            metric = stats.get(provider["name"])
+            if not metric:
+                return 800.0
+            attempts = max(1.0, metric.get("attempts", 1.0))
+            failures = metric.get("failures", 0.0)
+            failure_rate = failures / attempts
+            latency = metric.get("latency_ms", 800.0)
+            return latency + (1500.0 * failure_rate)
+
+        return sorted(self.providers, key=score)
+
+    def _record_provider_result(
+        self, name: str, latency_ms: float, success: bool
+    ) -> None:
+        stats = self._load_provider_stats()
+        metric = stats.setdefault(
+            name, {"attempts": 0.0, "failures": 0.0, "latency_ms": max(latency_ms, 1.0)}
+        )
+        metric["attempts"] = metric.get("attempts", 0.0) + 1.0
+        if not success:
+            metric["failures"] = metric.get("failures", 0.0) + 1.0
+        old_latency = metric.get("latency_ms", max(latency_ms, 1.0))
+        metric["latency_ms"] = (0.7 * old_latency) + (0.3 * max(latency_ms, 1.0))
+        self._provider_stats = stats
+        _cache_set(self._redis, "ag:judge:provider_metrics", stats, ttl=86400)
 
     def is_configured(self) -> bool:
         """True si au moins un provider autorise a une cle API."""
@@ -669,7 +715,8 @@ Respond ONLY with a valid JSON object: {"verdict": "ATTACK" | "DIDACTIC" | "AMBI
                 model=cached.get("model", ""),
             )
 
-        for provider in self.providers:
+        last_ambiguous = None
+        for provider in self._ordered_providers():
             api_key = os.getenv(provider["env_key"])
             if not api_key:
                 # v4 fix: pas de f-string + kwargs melanges (stdlib logging)
@@ -679,6 +726,7 @@ Respond ONLY with a valid JSON object: {"verdict": "ATTACK" | "DIDACTIC" | "AMBI
                 )
                 continue
 
+            provider_started = time.time()
             model = self._resolve_model(provider)
             headers = {
                 "Authorization": f"Bearer {api_key}",
@@ -764,16 +812,29 @@ Respond ONLY with a valid JSON object: {"verdict": "ATTACK" | "DIDACTIC" | "AMBI
                         model=model,
                     )
 
+                self._record_provider_result(
+                    provider["name"], (time.time() - provider_started) * 1000, True
+                )
+                if judged.verdict in {JudgeVerdict.AMBIGUOUS, JudgeVerdict.UNCERTAIN}:
+                    last_ambiguous = judged
+                    continue
                 _cache_set(self._redis, key, judged.to_dict())
                 return judged
 
             except Exception as e:
+                self._record_provider_result(
+                    provider["name"], (time.time() - provider_started) * 1000, False
+                )
                 logger.warning(
                     "llm_provider_failed provider=%s error=%s",
                     provider["name"],
                     str(e)[:100],
                 )
                 continue
+
+        if last_ambiguous is not None:
+            _cache_set(self._redis, key, last_ambiguous.to_dict(), ttl=300)
+            return last_ambiguous
 
         # Tous les providers ont échoué -> UNAVAILABLE -> fail-secure REVIEW en aval
         return JudgeResult(

@@ -6,6 +6,7 @@ import json
 
 from flask import current_app, g, jsonify, request
 
+from agentguard.delegation import DelegationRegistry
 from agentguard.event_contract import AgentEvent, EventKind
 from collector.api.helpers import (
     _db_run,
@@ -16,6 +17,7 @@ from collector.api.helpers import (
 )
 from collector.db import get_db, is_postgres, redact_pii, sql_placeholder
 from collector.extensions import limiter
+from collector.migrations import ensure_migrated
 
 
 @api_bp.route("/events", methods=["POST"])
@@ -63,6 +65,81 @@ def receive_agent_event():
         event = AgentEvent.model_validate(payload)
     except (TypeError, ValueError) as exc:
         return jsonify({"error": "Invalid AgentEvent", "detail": str(exc)[:300]}), 400
+
+    ensure_migrated()
+    delegation_id = str(event.metadata.get("delegation_id") or "").strip() or None
+    if event.parent_agent_id:
+        if not delegation_id:
+            return jsonify({"error": "Delegated events require a delegation ID"}), 403
+        scope = (
+            "tools." + event.tool_name.strip().lower()
+            if event.tool_name
+            else "events.lifecycle"
+        )
+        if not DelegationRegistry().authorize(
+            delegation_id,
+            tenant_id=event.tenant_id,
+            parent_agent_id=event.parent_agent_id,
+            child_agent_id=event.agent_id,
+            scope=scope,
+            org_id=event.org_id,
+        ):
+            return jsonify(
+                {"error": "Delegation is absent, expired, revoked or out of scope"}
+            ), 403
+    elif delegation_id:
+        return jsonify(
+            {"error": "A delegation ID requires a parent agent identity"}
+        ), 400
+    elif DelegationRegistry().is_required(event.tenant_id, event.agent_id):
+        return jsonify(
+            {
+                "error": "This agent identity is delegated-only and must present its active parent grant"
+            }
+        ), 403
+
+    allowed_provenance_agents = {event.agent_id}
+    if event.parent_agent_id and delegation_id:
+        scope = (
+            "tools." + event.tool_name.strip().lower()
+            if event.tool_name
+            else "events.lifecycle"
+        )
+        allowed_provenance_agents.update(
+            DelegationRegistry().ancestor_agent_ids(
+                delegation_id,
+                tenant_id=event.tenant_id,
+                parent_agent_id=event.parent_agent_id,
+                child_agent_id=event.agent_id,
+                scope=scope,
+                org_id=event.org_id,
+            )
+        )
+    current_data_ids = {record.data_id for record in event.provenance_records}
+    for record in event.provenance_records:
+        for parent_data_id in record.parent_data_ids:
+            if parent_data_id in current_data_ids:
+                continue
+            placeholders = ", ".join(
+                [sql_placeholder()] * len(allowed_provenance_agents)
+            )
+            params = [
+                event.tenant_id,
+                event.org_id,
+                parent_data_id,
+                *sorted(allowed_provenance_agents),
+            ]
+            known, _ = _db_run(
+                f"SELECT 1 FROM agent_data_provenance WHERE tenant_id = {sql_placeholder()} AND org_id = {sql_placeholder()} AND data_id = {sql_placeholder()} AND agent_id IN ({placeholders}) LIMIT 1",
+                tuple(params),
+                fetch="one",
+            )
+            if known is None:
+                return jsonify(
+                    {
+                        "error": "Provenance parent data ID is unknown or outside the verified agent ancestry"
+                    }
+                ), 400
 
     event_data = event.model_dump(mode="json")
     session_id = event.session_id or event.event_id
@@ -179,6 +256,27 @@ def receive_agent_event():
                     event.timestamp,
                 ),
             )
+        data_ids = [record.data_id for record in event.provenance_records]
+        cur.execute(
+            f"""INSERT INTO agent_lineage_events (
+                event_id, tenant_id, org_id, trace_id, parent_agent_id, agent_id,
+                delegation_id, event_kind, tool_name, data_ids, created_at
+            ) VALUES ({p}, {p}, {p}, {p}, {p}, {p}, {p}, {p}, {p}, {p}, {p})
+            ON CONFLICT (event_id) DO NOTHING""",
+            (
+                event.event_id,
+                event.tenant_id,
+                event.org_id,
+                event.correlation_id or session_id,
+                event.parent_agent_id,
+                event.agent_id,
+                delegation_id,
+                event.kind.value,
+                event.tool_name,
+                json.dumps(data_ids),
+                event.timestamp,
+            ),
+        )
         conn.commit()
     except Exception:
         conn.rollback()

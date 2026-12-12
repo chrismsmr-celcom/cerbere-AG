@@ -21,6 +21,15 @@ from agentguard.tool_contracts import (
 )
 
 
+@pytest.fixture(autouse=True)
+def _initialized_delegation_store(tmp_path, monkeypatch):
+    monkeypatch.setenv("AGENTGUARD_DB_TYPE", "sqlite")
+    monkeypatch.setenv("AGENTGUARD_DB_PATH", str(tmp_path / "security-primitives.db"))
+    from collector.migrations import run_migrations
+
+    run_migrations(init=True)
+
+
 def test_delegation_is_scoped_to_tenant_parent_child_and_scope():
     registry = DelegationRegistry()
     registry.grant(

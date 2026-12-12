@@ -14,8 +14,27 @@ from agentguard import (
 
 
 @pytest.fixture
-def guard():
+def guard(monkeypatch):
     """AgentGuard en mode test (sans collector réel)."""
+    import agentguard.sdk as sdk_module
+
+    original_post = sdk_module.requests.post
+
+    class AuthorizationResponse:
+        status_code = 200
+
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"allowed": True, "delegation_required": False}
+
+    def fake_post(url, *args, **kwargs):
+        if url.endswith("/api/security/delegations/authorize"):
+            return AuthorizationResponse()
+        return original_post(url, *args, **kwargs)
+
+    monkeypatch.setattr(sdk_module.requests, "post", fake_post)
     return AgentGuard(
         collector_url="http://localhost:9999",  # URL factice
         api_key="ag-test",

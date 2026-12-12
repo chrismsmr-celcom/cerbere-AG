@@ -13,6 +13,7 @@ import AgentGraph from './pages/AgentGraph'
 import RiskLatency from './pages/RiskLatency'
 import Compliance from './pages/Compliance'
 import Settings from './pages/Settings'
+import Access from './pages/Access'
 
 const client = new QueryClient({
   defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: true, staleTime: 2000 } },
@@ -36,6 +37,7 @@ export default function App() {
               <Route path="risk" element={<RiskLatency />} />
               <Route path="compliance" element={<Compliance />} />
               <Route path="settings" element={<Settings />} />
+              <Route path="access" element={<Access />} />
               <Route path="*" element={<Overview />} />
             </Route>
           </Routes>
