@@ -131,30 +131,46 @@ def grant_delegation(*, tenant_id: str, org_id: str, parent_agent_id: str, child
 
 
 def revoke_tree(delegation_id: str, *, tenant_id: str, org_id: str, actor_id: str) -> list[str]:
-    root = get_delegation(delegation_id, tenant_id)
-    if not root or root["org_id"] != org_id:
-        raise KeyError("Delegation not found")
-    # Walk the descendant graph; update every node in one DB transaction.
-    rows = list_delegations(tenant_id, org_id, 500)
-    children: dict[str, list[str]] = {}
-    for item in rows:
-        if item["parent_delegation_id"]:
-            children.setdefault(item["parent_delegation_id"], []).append(item["delegation_id"])
-    pending, affected, seen = [delegation_id], [], set()
-    while pending:
-        current = pending.pop()
-        if current in seen:
-            continue
-        seen.add(current)
-        affected.append(current)
-        pending.extend(children.get(current, []))
+    """Atomically revoke a delegation and every descendant, without a row cap."""
     conn = get_db()
+    affected: list[str] = []
     try:
         cur = conn.cursor()
-        ph = "%s" if is_postgres() else "?"
+        if is_postgres():
+            cur.execute(
+                "SELECT delegation_id FROM agent_delegations WHERE delegation_id = %s AND tenant_id = %s AND org_id = %s FOR UPDATE",
+                (delegation_id, tenant_id, org_id),
+            )
+        else:
+            cur.execute("BEGIN IMMEDIATE")
+            cur.execute(
+                "SELECT delegation_id FROM agent_delegations WHERE delegation_id = ? AND tenant_id = ? AND org_id = ?",
+                (delegation_id, tenant_id, org_id),
+            )
+        if not cur.fetchone():
+            raise KeyError("Delegation not found")
+        pending, seen = [delegation_id], set()
+        while pending:
+            current = pending.pop()
+            if current in seen:
+                continue
+            seen.add(current)
+            affected.append(current)
+            cur.execute(
+                "SELECT delegation_id FROM agent_delegations WHERE tenant_id = ? AND parent_delegation_id = ?",
+                (tenant_id, current),
+            )
+            pending.extend(row[0] for row in cur.fetchall())
+        now = time.time()
         for item_id in affected:
-            cur.execute(f"UPDATE agent_delegations SET revoked_at = {ph}, revoked_by = {ph} WHERE delegation_id = {ph} AND tenant_id = {ph} AND revoked_at IS NULL", (time.time(), actor_id, item_id, tenant_id))
+            cur.execute(
+                "UPDATE agent_delegations SET revoked_at = ?, revoked_by = ? WHERE delegation_id = ? AND tenant_id = ? AND revoked_at IS NULL",
+                (now, actor_id, item_id, tenant_id),
+            )
         conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
     finally:
         conn.close()
     _audit(tenant_id, org_id, actor_id, "delegation.tree_revoked", delegation_id, {"revoked_delegations": affected})
