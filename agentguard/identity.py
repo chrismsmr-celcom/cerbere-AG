@@ -296,6 +296,10 @@ PERMISSIONS = {
         "audit:verify",
         "settings:edit",
         "billing:view",
+        "delegations:read",
+        "delegations:manage",
+        "lineage:read",
+        "rbac:manage",
     },
     Role.DEVELOPER: {
         "agent:create",
@@ -303,12 +307,17 @@ PERMISSIONS = {
         "traces:view_own_org",
         "audit:view",
         "dashboard:view",
+        "delegations:read",
+        "delegations:manage",
+        "lineage:read",
     },
     Role.AUDITOR: {
         "traces:view_own_org",
         "audit:view",
         "audit:verify",
         "dashboard:view",
+        "delegations:read",
+        "lineage:read",
     },
     Role.VIEWER: {
         "dashboard:view",

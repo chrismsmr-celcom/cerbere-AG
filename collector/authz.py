@@ -75,6 +75,12 @@ class Action(str, Enum):
     APIKEY_CREATE = "apikey:create"
     APIKEY_REVOKE = "apikey:revoke"
 
+    # Multi-agent authority and dashboard access
+    DELEGATIONS_READ = "delegations:read"
+    DELEGATIONS_MANAGE = "delegations:manage"
+    LINEAGE_READ = "lineage:read"
+    RBAC_MANAGE = "rbac:manage"
+
 
 class Decision(str, Enum):
     ALLOW = "allow"
@@ -117,6 +123,10 @@ def _get_role_permissions():
             Action.BILLING_VIEW,
             Action.APIKEY_CREATE,
             Action.APIKEY_REVOKE,
+            Action.DELEGATIONS_READ,
+            Action.DELEGATIONS_MANAGE,
+            Action.LINEAGE_READ,
+            Action.RBAC_MANAGE,
         },
         Role.DEVELOPER: {
             # Developer can manage agents, read traces, in their org
@@ -129,6 +139,9 @@ def _get_role_permissions():
             Action.TRACES_READ,
             Action.TRACES_WRITE,
             Action.METRICS_READ,
+            Action.DELEGATIONS_READ,
+            Action.DELEGATIONS_MANAGE,
+            Action.LINEAGE_READ,
         },
         Role.AUDITOR: {
             # Auditor is read-only with audit access
@@ -139,6 +152,8 @@ def _get_role_permissions():
             Action.TRACES_READ,
             Action.METRICS_READ,
             Action.AUDIT_READ,
+            Action.DELEGATIONS_READ,
+            Action.LINEAGE_READ,
         },
         Role.VIEWER: {
             # Viewer has minimal read access

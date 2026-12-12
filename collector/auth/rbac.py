@@ -112,46 +112,73 @@ def require_role(*required_roles: str):
 
 
 def require_permission(permission: str):
+    """Enforce an explicit per-user override before falling back to the role matrix."""
+
     def decorator(func):
         @wraps(func)
         def wrapper(*args, **kwargs):
             if not require_auth():
                 return jsonify({"error": "Unauthorized"}), 401
-
             identity = resolve_full_identity()
-
             if not identity:
                 return jsonify({"error": "Identity not resolved"}), 401
-
             try:
-                from agentguard.identity import role_has_permission
+                from agentguard.identity import IdentityType, role_has_permission
 
-                if not role_has_permission(
-                    identity.role,
-                    permission,
-                ):
+                if identity.identity_type == IdentityType.USER:
+                    from collector.db import get_conn, is_postgres
+                    from collector.migrations import ensure_migrated
+
+                    ensure_migrated()
+                    conn = get_conn()
+                    try:
+                        sql = (
+                            "SELECT effect FROM user_permission_overrides "
+                            "WHERE tenant_id = ? AND org_id = ? AND user_id = ? AND permission = ?"
+                        )
+                        if is_postgres():
+                            sql = sql.replace("?", "%s")
+                        cur = conn.cursor()
+                        cur.execute(
+                            sql,
+                            (
+                                identity.tenant_id,
+                                identity.org_id,
+                                identity.subject_id,
+                                permission,
+                            ),
+                        )
+                        row = cur.fetchone()
+                    finally:
+                        conn.close()
+                    if row is not None:
+                        if row[0] == "allow":
+                            return func(*args, **kwargs)
+                        return jsonify(
+                            {
+                                "error": "Forbidden",
+                                "required_permission": permission,
+                                "reason": "explicit_user_deny",
+                            }
+                        ), 403
+                if not role_has_permission(identity.role, permission):
                     return jsonify(
                         {
                             "error": "Forbidden",
                             "required_permission": permission,
-                            "your_role": (
-                                identity.role.value
-                                if hasattr(
-                                    identity.role,
-                                    "value",
-                                )
-                                else str(identity.role)
-                            ),
+                            "your_role": identity.role.value
+                            if hasattr(identity.role, "value")
+                            else str(identity.role),
                         }
                     ), 403
-
             except ImportError:
-                pass
-
-            return func(
-                *args,
-                **kwargs,
-            )
+                return jsonify({"error": "Authorization backend unavailable"}), 503
+            except Exception:
+                logger.exception(
+                    "permission_override_lookup_failed", permission=permission
+                )
+                return jsonify({"error": "Authorization backend unavailable"}), 503
+            return func(*args, **kwargs)
 
         return wrapper
 

@@ -517,6 +517,7 @@ class AgentGuard:
         arguments: dict[str, Any] | None = None,
         result: Any = None,
         metadata: dict[str, Any] | None = None,
+        provenance_records: list[dict[str, Any]] | None = None,
         fail_closed: bool = False,
     ) -> bool:
         """Send a surface-neutral event to the authenticated collector boundary."""
@@ -526,18 +527,25 @@ class AgentGuard:
                     "AgentGuard DENY: API key required for canonical event persistence"
                 )
             return False
+        event_metadata = dict(metadata or {})
+        parent_agent_id = os.getenv("AGENTGUARD_PARENT_AGENT_ID", "").strip()
+        delegation_id = os.getenv("AGENTGUARD_DELEGATION_ID", "").strip()
+        if parent_agent_id and delegation_id:
+            event_metadata.setdefault("delegation_id", delegation_id)
         payload = {
             "event_id": uuid7(),
             "kind": kind,
             "timestamp": time.time(),
             "session_id": self.trace_id,
             "correlation_id": self.correlation_id,
+            "parent_agent_id": parent_agent_id or None,
             "integration_id": self.integration_id,
             "surface": self.surface,
             "tool_name": tool_name,
             "arguments": self._masker.mask_payload(arguments or {}),
             "result": result,
-            "metadata": metadata or {},
+            "provenance_records": provenance_records or [],
+            "metadata": event_metadata,
         }
         # Best-effort telemetry must never add network latency to tool execution.
         # Strict mode is deliberately synchronous: execution cannot proceed until
@@ -1415,6 +1423,39 @@ class AgentGuard:
         span.taint_level = taint_level
         span.risk_score = decision.risk_score
 
+    def _verify_delegated_tool_scope(self, tool_name: str) -> None:
+        parent_agent_id = os.getenv("AGENTGUARD_PARENT_AGENT_ID", "").strip()
+        delegation_id = os.getenv("AGENTGUARD_DELEGATION_ID", "").strip()
+        if not self.api_key and not parent_agent_id and not delegation_id:
+            # Explicit local/offline SDK mode has no collector identity to bind.
+            return
+        try:
+            response = requests.post(
+                f"{self.collector_url.rstrip('/')}/api/security/delegations/authorize",
+                headers=self._headers(),
+                json={
+                    "parent_agent_id": parent_agent_id,
+                    "delegation_id": delegation_id,
+                    "scope": "tools." + tool_name.strip().lower(),
+                },
+                timeout=min(2.0, self.collector_timeout),
+            )
+            if response.status_code == 403:
+                raise SecurityException(
+                    "AgentGuard DENY: independent-root mode is disabled or delegated scope is absent, expired or revoked"
+                )
+            response.raise_for_status()
+            if response.json().get("allowed") is not True:
+                raise SecurityException(
+                    "AgentGuard DENY: delegated authority could not be verified"
+                )
+        except SecurityException:
+            raise
+        except Exception as exc:
+            raise SecurityException(
+                "AgentGuard DENY: delegation authority service unavailable"
+            ) from exc
+
     def _execute_guarded_tool(
         self,
         tool_name: str,
@@ -1422,6 +1463,7 @@ class AgentGuard:
         func: Callable,
     ):
         self._ensure_connected()
+        self._verify_delegated_tool_scope(tool_name)
         self._refresh_runtime_mode()
 
         span_id = uuid7()
@@ -1807,10 +1849,19 @@ class AgentGuard:
             self._consume_approval(approval_id, tool_name, params)
 
         # Canonical pre-execution event. Strict deployments can require persistence.
+        from agentguard.lineage import build_provenance_records
+
+        input_lineage = build_provenance_records(
+            self._masker.mask_payload(params),
+            source=f"tool.input:{tool_name}",
+            classification=taint_level,
+            transformation="observed_input",
+        )
         self._emit_agent_event(
             "tool.pre",
             tool_name=tool_name,
             arguments=params,
+            provenance_records=input_lineage,
             metadata={
                 "decision": policy_decision.action,
                 "decision_source": policy_decision.source,
@@ -1862,15 +1913,28 @@ class AgentGuard:
 
             raise
 
+        masked_result = self._masker.mask_payload(result)
+        result_lineage = build_provenance_records(
+            masked_result,
+            source=f"tool.result:{tool_name}",
+            classification=(
+                "UNTRUSTED" if _is_untrusted_source(tool_name) else "INTERNAL"
+            ),
+            transformation="observed_result",
+            parent_data_ids=[record["data_id"] for record in input_lineage],
+        )
         self._emit_agent_event(
             "tool.result",
             tool_name=tool_name,
             arguments={},
             result={
-                "sha256": hashlib.sha256(str(result).encode("utf-8")).hexdigest(),
-                "length": len(str(result)),
+                "sha256": hashlib.sha256(
+                    str(masked_result).encode("utf-8")
+                ).hexdigest(),
+                "length": len(str(masked_result)),
                 "type": type(result).__name__,
             },
+            provenance_records=result_lineage,
             metadata={"status": "completed"},
         )
 

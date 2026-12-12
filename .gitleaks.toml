@@ -14,6 +14,9 @@ fingerprints = [
     # Supabase publishable anon JWT (role=anon), intentionally embedded client key.
     "1923e66533b4425338ba6b819f2acfd56d73cb9c:collector/telemetry.py:jwt:23",
     "2bfb846e53e60780fcbf3b9088e5a80f896ee9a7:collector/telemetry.py:jwt:90",
+    # Synthetic Cursor hook token fixture; constructed in the test, not a credential.
+    "2724bf865535fb3a1c6b8116ed16ac3f56b019b5:tests/test_cursor_result_inspection.py:github-pat:43",
+    "2724bf865535fb3a1c6b8116ed16ac3f56b019b5:tests/test_cursor_result_inspection.py:github-pat:49",
 ]
 commits = [
     "42fb2d4ec3c03eb0c5f05b14e15bfadff4891546", # Synthetic REDACTED fixtures; no credential was committed

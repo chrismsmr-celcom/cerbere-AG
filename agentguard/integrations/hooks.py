@@ -30,6 +30,7 @@ class NormalizedHookEvent:
     session_id: str | None = None
     event_kind: str = "tool.pre"
     metadata: dict[str, Any] | None = None
+    result: Any = None
 
 
 def _object(value: Any) -> dict[str, Any]:
@@ -121,6 +122,7 @@ def normalize_hook_event(
             session_id=payload.get("session_id"),
             event_kind=event_kind,
             metadata=metadata,
+            result=payload.get("tool_response") if event == "PostToolUse" else None,
         )
 
     if agent != "cursor":
@@ -158,6 +160,65 @@ def normalize_hook_event(
             arguments=_object(payload.get("tool_input")),
             event_name=event,
             session_id=payload.get("conversation_id"),
+        )
+
+    if event in {
+        "postToolUse",
+        "postToolUseFailure",
+        "afterShellExecution",
+        "afterMCPExecution",
+    }:
+        name = str(payload.get("tool_name") or "").strip()
+        if event == "afterShellExecution":
+            name = "Shell"
+        if not name:
+            raise ValueError(f"Cursor {event} payload is missing tool_name")
+        result = payload.get("tool_output")
+        if event == "afterShellExecution":
+            result = payload.get("output")
+        elif event == "afterMCPExecution":
+            result = payload.get("result_json", payload.get("result"))
+        failed = event == "postToolUseFailure"
+        metadata = {
+            "host_event_name": event,
+            "status": "failed" if failed else "completed",
+        }
+        for key in ("tool_use_id", "mcp_server_name", "mcp_server_url", "duration"):
+            if payload.get(key) is not None:
+                metadata[key] = str(payload[key])[:256]
+        return NormalizedHookEvent(
+            tool_name=name,
+            arguments=_object(payload.get("tool_input")),
+            event_name=event,
+            session_id=payload.get("conversation_id"),
+            event_kind="tool.result",
+            metadata=metadata,
+            result=result,
+        )
+
+    if event == "subagentStart":
+        return NormalizedHookEvent(
+            "agent.lifecycle",
+            {},
+            event,
+            payload.get("conversation_id"),
+            event_kind="agent.delegate",
+            metadata={
+                "host_event_name": event,
+                "subagent_id": str(payload.get("agent_id") or "")[:128],
+            },
+        )
+    if event == "subagentStop":
+        return NormalizedHookEvent(
+            "agent.lifecycle",
+            {},
+            event,
+            payload.get("conversation_id"),
+            event_kind="agent.end",
+            metadata={
+                "host_event_name": event,
+                "subagent_id": str(payload.get("agent_id") or "")[:128],
+            },
         )
 
     raise ValueError(f"Unsupported Cursor event: {event or '<missing>'}")
@@ -219,6 +280,17 @@ def run_hook(
     broker = None
     try:
         event = normalize_hook_event(payload, agent)
+        inspected_result = None
+        if event.event_kind == "tool.result" and event.result is not None:
+            from agentguard.result_inspection import inspect_result
+
+            inspected_result = inspect_result(event.result)
+            if event.metadata is None:
+                event.metadata = {}
+            event.metadata["result_inspection"] = {
+                "safe": inspected_result.safe,
+                "findings": [finding.category for finding in inspected_result.findings],
+            }
         from agentguard.integrations.native_secret_cloaking import (
             NativeSecretCloaker,
             contains_raw_secret,
@@ -272,6 +344,28 @@ def run_hook(
 
         (authorize or _authorize)(event)
 
+        cursor_result_replaceable = (
+            bool(event.metadata and event.metadata.get("mcp_server_name"))
+            or event.tool_name.strip().lower() == "mcp"
+            or event.tool_name.startswith(("mcp:", "mcp__"))
+        )
+        if (
+            agent == "cursor"
+            and event.event_name == "postToolUse"
+            and inspected_result
+            and cursor_result_replaceable
+        ):
+            if not inspected_result.safe:
+                return {
+                    "updated_mcp_tool_output": "[WITHHELD_BY_CERBERE: unsafe tool result]"
+                }, False
+            if any(f.category == "secret_exposure" for f in inspected_result.findings):
+                try:
+                    sanitized = json.loads(inspected_result.redacted_text)
+                except (TypeError, ValueError):
+                    sanitized = inspected_result.redacted_text
+                return {"updated_mcp_tool_output": sanitized}, True
+
         if (
             agent == "claude-code"
             and event.event_name == "PreToolUse"
@@ -298,6 +392,26 @@ def run_hook(
                 }
             }, True
 
+        if agent == "claude-code" and event_name == "PostToolUse" and inspected_result:
+            if not inspected_result.safe:
+                return {
+                    "hookSpecificOutput": {
+                        "hookEventName": "PostToolUse",
+                        "updatedToolOutput": "[WITHHELD_BY_CERBERE: unsafe tool result]",
+                    }
+                }, False
+            if any(f.category == "secret_exposure" for f in inspected_result.findings):
+                try:
+                    sanitized = json.loads(inspected_result.redacted_text)
+                except (TypeError, ValueError):
+                    sanitized = inspected_result.redacted_text
+                return {
+                    "hookSpecificOutput": {
+                        "hookEventName": "PostToolUse",
+                        "updatedToolOutput": sanitized,
+                    }
+                }, True
+
         if agent == "claude-code" and event_name == "PostToolUse":
             tool_response = payload.get("tool_response")
             if tool_response is not None and cloaker.enabled:
@@ -310,6 +424,8 @@ def run_hook(
                         }
                     }, True
 
+        if agent == "cursor" and event.event_kind == "tool.result":
+            return {}, True
         return _host_response(agent, True, ""), True
     except Exception as exc:
         reason = str(exc).strip() or "Cerbere could not authorize this action"

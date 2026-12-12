@@ -31,6 +31,8 @@ nav:
       - Secret Cloaking threat model: SECRET_CLOAKING_THREAT_MODEL.md
   - Integrations:
       - Coding agents: coding-agent-integrations.md
+      - Cursor result inspection: cursor-result-inspection.md
+      - Multi-agent authority: multi-agent-security.md
       - Native decision bridge: native-decision-bridge.md
       - MCP gateway: mcp-gateway-decision-bridge.md
       - Codex hooks: codex-native-hooks.md

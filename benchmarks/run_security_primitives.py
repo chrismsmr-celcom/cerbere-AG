@@ -3,7 +3,7 @@
 
 This suite complements (and does not replace) external prompt-injection corpora.
 It exercises the shipped Python primitives directly. It does not claim to test
-OS-level network enforcement, durable delegation, or every integration adapter.
+OS-level network enforcement, production database concurrency, or every integration adapter.
 
 Run:
     python benchmarks/run_security_primitives.py
@@ -14,8 +14,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import platform
 import sys
+import tempfile
 import time
 from collections.abc import Callable
 from datetime import datetime, timezone
@@ -307,10 +309,18 @@ def build_cases():
         ),
     ]
 
-    # Delegation: current implementation is in-memory; no persistence claim.
+    # Delegation uses the temporary SQLite registry configured by main(); this
+    # validates persistence semantics but not production Postgres concurrency.
     def delegation_scope_and_identity():
         reg = DelegationRegistry()
-        item = reg.grant("d1", "t", "parent", "child", {"crm.read", "files.*"}, 60)
+        item = reg.grant(
+            delegation_id="d1",
+            tenant_id="t",
+            parent_agent_id="parent",
+            child_agent_id="child",
+            scopes={"crm.read", "files.*"},
+            ttl_seconds=60,
+        )
         return (
             reg.authorize(
                 "d1",
@@ -340,7 +350,14 @@ def build_cases():
 
     def delegation_expiry_and_revocation():
         reg = DelegationRegistry()
-        item = reg.grant("d2", "t", "parent", "child", {"tool.call"}, 60)
+        item = reg.grant(
+            delegation_id="d2",
+            tenant_id="t",
+            parent_agent_id="parent",
+            child_agent_id="child",
+            scopes={"tool.call"},
+            ttl_seconds=60,
+        )
         valid_before = reg.authorize(
             "d2",
             tenant_id="t",
@@ -357,7 +374,7 @@ def build_cases():
             scope="tool.call",
             now=item.expires_at + 1,
         )
-        revoked = reg.revoke("d2") and not reg.authorize(
+        revoked = reg.revoke("d2", tenant_id="t") and not reg.authorize(
             "d2",
             tenant_id="t",
             parent_agent_id="parent",
@@ -652,7 +669,16 @@ def main():
     args = parser.parse_args()
 
     started = datetime.now(timezone.utc)
-    records = build_cases()
+    # Use an isolated durable store so the benchmark exercises the same
+    # registry contract as the collector without touching a developer database.
+    with tempfile.TemporaryDirectory(prefix="cerbere-security-primitives-") as tmp:
+        os.environ["AGENTGUARD_DB_TYPE"] = "sqlite"
+        os.environ["AGENTGUARD_DB_PATH"] = str(Path(tmp) / "security-primitives.db")
+        os.environ.pop("DATABASE_URL", None)
+        from collector.migrations import run_migrations
+
+        run_migrations(init=True)
+        records = build_cases()
     report = {
         "schema_version": "1.0",
         "benchmark": "cerbere-security-primitives",
@@ -664,7 +690,7 @@ def main():
         },
         "limitations": [
             "Deterministic primitive conformance suite; not an external prompt-injection accuracy benchmark.",
-            "Delegation registry is in-memory; persistence and cross-worker consistency are not tested.",
+            "Delegation uses a temporary SQLite database; production Postgres and cross-worker concurrency are not tested.",
             "Egress checks destination policy only; no OS firewall, DNS rebinding, or network sandbox is tested.",
             "MCP gateway, native hooks, and deployed collector are not exercised by this suite.",
             "Pass rate is scenario conformance, not attack recall or a universal security score.",
