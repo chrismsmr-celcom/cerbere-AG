@@ -312,7 +312,12 @@ def permission_override(tenant_id: str, org_id: str, role: str, permission: str)
 
 def delete_permission_override(*, tenant_id: str, org_id: str, role: str,
                                permission: str, actor_id: str) -> bool:
-    row = _run(
+    from agentguard.identity import Role, PERMISSIONS
+    if role not in {r.value for r in Role if r.value != "agent"}:
+        raise ValueError("Unknown human role")
+    if permission not in {p for perms in PERMISSIONS.values() for p in perms}:
+        raise ValueError("Unknown permission")
+    _run(
         "DELETE FROM role_permission_overrides WHERE tenant_id = ? AND org_id = ? AND role = ? AND permission = ?",
         (tenant_id, org_id, role, permission), commit=True,
     )
