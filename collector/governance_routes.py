@@ -1,4 +1,5 @@
 """Tenant-scoped APIs for delegated authority, lineage and human RBAC."""
+
 from __future__ import annotations
 
 import time
@@ -43,7 +44,10 @@ def _human_viewer():
         return None, (jsonify({"error": "Human session required"}), 401)
     identity = _identity()
     if not identity or getattr(identity.role, "value", identity.role) not in {
-        "admin", "developer", "auditor", "viewer"
+        "admin",
+        "developer",
+        "auditor",
+        "viewer",
     }:
         return None, (jsonify({"error": "Human dashboard role required"}), 403)
     return identity, None
@@ -75,17 +79,27 @@ def delegations_grant():
         return jsonify({"error": "Unauthorized"}), 401
     identity = _identity()
     if not identity or identity.identity_type != IdentityType.AGENT:
-        return jsonify({"error": "A verified agent API key is required to delegate authority"}), 403
+        return jsonify(
+            {"error": "A verified agent API key is required to delegate authority"}
+        ), 403
     body = request.get_json(silent=True) or {}
     parent_delegation_id = body.get("parent_delegation_id")
     if parent_delegation_id:
-        parent_token = str(body.get("delegation_token") or request.headers.get("X-Agent-Delegation") or "")
+        parent_token = str(
+            body.get("delegation_token")
+            or request.headers.get("X-Agent-Delegation")
+            or ""
+        )
         try:
             claims = current_app.auth_serializer.loads(
                 parent_token, salt="agentguard-delegation-v1", max_age=86400
             )
         except Exception:
-            return jsonify({"error": "A valid parent delegation token is required for nested grants"}), 403
+            return jsonify(
+                {
+                    "error": "A valid parent delegation token is required for nested grants"
+                }
+            ), 403
         if (
             claims.get("delegation_id") != parent_delegation_id
             or claims.get("tenant_id") != identity.tenant_id
@@ -108,13 +122,16 @@ def delegations_grant():
         return jsonify({"error": str(exc)}), 403
     except (ValueError, TypeError) as exc:
         return jsonify({"error": str(exc)}), 400
-    token = current_app.auth_serializer.dumps({
-        "delegation_id": item["delegation_id"],
-        "tenant_id": item["tenant_id"],
-        "org_id": item["org_id"],
-        "child_agent_id": item["child_agent_id"],
-        "issued_at": time.time(),
-    }, salt="agentguard-delegation-v1")
+    token = current_app.auth_serializer.dumps(
+        {
+            "delegation_id": item["delegation_id"],
+            "tenant_id": item["tenant_id"],
+            "org_id": item["org_id"],
+            "child_agent_id": item["child_agent_id"],
+            "issued_at": time.time(),
+        },
+        salt="agentguard-delegation-v1",
+    )
     return jsonify({"delegation": item, "delegation_token": token}), 201
 
 
@@ -124,25 +141,55 @@ def delegations_verify():
         return jsonify({"error": "Unauthorized"}), 401
     identity = _identity()
     body = request.get_json(silent=True) or {}
-    token = str(body.get("delegation_token") or request.headers.get("X-Agent-Delegation") or "")
+    token = str(
+        body.get("delegation_token") or request.headers.get("X-Agent-Delegation") or ""
+    )
     scope = str(body.get("scope") or "")
     if not identity or identity.identity_type != IdentityType.AGENT or not scope:
-        return jsonify({"authorized": False, "error": "Verified agent identity and scope are required"}), 400
+        return jsonify(
+            {
+                "authorized": False,
+                "error": "Verified agent identity and scope are required",
+            }
+        ), 400
     if not token:
         if is_delegated_agent(identity.tenant_id, identity.org_id, identity.subject_id):
-            return jsonify({"authorized": False, "error": "Delegated agent must present its signed authority token"}), 403
+            return jsonify(
+                {
+                    "authorized": False,
+                    "error": "Delegated agent must present its signed authority token",
+                }
+            ), 403
         return jsonify({"authorized": True, "delegated": False, "scope": scope}), 200
     try:
-        claims = current_app.auth_serializer.loads(token, salt="agentguard-delegation-v1", max_age=86400)
+        claims = current_app.auth_serializer.loads(
+            token, salt="agentguard-delegation-v1", max_age=86400
+        )
     except Exception:
-        return jsonify({"authorized": False, "error": "Invalid or expired delegation token"}), 403
-    if claims.get("tenant_id") != identity.tenant_id or claims.get("org_id") != identity.org_id or claims.get("child_agent_id") != identity.subject_id:
-        return jsonify({"authorized": False, "error": "Delegation token identity mismatch"}), 403
+        return jsonify(
+            {"authorized": False, "error": "Invalid or expired delegation token"}
+        ), 403
+    if (
+        claims.get("tenant_id") != identity.tenant_id
+        or claims.get("org_id") != identity.org_id
+        or claims.get("child_agent_id") != identity.subject_id
+    ):
+        return jsonify(
+            {"authorized": False, "error": "Delegation token identity mismatch"}
+        ), 403
     allowed = authorize_delegation(
-        claims.get("delegation_id", ""), tenant_id=identity.tenant_id,
-        child_agent_id=identity.subject_id, scope=scope,
+        claims.get("delegation_id", ""),
+        tenant_id=identity.tenant_id,
+        child_agent_id=identity.subject_id,
+        scope=scope,
     )
-    return jsonify({"authorized": allowed, "delegation_id": claims.get("delegation_id"), "scope": scope}), 200 if allowed else 403
+    return jsonify(
+        {
+            "authorized": allowed,
+            "delegation_id": claims.get("delegation_id"),
+            "scope": scope,
+        }
+    ), 200 if allowed else 403
 
 
 @governance_bp.post("/delegations/<delegation_id>/revoke")
@@ -155,11 +202,26 @@ def delegations_revoke(delegation_id):
     item = get_delegation(delegation_id, identity.tenant_id)
     if not item or item["org_id"] != identity.org_id:
         return jsonify({"error": "Delegation not found"}), 404
-    is_admin = identity.identity_type == IdentityType.USER and getattr(identity.role, "value", identity.role) == "admin"
-    owns = identity.identity_type == IdentityType.AGENT and item["parent_agent_id"] == identity.subject_id
+    is_admin = (
+        identity.identity_type == IdentityType.USER
+        and getattr(identity.role, "value", identity.role) == "admin"
+    )
+    owns = (
+        identity.identity_type == IdentityType.AGENT
+        and item["parent_agent_id"] == identity.subject_id
+    )
     if not (is_admin or owns):
-        return jsonify({"error": "Only the delegating parent agent or a tenant admin can revoke this authority"}), 403
-    revoked = revoke_tree(delegation_id, tenant_id=identity.tenant_id, org_id=identity.org_id, actor_id=identity.subject_id)
+        return jsonify(
+            {
+                "error": "Only the delegating parent agent or a tenant admin can revoke this authority"
+            }
+        ), 403
+    revoked = revoke_tree(
+        delegation_id,
+        tenant_id=identity.tenant_id,
+        org_id=identity.org_id,
+        actor_id=identity.subject_id,
+    )
     return jsonify({"revoked": revoked, "count": len(revoked)})
 
 
@@ -182,7 +244,8 @@ def rbac_reset():
     body = request.get_json(silent=True) or {}
     try:
         delete_permission_override(
-            tenant_id=identity.tenant_id, org_id=identity.org_id,
+            tenant_id=identity.tenant_id,
+            org_id=identity.org_id,
             role=str(body.get("role") or ""),
             permission=str(body.get("permission") or ""),
             actor_id=identity.subject_id,
@@ -222,9 +285,12 @@ def rbac_update():
     body = request.get_json(silent=True) or {}
     try:
         item = set_permission_override(
-            tenant_id=identity.tenant_id, org_id=identity.org_id,
-            role=str(body.get("role") or ""), permission=str(body.get("permission") or ""),
-            allowed=body.get("allowed") is True, actor_id=identity.subject_id,
+            tenant_id=identity.tenant_id,
+            org_id=identity.org_id,
+            role=str(body.get("role") or ""),
+            permission=str(body.get("permission") or ""),
+            allowed=body.get("allowed") is True,
+            actor_id=identity.subject_id,
         )
     except ValueError as exc:
         return jsonify({"error": str(exc)}), 400

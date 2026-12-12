@@ -163,7 +163,9 @@ class AgentGuard:
         self.integration_id = str(integration_id)[:128]
         self.surface = str(surface)[:64]
         self.correlation_id = str(correlation_id)[:128] if correlation_id else None
-        self.delegation_token = delegation_token or os.getenv("AGENTGUARD_DELEGATION_TOKEN")
+        self.delegation_token = delegation_token or os.getenv(
+            "AGENTGUARD_DELEGATION_TOKEN"
+        )
         self.delegation_id = os.getenv("AGENTGUARD_DELEGATION_ID")
         self._event_sender: SpanSender | None = None
 
@@ -1428,7 +1430,9 @@ class AgentGuard:
     ) -> dict[str, Any]:
         """Issue a least-privilege delegation and return the child's bootstrap environment."""
         if not self.api_key:
-            raise SecurityException("AgentGuard DENY: an authenticated agent API key is required to delegate")
+            raise SecurityException(
+                "AgentGuard DENY: an authenticated agent API key is required to delegate"
+            )
         if not isinstance(child_agent_id, str) or not child_agent_id.strip():
             raise ValueError("child_agent_id is required")
         if not isinstance(scopes, list) or not scopes:
@@ -1478,7 +1482,9 @@ class AgentGuard:
         """Verify a child agent's signed, revocable authority before tool execution."""
         if not self.api_key:
             if self.delegation_token:
-                raise SecurityException("AgentGuard DENY: delegation requires an authenticated agent API key")
+                raise SecurityException(
+                    "AgentGuard DENY: delegation requires an authenticated agent API key"
+                )
             return
         if not self.delegation_token:
             from .identity import parse_agent_api_key
@@ -1487,11 +1493,9 @@ class AgentGuard:
             # agent and therefore cannot participate in scoped delegation.
             if not parse_agent_api_key(self.api_key):
                 return
-        if (
-            not self.delegation_token
-            and os.getenv("AGENTGUARD_DELEGATION_ENFORCEMENT", "true").strip().lower()
-            in {"0", "false", "no", "off"}
-        ):
+        if not self.delegation_token and os.getenv(
+            "AGENTGUARD_DELEGATION_ENFORCEMENT", "true"
+        ).strip().lower() in {"0", "false", "no", "off"}:
             return
         scope = "tool." + str(tool_name).strip()
         body = {"scope": scope}

@@ -260,7 +260,9 @@ def test_cursor_result_hook_records_injection_inspection_findings():
     )
     assert allowed is True  # post-execution telemetry cannot undo the host action
     assert captured["inspection_safe"] is False
-    assert any(f["category"] == "prompt_injection" for f in captured["inspection_findings"])
+    assert any(
+        f["category"] == "prompt_injection" for f in captured["inspection_findings"]
+    )
 
 
 def test_cursor_post_tool_use_replaces_secret_bearing_model_visible_output():

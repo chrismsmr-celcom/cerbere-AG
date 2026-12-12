@@ -66,9 +66,7 @@ def receive_agent_event():
             )
             from collector.governance import get_delegation
 
-            delegation = get_delegation(
-                claims.get("delegation_id", ""), str(tenant_id)
-            )
+            delegation = get_delegation(claims.get("delegation_id", ""), str(tenant_id))
             if (
                 not delegation
                 or delegation["org_id"] != str(org_id)
@@ -81,7 +79,9 @@ def receive_agent_event():
             ):
                 return jsonify({"error": "Invalid, expired or revoked delegation"}), 403
             payload["parent_agent_id"] = delegation["parent_agent_id"]
-            payload.setdefault("metadata", {})["delegation_id"] = delegation["delegation_id"]
+            payload.setdefault("metadata", {})["delegation_id"] = delegation[
+                "delegation_id"
+            ]
         except Exception:
             return jsonify({"error": "Invalid delegation token"}), 403
     payload.setdefault("integration_id", "unknown")

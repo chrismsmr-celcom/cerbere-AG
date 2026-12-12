@@ -648,26 +648,39 @@ Respond ONLY with a valid JSON object: {"verdict": "ATTACK" | "DIDACTIC" | "AMBI
                 pass
         return {"successes": 0.0, "failures": 0.0, "latency_ms": 5000.0}
 
-    def _record_provider_result(self, name: str, latency_ms: float, success: bool) -> None:
+    def _record_provider_result(
+        self, name: str, latency_ms: float, success: bool
+    ) -> None:
         key = "ag:judge:provider:" + name
         metrics = self._provider_metrics(name)
         metrics["successes" if success else "failures"] += 1.0
         if success:
             old = metrics["latency_ms"]
-            metrics["latency_ms"] = latency_ms if metrics["successes"] <= 1 else (old * 0.7 + latency_ms * 0.3)
+            metrics["latency_ms"] = (
+                latency_ms
+                if metrics["successes"] <= 1
+                else (old * 0.7 + latency_ms * 0.3)
+            )
         _cache_set(self._redis, key, metrics, ttl=7 * 24 * 3600)
 
     def _ordered_providers(self):
         configured = [p for p in self.providers if os.getenv(p["env_key"])]
-        if os.getenv("AGENTGUARD_JUDGE_ROUTING", "adaptive").strip().lower() == "static":
+        if (
+            os.getenv("AGENTGUARD_JUDGE_ROUTING", "adaptive").strip().lower()
+            == "static"
+        ):
             return configured
+
         # Adaptive score balances observed availability and latency. A small
         # exploration prior prevents one early sample from dominating forever.
         def score(provider):
             m = self._provider_metrics(provider["name"])
-            success_rate = (m["successes"] + 2.0) / (m["successes"] + m["failures"] + 3.0)
+            success_rate = (m["successes"] + 2.0) / (
+                m["successes"] + m["failures"] + 3.0
+            )
             latency = max(100.0, m["latency_ms"])
             return success_rate / latency
+
         return sorted(configured, key=score, reverse=True)
 
     def _resolve_model(self, provider: dict[str, str]) -> str:

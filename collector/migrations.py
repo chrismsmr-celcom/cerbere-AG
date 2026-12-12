@@ -147,7 +147,6 @@ def _m0004_llm_judge_configs(ctx: Ctx) -> None:
     )
 
 
-
 def _m0005_agent_governance(ctx: Ctx) -> None:
     """Durable delegated authority, revocation, RBAC overrides and lineage evidence."""
     ctx.execute("""CREATE TABLE IF NOT EXISTS agent_delegations (
@@ -165,8 +164,14 @@ def _m0005_agent_governance(ctx: Ctx) -> None:
         revoked_by TEXT,
         generation INTEGER NOT NULL DEFAULT 0
     )""")
-    ctx.create_index("idx_delegations_tenant_parent", "agent_delegations", "tenant_id, parent_agent_id")
-    ctx.create_index("idx_delegations_tenant_child", "agent_delegations", "tenant_id, child_agent_id")
+    ctx.create_index(
+        "idx_delegations_tenant_parent",
+        "agent_delegations",
+        "tenant_id, parent_agent_id",
+    )
+    ctx.create_index(
+        "idx_delegations_tenant_child", "agent_delegations", "tenant_id, child_agent_id"
+    )
     ctx.create_index("idx_delegations_root", "agent_delegations", "root_delegation_id")
     ctx.execute("""CREATE TABLE IF NOT EXISTS governance_events (
         event_id TEXT PRIMARY KEY,
@@ -178,7 +183,11 @@ def _m0005_agent_governance(ctx: Ctx) -> None:
         details TEXT NOT NULL,
         created_at REAL NOT NULL
     )""")
-    ctx.create_index("idx_governance_events_tenant_time", "governance_events", "tenant_id, created_at")
+    ctx.create_index(
+        "idx_governance_events_tenant_time",
+        "governance_events",
+        "tenant_id, created_at",
+    )
     ctx.execute("""CREATE TABLE IF NOT EXISTS role_permission_overrides (
         override_id TEXT PRIMARY KEY,
         tenant_id TEXT NOT NULL,
@@ -190,7 +199,11 @@ def _m0005_agent_governance(ctx: Ctx) -> None:
         updated_at REAL NOT NULL,
         UNIQUE(tenant_id, org_id, role, permission)
     )""")
-    ctx.create_index("idx_rbac_overrides_scope", "role_permission_overrides", "tenant_id, org_id, role")
+    ctx.create_index(
+        "idx_rbac_overrides_scope",
+        "role_permission_overrides",
+        "tenant_id, org_id, role",
+    )
 
 
 @dataclass(frozen=True)

@@ -131,11 +131,14 @@ def require_permission(permission: str):
                 from collector.governance import permission_override
 
                 override = permission_override(
-                    identity.tenant_id, identity.org_id,
-                    getattr(identity.role, "value", identity.role), permission,
+                    identity.tenant_id,
+                    identity.org_id,
+                    getattr(identity.role, "value", identity.role),
+                    permission,
                 )
                 allowed = (
-                    override if override is not None
+                    override
+                    if override is not None
                     else role_has_permission(identity.role, permission)
                 )
                 if not allowed:

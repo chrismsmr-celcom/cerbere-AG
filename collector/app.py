@@ -517,8 +517,8 @@ def _register_blueprints(app: Flask):
     from collector.billing import billing_bp
     from collector.devtools import devtools_bp
     from collector.docs import docs_bp
-    from collector.identity_routes import identity_bp
     from collector.governance_routes import governance_bp
+    from collector.identity_routes import identity_bp
     from collector.legal import legal_bp
     from collector.trace_view import trace_bp
 

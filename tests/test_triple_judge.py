@@ -46,33 +46,62 @@ def test_llm_provider_router_uses_shared_health_and_latency(monkeypatch):
     class FakeRedis:
         def __init__(self):
             self.values = {}
+
         def get(self, key):
             return self.values.get(key)
+
         def setex(self, key, ttl, value):
             self.values[key] = value.encode() if isinstance(value, str) else value
 
-    for env_key in ("OPENROUTER_API_KEY", "CEREBRAS_API_KEY",
-                    "AGENTGUARD_JUDGE_API_KEY", "GROQ_API_KEY"):
+    for env_key in (
+        "OPENROUTER_API_KEY",
+        "CEREBRAS_API_KEY",
+        "AGENTGUARD_JUDGE_API_KEY",
+        "GROQ_API_KEY",
+    ):
         monkeypatch.setenv(env_key, "test-key")
     monkeypatch.setenv("AGENTGUARD_JUDGE_ROUTING", "adaptive")
     judge = LLMCascadeJudge()
     redis = FakeRedis()
     judge._redis = redis
-    redis.setex("ag:judge:provider:groq", 3600, json.dumps({
-        "successes": 20, "failures": 1, "latency_ms": 120,
-    }))
-    redis.setex("ag:judge:provider:openrouter", 3600, json.dumps({
-        "successes": 0, "failures": 5, "latency_ms": 5000,
-    }))
+    redis.setex(
+        "ag:judge:provider:groq",
+        3600,
+        json.dumps(
+            {
+                "successes": 20,
+                "failures": 1,
+                "latency_ms": 120,
+            }
+        ),
+    )
+    redis.setex(
+        "ag:judge:provider:openrouter",
+        3600,
+        json.dumps(
+            {
+                "successes": 0,
+                "failures": 5,
+                "latency_ms": 5000,
+            }
+        ),
+    )
     assert judge._ordered_providers()[0]["name"] == "groq"
 
 
 def test_llm_provider_router_can_keep_static_order(monkeypatch):
-    for env_key in ("OPENROUTER_API_KEY", "CEREBRAS_API_KEY",
-                    "AGENTGUARD_JUDGE_API_KEY", "GROQ_API_KEY"):
+    for env_key in (
+        "OPENROUTER_API_KEY",
+        "CEREBRAS_API_KEY",
+        "AGENTGUARD_JUDGE_API_KEY",
+        "GROQ_API_KEY",
+    ):
         monkeypatch.setenv(env_key, "test-key")
     monkeypatch.setenv("AGENTGUARD_JUDGE_ROUTING", "static")
     judge = LLMCascadeJudge()
     assert [p["name"] for p in judge._ordered_providers()] == [
-        "openrouter", "cerebras", "deepseek", "groq"
+        "openrouter",
+        "cerebras",
+        "deepseek",
+        "groq",
     ]

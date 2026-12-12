@@ -238,9 +238,17 @@ def test_cli_migrate_and_status(db, capsys):
 def test_governance_migration_creates_durable_authority_and_rbac_tables(db):
     run_migrations(init=True)
     assert {
-        "delegation_id", "tenant_id", "org_id", "parent_agent_id",
-        "child_agent_id", "parent_delegation_id", "root_delegation_id",
-        "scopes", "expires_at", "revoked_at", "generation",
+        "delegation_id",
+        "tenant_id",
+        "org_id",
+        "parent_agent_id",
+        "child_agent_id",
+        "parent_delegation_id",
+        "root_delegation_id",
+        "scopes",
+        "expires_at",
+        "revoked_at",
+        "generation",
     }.issubset(_columns("agent_delegations"))
     assert {"event_id", "tenant_id", "actor_id", "event_type", "details"}.issubset(
         _columns("governance_events")
