@@ -58,6 +58,7 @@ def test_sdk_fails_closed_when_delegation_verification_is_unavailable(monkeypatc
 
 
 def test_sdk_checks_that_agent_is_not_delegated_even_without_a_token(monkeypatch):
+    monkeypatch.setenv("AGENTGUARD_DELEGATION_ENFORCEMENT", "true")
     captured = {}
     def post(url, **kwargs):
         captured.update(kwargs)
@@ -73,6 +74,7 @@ def test_sdk_checks_that_agent_is_not_delegated_even_without_a_token(monkeypatch
 
 
 def test_sdk_root_agent_is_verified_without_a_delegation_token(monkeypatch):
+    monkeypatch.setenv("AGENTGUARD_DELEGATION_ENFORCEMENT", "true")
     captured = {}
     def post(url, **kwargs):
         captured.update(kwargs)
