@@ -12,6 +12,7 @@ os.environ.setdefault("AGENTGUARD_ADMIN_SECRET", "test-admin-secret")
 os.environ.setdefault("AGENTGUARD_DB_TYPE", "sqlite")
 os.environ.setdefault("AGENTGUARD_USE_ML", "false")
 os.environ.setdefault("AGENTGUARD_USE_LLM_JUDGE", "false")
+os.environ.setdefault("AGENTGUARD_DELEGATION_ENFORCEMENT", "false")
 os.environ.setdefault("AGENTGUARD_BLOCK_ON_AMBIGUOUS", "false")
 os.environ.setdefault("AGENTGUARD_FLASK_SECRET", "test-flask-secret-for-ci-only")
 
