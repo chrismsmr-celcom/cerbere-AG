@@ -30,11 +30,18 @@ def _redact_hook_result(value: Any) -> Any:
     if isinstance(value, list):
         return [_redact_hook_result(item) for item in value]
     if isinstance(value, str):
-        value = re.sub(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", "[REDACTED_EMAIL]", value)
+        value = re.sub(
+            r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", "[REDACTED_EMAIL]", value
+        )
         value = re.sub(r"\b(?:\d[ -]*?){13,19}\b", "[REDACTED_NUMBER]", value)
-        value = re.sub(r"\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})\b", "[REDACTED_SECRET]", value)
+        value = re.sub(
+            r"\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})\b",
+            "[REDACTED_SECRET]",
+            value,
+        )
         return value
     return value
+
 
 @dataclass(frozen=True)
 class NormalizedHookEvent:
@@ -100,7 +107,9 @@ def normalize_hook_event(
                 if response is not None:
                     metadata["result_type"] = type(response).__name__
                     try:
-                        raw_result = json.dumps(response, ensure_ascii=False, default=str)
+                        raw_result = json.dumps(
+                            response, ensure_ascii=False, default=str
+                        )
                     except (TypeError, ValueError):
                         raw_result = str(response)
                     safe_result = _redact_hook_result(response)
@@ -110,7 +119,9 @@ def normalize_hook_event(
                         )[:8192]
                     except (TypeError, ValueError):
                         metadata["result_preview"] = str(safe_result)[:8192]
-                    metadata["result_redacted"] = raw_result != metadata["result_preview"]
+                    metadata["result_redacted"] = (
+                        raw_result != metadata["result_preview"]
+                    )
             elif event == "PostToolUseFailure":
                 event_kind = "tool.result"
                 metadata["status"] = "failed"
