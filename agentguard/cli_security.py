@@ -148,7 +148,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     "limitations": [
                         "does not intercept commands launched outside cerbere-cli",
                         "Linux requires bubblewrap; macOS requires sandbox-exec",
-                        "Windows required filesystem/network isolation is not yet available",
+                        "Windows isolation requires Docker Desktop Linux containers and a trusted sandbox image",
                         "network is disabled inside supported required sandboxes",
                     ],
                 },
