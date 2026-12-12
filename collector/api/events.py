@@ -54,6 +54,35 @@ def receive_agent_event():
     payload["tenant_id"] = str(tenant_id)
     payload["org_id"] = str(org_id)
     payload["agent_id"] = str(agent_id)
+    # Parent lineage is trusted only when resolved from a signed delegation
+    # token bound to this authenticated child agent.
+    payload.pop("parent_agent_id", None)
+    delegation_token = request.headers.get("X-Agent-Delegation", "").strip()
+    if delegation_token:
+        try:
+            claims = current_app.auth_serializer.loads(
+                delegation_token, salt="agentguard-delegation-v1", max_age=86400
+            )
+            from collector.governance import get_delegation
+
+            delegation = get_delegation(
+                claims.get("delegation_id", ""), str(tenant_id)
+            )
+            if (
+                not delegation
+                or delegation["org_id"] != str(org_id)
+                or claims.get("tenant_id") != str(tenant_id)
+                or claims.get("org_id") != str(org_id)
+                or claims.get("child_agent_id") != str(agent_id)
+                or delegation["child_agent_id"] != str(agent_id)
+                or delegation["revoked_at"] is not None
+                or delegation["expires_at"] <= __import__("time").time()
+            ):
+                return jsonify({"error": "Invalid, expired or revoked delegation"}), 403
+            payload["parent_agent_id"] = delegation["parent_agent_id"]
+            payload.setdefault("metadata", {})["delegation_id"] = delegation["delegation_id"]
+        except Exception:
+            return jsonify({"error": "Invalid delegation token"}), 403
     payload.setdefault("integration_id", "unknown")
     payload.setdefault("surface", "unknown")
 
