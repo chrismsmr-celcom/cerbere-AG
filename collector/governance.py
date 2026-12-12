@@ -300,7 +300,7 @@ def get_lineage(tenant_id: str, org_id: str):
 
 def set_permission_override(*, tenant_id: str, org_id: str, role: str, permission: str,
                             allowed: bool, actor_id: str):
-    from agentguard.identity import Role, PERMISSIONS
+    from agentguard.identity import PERMISSIONS, Role
     if role not in {r.value for r in Role if r.value != "agent"}:
         raise ValueError("Unknown human role")
     if permission not in {p for perms in PERMISSIONS.values() for p in perms}:
