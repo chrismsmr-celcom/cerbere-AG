@@ -25,11 +25,14 @@ def test_network_requires_explicit_public_destination_allowlist(tmp_path):
     assert result.allowed is False
 
 
-def test_isolation_required_never_silently_falls_back(tmp_path, monkeypatch):
+def test_windows_isolation_uses_docker_backend(tmp_path, monkeypatch):
     monkeypatch.setattr("agentguard.cli_runtime.sys.platform", "win32")
     monkeypatch.setattr("agentguard.cli_runtime.os.name", "nt")
-    with pytest.raises(RuntimeError, match="Windows"):
-        isolated_command(["whoami"], tmp_path, "required")
+    monkeypatch.setattr("agentguard.cli_runtime.shutil.which", lambda _: "docker")
+    command, backend = isolated_command(["python", "--version"], tmp_path, "required")
+    assert backend == "windows-docker-linux-container"
+    assert command[command.index("--network") + 1] == "none"
+    assert "--read-only" in command
 
 
 def test_runtime_blocks_absolute_path_embedded_in_option(tmp_path):
