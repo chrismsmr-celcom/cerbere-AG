@@ -1421,16 +1421,19 @@ class AgentGuard:
 
     def _verify_delegated_scope(self, tool_name: str) -> None:
         """Verify a child agent's signed, revocable authority before tool execution."""
-        if not self.delegation_token:
-            return
         if not self.api_key:
-            raise SecurityException("AgentGuard DENY: delegation requires an authenticated agent API key")
+            if self.delegation_token:
+                raise SecurityException("AgentGuard DENY: delegation requires an authenticated agent API key")
+            return
         scope = "tool." + str(tool_name).strip()
+        body = {"scope": scope}
+        if self.delegation_token:
+            body["delegation_token"] = self.delegation_token
         try:
             response = requests.post(
                 f"{self.collector_url}/api/governance/delegations/verify",
                 headers={"X-API-Key": self.api_key},
-                json={"delegation_token": self.delegation_token, "scope": scope},
+                json=body,
                 timeout=self.collector_timeout,
             )
             if response.status_code != 200 or not response.json().get("authorized"):
