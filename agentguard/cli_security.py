@@ -1,7 +1,7 @@
-"""Local CLI security primitives for Cerbere AG.
+"""Cerbere CLI entry point.
 
-This is an explicit execution wrapper, not an OS-level sandbox or global
-terminal interceptor. Commands are always launched without a shell.
+Commands are explicit argv vectors, never shell strings. Runtime enforcement
+uses native OS sandbox backends when required isolation is available.
 """
 
 from __future__ import annotations
@@ -11,7 +11,6 @@ import json
 import os
 import re
 import shlex
-import subprocess
 import sys
 from collections.abc import Sequence
 from datetime import datetime, timezone
@@ -54,7 +53,26 @@ def inspect_command(argv: Sequence[str]) -> dict:
     rendered = shlex.join(list(argv))
     reasons: list[str] = []
     if executable in _SHELLS:
-        reasons.append("shell interpreter execution requires a dedicated sandbox")
+        inline_flags = {
+            "-c",
+            "-lc",
+            "-ec",
+            "-command",
+            "-command:",
+            "-e",
+            "-enc",
+            "-encodedcommand",
+            "/c",
+            "/k",
+        }
+        if len(argv) == 1 or any(
+            str(part).lower() in inline_flags
+            or str(part).lower().startswith(("-encodedcommand:", "-command="))
+            for part in argv[1:]
+        ):
+            reasons.append(
+                "interactive or inline shell evaluation is not allowed; pass a script file instead"
+            )
     for pattern, reason in _DANGEROUS:
         if pattern.search(rendered):
             reasons.append(reason)
@@ -97,6 +115,12 @@ def build_parser() -> argparse.ArgumentParser:
         ("run", "inspect and then execute a command without a shell"),
     ):
         child = sub.add_parser(name, help=help_text)
+        child.add_argument("--cwd", default=os.getcwd(), help="workspace root")
+        if name == "run":
+            child.add_argument("--timeout", type=float, default=300.0)
+            child.add_argument(
+                "--isolation", choices=("required", "off"), default="required"
+            )
         child.add_argument("command", nargs=argparse.REMAINDER)
     sub.add_parser("policy", help="show the built-in baseline policy")
     audit = sub.add_parser("audit", help="show the local audit log")
@@ -110,8 +134,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(
             json.dumps(
                 {
-                    "mode": "baseline",
-                    "default": "ALLOW",
+                    "mode": "enforce",
+                    "default": "shared DecisionEngine + HostSecurityPolicy",
                     "deny": [
                         "shell interpreters",
                         "recursive forced deletion",
@@ -120,11 +144,12 @@ def main(argv: Sequence[str] | None = None) -> int:
                         "shutdown/reboot",
                         "possible secrets in argv",
                     ],
-                    "execution": "subprocess with shell=False",
+                    "execution": "supervised process group; required OS sandbox by default",
                     "limitations": [
-                        "not an OS sandbox",
                         "does not intercept commands launched outside cerbere-cli",
-                        "does not yet monitor child processes or network traffic",
+                        "Linux requires bubblewrap; macOS requires sandbox-exec",
+                        "Windows required filesystem/network isolation is not yet available",
+                        "network is disabled inside supported required sandboxes",
                     ],
                 },
                 indent=2,
@@ -146,28 +171,68 @@ def main(argv: Sequence[str] | None = None) -> int:
     if command and command[0] == "--":
         command.pop(0)
     decision = inspect_command(command)
-    write_audit({"action": args.action, **decision})
-    print(json.dumps(decision, indent=2))
     if decision["decision"] == "DENY":
+        write_audit({"action": args.action, **decision})
+        print(json.dumps(decision, indent=2))
         return 126
     if args.action == "scan":
-        return 0
+        from agentguard.cli_runtime import evaluate_runtime
+
+        runtime = evaluate_runtime(command, workspace=args.cwd)
+        payload = {
+            **decision,
+            "runtime_allowed": runtime.allowed,
+            "runtime_reasons": list(runtime.reasons),
+            "shared_policy": runtime.policy_result,
+        }
+        write_audit({"action": "scan", **payload})
+        print(json.dumps(payload, indent=2))
+        return 0 if runtime.allowed else 126
     try:
-        completed = subprocess.run(command, shell=False, check=False)
+        from agentguard.cli_runtime import execute
+
+        allowlist = tuple(
+            x.strip()
+            for x in os.getenv("AGENTGUARD_CLI_EGRESS_ALLOWLIST", "").split(",")
+            if x.strip()
+        )
+        denylist = tuple(
+            x.strip()
+            for x in os.getenv("AGENTGUARD_CLI_EGRESS_DENYLIST", "").split(",")
+            if x.strip()
+        )
+        write_audit({"action": "run_requested", **decision})
+        code = execute(
+            command,
+            workspace=args.cwd,
+            timeout=args.timeout,
+            isolation=args.isolation,
+            allowed_egress=allowlist,
+            denied_egress=denylist,
+        )
+        write_audit(
+            {
+                "action": "execution_result",
+                "returncode": code,
+                "command": decision["command"],
+                "isolation": args.isolation,
+            }
+        )
+        return code
     except FileNotFoundError:
         print(f"Executable not found: {command[0]}", file=sys.stderr)
         return 127
-    except OSError as exc:
-        print(f"Could not execute command: {exc}", file=sys.stderr)
+    except (PermissionError, RuntimeError, TimeoutError, ValueError) as exc:
+        reason = _redact(str(exc))
+        write_audit(
+            {
+                "action": "execution_denied",
+                "reason": reason,
+                "command": decision["command"],
+            }
+        )
+        print(f"Cerbere blocked execution: {reason}", file=sys.stderr)
         return 126
-    write_audit(
-        {
-            "action": "execution_result",
-            "returncode": completed.returncode,
-            "command": decision["command"],
-        }
-    )
-    return completed.returncode
 
 
 if __name__ == "__main__":
