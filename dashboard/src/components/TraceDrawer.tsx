@@ -237,6 +237,7 @@ function SpanDetail({ span }: { span: Span }) {
               {d === 'blocked' ? 'Why this action was blocked' : d === 'flagged' ? 'Why this action was flagged' : 'Decision explanation'}
             </h3>
             <p className="mt-1 text-[12.5px] text-dim">
+              <span className="text-faint">Why: </span>
               {why || (failed.length ? 'One or more security checks did not pass.' : 'The recorded span does not include a textual reason.')}
             </p>
           </div>
