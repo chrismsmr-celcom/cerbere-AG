@@ -303,7 +303,7 @@ class DelegationRegistry:
                 "SELECT delegation_id,revoked_at FROM agent_delegations WHERE delegation_id=? AND tenant_id=?",
                 (delegation_id, tenant_id),
             ).fetchone()
-            if not root or root[1] is not None:
+            if not root:
                 return False if legacy_result else []
             children = {}
             active_ids = set()
@@ -323,6 +323,8 @@ class DelegationRegistry:
                 if current in active_ids:
                     revoked.append(current)
                 pending.extend(children.get(current, []))
+            if not revoked:
+                return False if legacy_result else []
             now = time.time()
             for item in revoked:
                 self._execute(
