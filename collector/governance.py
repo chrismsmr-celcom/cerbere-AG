@@ -118,13 +118,42 @@ def grant_delegation(*, tenant_id: str, org_id: str, parent_agent_id: str, child
     delegation_id = "dlg_" + secrets.token_urlsafe(18)
     if not root_id:
         root_id = delegation_id
-    _run("""INSERT INTO agent_delegations
-    (delegation_id, tenant_id, org_id, parent_agent_id, child_agent_id,
-     parent_delegation_id, root_delegation_id, scopes, created_at, expires_at,
-     revoked_at, revoked_by, generation)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?)""",
-         (delegation_id, tenant_id, org_id, parent_agent_id, child_agent_id,
-          parent_delegation_id, root_id, json.dumps(clean_scopes), now, now + ttl_seconds, generation), commit=True)
+    conn = get_db()
+    try:
+        cur = conn.cursor()
+        ph = "%s" if is_postgres() else "?"
+        if not is_postgres():
+            cur.execute("BEGIN IMMEDIATE")
+        # Lock the root and immediate parent in stable order. Revocation takes
+        # the same locks, preventing a child grant racing a parent revocation.
+        lock_ids = sorted({value for value in (root_id, parent_delegation_id) if value})
+        for lock_id in lock_ids:
+            suffix = " FOR UPDATE" if is_postgres() else ""
+            cur.execute(
+                f"SELECT revoked_at, expires_at, child_agent_id FROM agent_delegations WHERE delegation_id = {ph} AND tenant_id = {ph}{suffix}",
+                (lock_id, tenant_id),
+            )
+            locked = cur.fetchone()
+            if not locked or locked[0] is not None or float(locked[1]) <= now:
+                raise PermissionError("Parent authority was revoked or expired during delegation")
+            if lock_id == parent_delegation_id and locked[2] != parent_agent_id:
+                raise PermissionError("Authenticated parent identity does not match delegation")
+        cur.execute(
+            f"""INSERT INTO agent_delegations
+            (delegation_id, tenant_id, org_id, parent_agent_id, child_agent_id,
+             parent_delegation_id, root_delegation_id, scopes, created_at, expires_at,
+             revoked_at, revoked_by, generation)
+            VALUES ({ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, NULL, NULL, {ph})""",
+            (delegation_id, tenant_id, org_id, parent_agent_id, child_agent_id,
+             parent_delegation_id, root_id, json.dumps(clean_scopes), now,
+             now + ttl_seconds, generation),
+        )
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
     _audit(tenant_id, org_id, actor_id, "delegation.granted", delegation_id,
            {"parent_agent_id": parent_agent_id, "child_agent_id": child_agent_id, "scopes": clean_scopes, "expires_at": now + ttl_seconds, "generation": generation})
     return get_delegation(delegation_id, tenant_id)
