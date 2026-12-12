@@ -247,7 +247,7 @@ def test_cursor_after_mcp_execution_inspects_result_without_reauthorizing():
 
 def test_cursor_result_hook_records_injection_inspection_findings():
     captured = {}
-    response, allowed = run_hook(
+    _response, allowed = run_hook(
         {
             "hook_event_name": "afterMCPExecution",
             "conversation_id": "cursor-session-3",
