@@ -424,6 +424,10 @@ def run_hook(
         return _host_response(agent, True, ""), True
     except Exception as exc:
         reason = str(exc).strip() or "Cerbere could not authorize this action"
+        if agent == "cursor" and event_name == "postToolUse":
+            # The tool already ran, but Cursor can replace an MCP result before
+            # it is reintroduced to the model. Fail closed on inspection errors.
+            return {"updated_mcp_tool_output": "[Blocked by Cerbere: result inspection failed]"}, False
         if agent == "claude-code" and event_name == "PostToolUse":
             # A PostToolUse failure cannot undo the tool. Replace its model-visible
             # result with a shape-preserving withheld value rather than leaking it.
