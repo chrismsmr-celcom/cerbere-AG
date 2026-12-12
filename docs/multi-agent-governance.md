@@ -75,6 +75,7 @@ Human tenant admins can set explicit allow/deny overrides for known permissions.
 | `GET /api/governance/lineage` | Agent, tool and data provenance graph |
 | `GET /api/governance/rbac` | List current permission overrides |
 | `PUT /api/governance/rbac` | Set a human-admin permission override |
+| `POST /api/governance/rbac/reset` | Remove an override and restore the built-in role matrix |
 | `GET /api/governance/audit` | List governance change events |
 
 ## Operational boundaries
