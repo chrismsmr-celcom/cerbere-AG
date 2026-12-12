@@ -38,7 +38,7 @@ $env:AGENTGUARD_API_KEY = "ag-your-key"
 $env:AGENTGUARD_AGENT_ID = "codex"
 ```
 
-Copy [codex-hooks.json](../examples/codex/hooks.json) to `~/.codex/hooks.json` (or merge its `hooks` object into your existing file). Do not overwrite existing Codex hooks or config.
+Copy [codex-hooks.json](https://github.com/christopherdikesa/cerbere-AG/blob/main/examples/codex/hooks.json) to `~/.codex/hooks.json` (or merge its `hooks` object into your existing file). Do not overwrite existing Codex hooks or config.
 
 Restart Codex, run `/hooks`, and review/trust the Cerbere hook definitions. Codex requires non-managed hooks to be trusted before execution. Keep the hook command synchronous: asynchronous hooks cannot enforce a decision.
 

@@ -33,7 +33,7 @@ Expected output:
 [4] Same attempt, secret base64-encoded          ✗ BLOCKED: sensitive taint reaches high-impact sink
 ```
 
-Cerbère follows the **data**, not only the prompt. The secret read in step 1 is remembered in memory, so it is caught even when it is re-encoded in step 4. Details in the [README](../README.md#-taint-tracking).
+Cerbère follows the **data**, not only the prompt. The secret read in step 1 is remembered in memory, so it is caught even when it is re-encoded in step 4. Details in the [README](https://github.com/christopherdikesa/cerbere-AG#-taint-tracking).
 
 Other demos live in `examples/` (`approval_demo.py`, `langchain_example.py`, `crewai_example.py`, `mcp_example.py`) and in `demo/`.
 
@@ -182,7 +182,7 @@ pip install cerbere-ag-mcp
 }
 ```
 
-Restart the client. The local stdio server includes additional tools such as `authorize_tool_call` and `get_audit_trail`; keep its API key private. See [README_MCP.md](../README_MCP.md) for the full list.
+Restart the client. The local stdio server includes additional tools such as `authorize_tool_call` and `get_audit_trail`; keep its API key private. See [README_MCP.md](https://github.com/christopherdikesa/cerbere-AG/blob/main/README_MCP.md) for the full list.
 
 ---
 
@@ -203,6 +203,6 @@ Restart the client. The local stdio server includes additional tools such as `au
 - [POSTGRESQL.md](POSTGRESQL.md): database setup and backups
 - [BENCHMARK.md](BENCHMARK.md): detection numbers and method
 - [EVIDENCE_RECOVERY.md](EVIDENCE_RECOVERY.md): incident capture and evidence recovery
-- [../CONTRIBUTING.md](../CONTRIBUTING.md) and [../SECURITY.md](../SECURITY.md)
+- [Contributing](https://github.com/christopherdikesa/cerbere-AG/blob/main/CONTRIBUTING.md) and [Security policy](https://github.com/christopherdikesa/cerbere-AG/blob/main/SECURITY.md)
 
 > Cerbère reduces risk in AI agent systems. It does not guarantee protection against every attack: use it as one layer of defense in depth.

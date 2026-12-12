@@ -127,7 +127,7 @@ allow a protected operation. The hook returns the host's permission response.
 ## Codex
 
 Install the same SDK and configure the native command hook using the supplied
-[Codex hooks example](../examples/codex/hooks.json). Merge its `hooks` object
+[Codex hooks example](https://github.com/christopherdikesa/cerbere-AG/blob/main/examples/codex/hooks.json). Merge its `hooks` object
 into `~/.codex/hooks.json`; do not overwrite existing user configuration.
 Restart Codex, run `/hooks`, and trust the Cerbere hook definitions. The
 adapter command is `cerbere-codex-hook`.

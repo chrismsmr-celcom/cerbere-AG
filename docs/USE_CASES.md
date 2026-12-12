@@ -27,7 +27,7 @@ calls routed through Cerbere before they reach those upstream servers.
    ```
 
 3. Create a gateway configuration based on
-   [mcp/gateway.example.json](../mcp/gateway.example.json). Declare each upstream
+   [mcp/gateway.example.json](https://github.com/christopherdikesa/cerbere-AG/blob/main/mcp/gateway.example.json). Declare each upstream
    server, its command, and an explicit `allowed_tools` list.
 4. Start the gateway:
 
@@ -46,7 +46,7 @@ inspection runs before results return to the agent.
 can bypass the gateway. The gateway does not intercept native shell or
 filesystem tools outside MCP.
 
-Reference: [MCP server and gateway](../mcp/README.md).
+Reference: [MCP server and gateway](https://github.com/christopherdikesa/cerbere-AG/blob/main/mcp/README.md).
 
 ## Security engineer: start in observe mode
 
@@ -101,7 +101,7 @@ The guard must wrap the function that performs the side effect. A policy
 definition or decorator on an unused function does not protect another
 execution path.
 
-Reference: [Python SDK quick start](../README.md#-quick-start).
+Reference: [Python SDK quick start](https://github.com/christopherdikesa/cerbere-AG#-quick-start).
 
 ## Administrator: investigate a denied action
 
@@ -139,8 +139,8 @@ For a first pilot, test:
 
 ## Related references
 
-- [Agent integration coverage](../AGENT_INTEGRATIONS.md)
-- [Framework coverage summary](../FRAMEWORK_COVERAGE.md)
-- [MCP package and gateway](../mcp/README.md)
+- [Agent integration coverage](https://github.com/christopherdikesa/cerbere-AG/blob/main/AGENT_INTEGRATIONS.md)
+- [Framework coverage summary](https://github.com/christopherdikesa/cerbere-AG/blob/main/FRAMEWORK_COVERAGE.md)
+- [MCP package and gateway](https://github.com/christopherdikesa/cerbere-AG/blob/main/mcp/README.md)
 - [Security primitives and their limits](SECURITY_PRIMITIVES.md)
 - [Self-hosting](SELF_HOSTING.md)

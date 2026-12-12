@@ -230,23 +230,52 @@ function SpanDetail({ span }: { span: Span }) {
           </div>
         ))}
       </dl>
-      {why && (
-        <div className="rounded-md border border-line bg-slab px-3 py-2 text-[13px]">
-          <span className="text-faint">Why: </span>
-          {why}
-        </div>
-      )}
-      {checks.length > 0 && (
-        <ul className="space-y-1 text-[13px]">
-          {[...failed, ...checks.filter((c) => c.passed !== false)].map((c, i) => (
-            <li key={i} className="flex items-center justify-between gap-3">
-              <span className={c.passed === false ? 'text-paper' : 'text-dim'}>{c.check_name || 'check'}</span>
-              <span style={{ color: c.passed === false ? 'var(--color-block)' : 'var(--color-allow)' }}>
-                {c.passed === false ? `failed${c.risk_level ? ` · ${c.risk_level}` : ''}` : 'passed'}
-              </span>
-            </li>
-          ))}
-        </ul>
+      {(d === 'blocked' || d === 'flagged' || why || checks.length > 0) && (
+        <section aria-labelledby="decision-explanation" className="space-y-3 rounded-md border border-line bg-slab p-3">
+          <div>
+            <h3 id="decision-explanation" className="text-[13px] font-medium text-paper">
+              {d === 'blocked' ? 'Why this action was blocked' : d === 'flagged' ? 'Why this action was flagged' : 'Decision explanation'}
+            </h3>
+            <p className="mt-1 text-[12.5px] text-dim">
+              <span className="text-faint">Why: </span>
+              {why || (failed.length ? 'One or more security checks did not pass.' : 'The recorded span does not include a textual reason.')}
+            </p>
+          </div>
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-[12px] sm:grid-cols-3">
+            <div><dt className="text-faint">Decision</dt><dd className="text-paper">{d}</dd></div>
+            <div><dt className="text-faint">Detection layer</dt><dd className="text-paper">{span.detection_layer || 'Not recorded'}</dd></div>
+            <div><dt className="text-faint">Risk score</dt><dd className="text-paper">{typeof span.ml_score === 'number' && Number.isFinite(span.ml_score) ? span.ml_score.toFixed(3) : 'Not recorded'}</dd></div>
+          </dl>
+          {failed.length > 0 && (
+            <div className="space-y-2 border-t border-line pt-2">
+              <div className="text-[12px] font-medium text-paper">Checks that did not pass</div>
+              {failed.map((c, i) => (
+                <div key={i} className="rounded border border-line/70 bg-ink/60 px-2.5 py-2 text-[12.5px]">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-paper">{c.check_name || 'Security check'}</span>
+                    <span className="text-red-300">{c.risk_level || 'failed'}</span>
+                  </div>
+                  {c.details != null && <p className="mt-1 whitespace-pre-wrap break-words text-dim">{typeof c.details === 'string' ? c.details : pretty(c.details)}</p>}
+                </div>
+              ))}
+            </div>
+          )}
+          {checks.length > 0 && (
+            <details className="border-t border-line pt-2">
+              <summary className="cursor-pointer text-[12px] text-dim">Show all {checks.length} security checks</summary>
+              <ul className="mt-2 space-y-1 text-[12px]">
+                {checks.map((c, i) => (
+                  <li key={i} className="flex items-center justify-between gap-3">
+                    <span className="text-dim">{c.check_name || 'check'}</span>
+                    <span className={c.passed === false ? 'text-red-300' : 'text-emerald-300'}>
+                      {c.passed === false ? 'failed' : 'passed'}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </section>
       )}
       <Block title="Input" value={span.input_data} />
       <Block title="Output" value={span.output_data} />

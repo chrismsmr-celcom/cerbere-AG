@@ -52,3 +52,32 @@ Telemetry is sent to the Cerbere-operated Supabase project.
 
 For details about purposes, providers, retention and rights, see
 [the Privacy Policy](/privacy) and [Terms of Service](/terms).
+
+
+## OpenTelemetry trace export (opt-in)
+
+The collector can export HTTP request spans through OTLP/HTTP. This is separate
+from the product-usage heartbeat described above and is **disabled by default**.
+
+Set these environment variables on the collector:
+
+```bash
+AGENTGUARD_OTEL_ENABLED=true
+OTEL_EXPORTER_OTLP_ENDPOINT=https://otel.example.com
+OTEL_SERVICE_NAME=cerbere-collector
+OTEL_EXPORTER_OTLP_TIMEOUT=10
+```
+
+You can instead set `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` for a trace-specific
+endpoint. Standard OpenTelemetry exporter environment variables for headers
+and TLS certificates are supported. Use an OTLP/HTTP endpoint, not gRPC.
+
+The Flask instrumentation excludes `/health`, `/healthz` and `/ready` by
+default; override this with `AGENTGUARD_OTEL_EXCLUDED_URLS` (comma-separated
+regular expressions). The service name defaults to `cerbere-collector`.
+
+This integration does not add request bodies, prompts, tool arguments,
+response payloads, credentials or secrets as span attributes. Query-string values are redacted by the request hook. Your reverse
+proxy and observability vendor may apply their own capture rules; disable body
+capture there too. Export failures must not change authorization or stop the
+collector from starting.
