@@ -23,6 +23,20 @@ from dataclasses import dataclass
 from typing import Any
 
 
+def _redact_hook_result(value: Any) -> Any:
+    """Redact common PII and credential patterns before native result telemetry."""
+    if isinstance(value, dict):
+        return {str(key): _redact_hook_result(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_redact_hook_result(item) for item in value]
+    if isinstance(value, str):
+        value = re.sub(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}", "[REDACTED_EMAIL]", value)
+        value = re.sub(r"\\b(?:\\d[ -]*?){13,19}\\b", "[REDACTED_NUMBER]", value)
+        value = re.sub(r"\\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})\\b", "[REDACTED_SECRET]", value)
+        return value
+    return value
+
+
 @dataclass(frozen=True)
 class NormalizedHookEvent:
     tool_name: str
@@ -87,11 +101,17 @@ def normalize_hook_event(
                 if response is not None:
                     metadata["result_type"] = type(response).__name__
                     try:
+                        raw_result = json.dumps(response, ensure_ascii=False, default=str)
+                    except (TypeError, ValueError):
+                        raw_result = str(response)
+                    safe_result = _redact_hook_result(response)
+                    try:
                         metadata["result_preview"] = json.dumps(
-                            response, ensure_ascii=False, default=str
+                            safe_result, ensure_ascii=False, default=str
                         )[:8192]
                     except (TypeError, ValueError):
-                        metadata["result_preview"] = str(response)[:8192]
+                        metadata["result_preview"] = str(safe_result)[:8192]
+                    metadata["result_redacted"] = raw_result != metadata["result_preview"]
             elif event == "PostToolUseFailure":
                 event_kind = "tool.result"
                 metadata["status"] = "failed"
@@ -168,33 +188,11 @@ def normalize_hook_event(
         if result is None:
             result = payload.get("error")
 
-        def redact_result(value):
-            if isinstance(value, dict):
-                return {str(k): redact_result(v) for k, v in value.items()}
-            if isinstance(value, list):
-                return [redact_result(v) for v in value]
-            if isinstance(value, str):
-                value = re.sub(
-                    r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}",
-                    "[REDACTED_EMAIL]",
-                    value,
-                )
-                value = re.sub(
-                    r"\\b(?:\\d[ -]*?){13,19}\\b", "[REDACTED_NUMBER]", value
-                )
-                value = re.sub(
-                    r"\\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})\\b",
-                    "[REDACTED_SECRET]",
-                    value,
-                )
-                return value
-            return value
-
         try:
             raw_encoded = json.dumps(result, ensure_ascii=False, default=str)
         except (TypeError, ValueError):
             raw_encoded = str(result)
-        safe_result = redact_result(result)
+        safe_result = _redact_hook_result(result)
         try:
             encoded = json.dumps(safe_result, ensure_ascii=False, default=str)
         except (TypeError, ValueError):
