@@ -392,6 +392,9 @@ def run_hook(
                 for finding in inspected.findings
             ]
             if agent == "cursor":
+                if inspected.safe and inspected.redacted_text != inspection_input:
+                    event.result_output = inspected.redacted_text
+                    event.metadata["result_redacted"] = True
                 result_cloaker = NativeSecretCloaker.from_environment()
                 if result_cloaker.enabled:
                     try:
